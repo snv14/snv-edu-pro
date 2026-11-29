@@ -1,9 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import React from 'react';
+import { readFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { CURRICULUM_YEARS } from '../src/data/curriculum2016/years';
-import { CurriculumYearViewer, filterCurriculumTopics, getCurriculumRecords, filterCurriculumRecords, buildCurriculumExport, getVisibleCurriculumFields } from '../src/components/CurriculumYearViewer';
+import { CurriculumYearViewer, filterCurriculumTopics, getCurriculumRecords, filterCurriculumRecords, buildCurriculumExport, getVisibleCurriculumFields, COMMON_CURRICULUM_PAGES, filterSourcePages } from '../src/components/CurriculumYearViewer';
 import { loadOfficialSources } from '../src/services/knowledgeOfficialSources';
 import { YEAR_REFERENCE_LABELS } from '../src/services/yearReferences';
 
@@ -23,7 +25,7 @@ for (const level of ['1am', '2am', '3am', '4am'] as const) {
     const markup = renderToStaticMarkup(React.createElement(CurriculumYearViewer, { level }));
     assert.ok(markup.includes(`data-curriculum-year="${level}"`));
     assert.ok(markup.includes(`المنهاج — ${YEAR_REFERENCE_LABELS[level]}`));
-    for (const label of ['الكفاءة الشاملة', 'الكفاءة الختامية', 'مركبات الكفاءة', 'الموارد المعرفية', 'أنماط الوضعيات التعلمية', 'معايير ومؤشرات التقويم', 'الحجم الزمني', 'المصادر والصفحات', 'البحث في المنهاج']) assert.ok(markup.includes(label), label);
+    for (const label of ['الكفاءات', 'الموارد المعرفية', 'الوضعيات التعلمية', 'التقويم', 'الأحجام الزمنية', 'المصادر والصفحات', 'البحث في المنهاج', 'نص السنة الكامل', 'الأجزاء المشتركة', 'فتح الوثيقة المرفقة PDF']) assert.ok(markup.includes(label), label);
     assert.ok(markup.includes('ملخص مقدّم من المستخدم'));
     assert.ok(!markup.includes('download='), 'ministry page is not presented as a PDF download');
   });
@@ -56,7 +58,7 @@ test('source-style tabs show only their own available field', () => {
   assert.deepEqual(getVisibleCurriculumFields('resources'), ['resources']);
   assert.deepEqual(getVisibleCurriculumFields('sources'), []);
   const markup = renderToStaticMarkup(React.createElement(CurriculumYearViewer, { level: '1am' }));
-  for (const title of ['الوحدات الكاملة', 'الكفاءات', 'الموارد المعرفية', 'الوضعيات التعلمية', 'التقويم', 'الأحجام الزمنية', 'المصادر والصفحات', 'تصدير منهاج السنة JSON', 'توسيع الكل', 'طي الكل', 'كل الميادين']) assert.ok(markup.includes(title), title);
+  for (const title of ['الوحدات الكاملة', 'الكفاءات', 'الموارد المعرفية', 'الوضعيات التعلمية', 'التقويم', 'الأحجام الزمنية', 'المصادر والصفحات', 'تصدير ملخص السنة JSON']) assert.ok(markup.includes(title), title);
   assert.ok(markup.includes('الوحدات الكاملة (10)'));
 });
 
@@ -73,4 +75,21 @@ test('search and domain filters are isolated per year and export remains complet
   assert.deepEqual(exported.source?.yearPages, CURRICULUM_YEARS['1am'].sourcePages);
   assert.match(exported.provenance, /ليس نقلاً حرفياً/);
   assert.equal(buildCurriculumExport('2am').summary.level, '2am');
+});
+
+
+test('attached PDF and complete page index cover the document including boundary pages', async () => {
+  const hash = createHash('sha256').update(readFileSync('public/assets/official/curriculum-2016.pdf')).digest('hex');
+  assert.equal(hash, 'f79a454ab63104dbe472eb626ecff8c0e3fc79fb2b287a634b43b4e380017ac7');
+  const [doc] = await loadOfficialSources(['curriculum2016']);
+  assert.equal(doc.pages.length, 57);
+  const indexed = new Set([...COMMON_CURRICULUM_PAGES, ...Object.values(CURRICULUM_YEARS).flatMap(year => year.sourcePages)]);
+  for (let page = 1; page <= 57; page++) assert.ok(indexed.has(page), `page ${page}`);
+  assert.ok(CURRICULUM_YEARS['4am'].sourcePages.includes(55));
+  assert.ok(doc.pages.find(page => page.page === 55)?.text.includes('وراثية'));
+  assert.ok(doc.pages.find(page => page.page === 55)?.text.includes('وضع المنهج حيز التطبيق'));
+  assert.ok(filterSourcePages(doc.pages, CURRICULUM_YEARS['1am'].sourcePages, 'الإِطْرَاح', null).length);
+  assert.equal(filterSourcePages(doc.pages, CURRICULUM_YEARS['1am'].sourcePages, '', 24).length, 0);
+  assert.equal(filterSourcePages(doc.pages, COMMON_CURRICULUM_PAGES, '', 55)[0].page, 55);
+  assert.equal(filterSourcePages(doc.pages, CURRICULUM_YEARS['1am'].sourcePages, 'zz-no-match', null).length, 0);
 });
