@@ -37,10 +37,12 @@ import { TeacherOfficialStamp } from './TeacherOfficialStamp';
 import { LogbookPrintBook } from './LogbookPrintBook';
 import {
   generateLogbookEntries,
+  getLogbookPeriodEnd,
   isLogbookRowOnOrAfter,
   reorganizeSubsequentSessions,
 } from '../utils/dailyLogbookGenerator';
 import { collectPreservedRows, preservedRowsInPeriod } from '../utils/logbookPreservation';
+import { getGeneratedThrough } from '../utils/logbookWeekly';
 import { DailyLogSheetTemplate, ScienceHeaderLeft, ScienceHeaderRight, CornerLeaves } from './DailyLogSheetTemplate';
 import { TealLogSheetTemplate } from './TealLogSheetTemplate';
 import { paginateLogbookEntries, type LogbookA4Page } from '../utils/logbookA4Pagination';
@@ -904,7 +906,7 @@ export const DailyLogbook: React.FC<DailyLogbookProps> = ({
   const [newHolidayType, setNewHolidayType] = useState<CalendarEventType>('holiday');
 
   // Generation controls
-  const [period, setPeriod] = useState<string>('شهر');
+  const period = 'أسبوع';
   const [storageLoaded, setStorageLoaded] = useState(false);
   const [sessionsPerActivity, setSessionsPerActivity] = useState<number>(() => {
     try {
@@ -975,6 +977,13 @@ export const DailyLogbook: React.FC<DailyLogbookProps> = ({
     } catch { return []; }
   });
 
+  // Exclusive end of the generated range, persisted even for a holiday-only week.
+  const [generatedThrough, setGeneratedThrough] = useState<string>(() => {
+    try {
+      return getGeneratedThrough(startDate, JSON.parse(localStorage.getItem('daftar_table_v2027') || '{}'));
+    } catch { return getGeneratedThrough(startDate, {}); }
+  });
+
   // Generated Daily Log Entries
   const [rows, setRows] = useState<LogEntry[]>(() => {
     try {
@@ -1001,7 +1010,7 @@ export const DailyLogbook: React.FC<DailyLogbookProps> = ({
       startDate: startDate || getDefaultNotebookStartDate(config.schoolYear || '2026-2027'),
       sequenceStartDate,
       gridRows: AUTO_FILLED_TIMETABLE_ROWS,
-      period: 'شهر',
+      period: 'أسبوع',
       holidays: [],
       sessionsPerActivity,
       unitSessionsMap,
@@ -1194,7 +1203,7 @@ export const DailyLogbook: React.FC<DailyLogbookProps> = ({
         setStartDate(restoredStartDate);
         setSequenceStartDate(alignedSequenceStartDate);
         if (Array.isArray(parsed.archivedRows)) setArchivedRows(parsed.archivedRows);
-        if (parsed.period) setPeriod(parsed.period);
+        setGeneratedThrough(getGeneratedThrough(restoredStartDate, parsed));
         if (parsed.orientation === 'portrait' || parsed.orientation === 'landscape') setOrientation(parsed.orientation);
 
         let effectiveGrid = gridRows;
@@ -1239,7 +1248,7 @@ export const DailyLogbook: React.FC<DailyLogbookProps> = ({
             startDate: restoredStartDate,
             sequenceStartDate: alignedSequenceStartDate,
             gridRows: targetGrid,
-            period: parsed.period || period || 'شهر',
+            period: 'أسبوع',
             holidays: parsed.holidays || holidays,
             sessionsPerActivity: restoredSessionsPerActivity,
             unitSessionsMap: restoredUnitSessionsMap,
@@ -1260,7 +1269,7 @@ export const DailyLogbook: React.FC<DailyLogbookProps> = ({
             archivedRows: parsed.archivedRows || [],
             sequenceStartDate: restoredSequenceStartDate,
             startDate: restoredStartDate,
-            period: parsed.period || period || 'شهر',
+            period: 'أسبوع',
             sessionsPerActivity: restoredSessionsPerActivity,
             unitSessionsMap: restoredUnitSessionsMap,
             orientation: parsed.orientation || orientation,
@@ -1287,7 +1296,7 @@ export const DailyLogbook: React.FC<DailyLogbookProps> = ({
         startDate: effectiveStart,
         sequenceStartDate: sequenceStartDate || effectiveStart,
         gridRows,
-        period: period || 'شهر',
+        period: 'أسبوع',
         holidays,
         sessionsPerActivity,
         unitSessionsMap,
@@ -1326,6 +1335,7 @@ export const DailyLogbook: React.FC<DailyLogbookProps> = ({
       archivedRows,
       sequenceStartDate,
       startDate,
+      generatedThrough,
       period,
       sessionsPerActivity,
       unitSessionsMap,
@@ -1335,7 +1345,7 @@ export const DailyLogbook: React.FC<DailyLogbookProps> = ({
     if ((window as any).syncToCloud) {
       (window as any).syncToCloud('logbook', dataToSave);
     }
-  }, [wilaya, school, teacher, subject, config.schoolYear, showSubjectInHeader, showYearInHeader, gridRows, holidays, rows, startDate, period, sessionsPerActivity, unitSessionsMap, orientation, storageLoaded, archivedRows, sequenceStartDate]);
+  }, [wilaya, school, teacher, subject, config.schoolYear, showSubjectInHeader, showYearInHeader, gridRows, holidays, rows, startDate, period, sessionsPerActivity, unitSessionsMap, orientation, storageLoaded, archivedRows, sequenceStartDate, generatedThrough]);
 
   // Keyboard navigation for preview modal
   useEffect(() => {
@@ -1502,23 +1512,6 @@ export const DailyLogbook: React.FC<DailyLogbookProps> = ({
     return sched;
   }, [gridRows]);
 
-  const targetDaysCount = useMemo(() => {
-    switch (period) {
-      case 'أسبوع':
-        return 7;
-      case 'أسبوعين':
-        return 14;
-      case 'شهر':
-        return 30;
-      case 'فصل':
-        return 90;
-      case 'سنة':
-        return 180;
-      default:
-        return 30;
-    }
-  }, [period]);
-
   // دالة فحص العطل عبر التواريخ (تاريخ البداية والنهاية)
   const isDateInHoliday = (dateStr: string): boolean => {
     return holidays.some((h) => {
@@ -1533,66 +1526,43 @@ export const DailyLogbook: React.FC<DailyLogbookProps> = ({
 
 
 
-  // دالة مركزية لتوليد وتطبيق وحفظ الدفتر انطلاقاً من التاريخ المختار بالضبط وفق التدرج البيداغوجي المعتمد
+  // Generate one seven-calendar-day window. Existing weeks are never replaced when appending.
   const generateAndApplyLogbook = (
     targetStartDate: string,
     targetPeriod: string = period,
     targetSessionsPerActivity: number = sessionsPerActivity,
     targetGrid: TimetableGridRow[] = gridRows,
     targetSequenceStart: string = sequenceStartDate || targetStartDate,
-    targetUnitSessionsMap: Record<string, number> = unitSessionsMap
+    targetUnitSessionsMap: Record<string, number> = unitSessionsMap,
+    reset = false,
   ): LogEntry[] => {
     if (!targetStartDate) return [];
-
-    const isGridEmpty = targetGrid.every((r) =>
-      Object.values(r.cells || {}).every((cell: any) => !cell || !String(cell).trim())
-    );
+    const isGridEmpty = targetGrid.every((r) => Object.values(r.cells || {}).every((cell: any) => !cell || !String(cell).trim()));
     const effectiveGrid = isGridEmpty ? AUTO_FILLED_TIMETABLE_ROWS : targetGrid;
     if (isGridEmpty) setGridRows(effectiveGrid);
-
+    const end = getLogbookPeriodEnd(targetStartDate, 'أسبوع');
+    const existing = reset ? [] : rows;
     const fresh = generateLogbookEntries({
       startDate: targetStartDate,
       sequenceStartDate: targetSequenceStart,
       gridRows: effectiveGrid,
-      period: targetPeriod || 'سنة',
+      period: 'أسبوع',
       holidays,
       sessionsPerActivity: targetSessionsPerActivity,
       unitSessionsMap: targetUnitSessionsMap,
-    }).filter((row) => isLogbookRowOnOrAfter(row.dateStr || '', targetStartDate));
-
+      postponedRows: existing,
+    });
     const archive = collectPreservedRows(archivedRows, rows);
     setArchivedRows(archive);
-    const relevantManualRows = preservedRowsInPeriod(archive, targetStartDate, targetPeriod);
-    const combined = mergeGeneratedWithPreservedRows(fresh, relevantManualRows, targetStartDate);
-    if (combined.length > 0) {
-      setRows(combined);
-      try {
-        const dataToSave = {
-          logbookDataVersion: LOGBOOK_DATA_VERSION,
-          wilaya,
-          school,
-          teacher,
-          subject,
-          showSubjectInHeader,
-          showYearInHeader,
-          gridRows: effectiveGrid,
-          holidays,
-          rows: combined,
-          archivedRows: archive,
-          sequenceStartDate: targetSequenceStart,
-          startDate: targetStartDate,
-          period: targetPeriod || 'سنة',
-          sessionsPerActivity: targetSessionsPerActivity,
-          unitSessionsMap: targetUnitSessionsMap,
-          orientation,
-        };
-        localStorage.setItem('daftar_table_v2027', JSON.stringify(dataToSave));
-      } catch {}
-      return combined;
-    } else {
-      setRows([]);
-      return [];
-    }
+    const retained = existing.filter(row => {
+      const dates: string[] = row.dateStr.match(/\d{4}-\d{2}-\d{2}/g) || [];
+      return dates.length > 0 && dates.every(date => date < targetStartDate || date >= end);
+    });
+    const manual = preservedRowsInPeriod(archive, targetStartDate, 'أسبوع');
+    const combined = mergeGeneratedWithPreservedRows([...retained, ...fresh], manual, reset ? targetStartDate : startDate);
+    setRows(combined);
+    setGeneratedThrough(reset ? end : (end > generatedThrough ? end : generatedThrough));
+    return fresh;
   };
 
   // إعادة تنظيم الحصص اللاحقة عند تمديد درس أو تأجيل حصة
@@ -1616,6 +1586,7 @@ export const DailyLogbook: React.FC<DailyLogbookProps> = ({
       sequenceStartDate: effectiveSeqStart,
       gridRows,
       period,
+      endDate: generatedThrough,
       holidays,
       sessionsPerActivity,
       unitSessionsMap,
@@ -1643,8 +1614,17 @@ export const DailyLogbook: React.FC<DailyLogbookProps> = ({
         document.getElementById('pages-start')?.scrollIntoView({ behavior: 'smooth' });
       }, 100);
     } else {
-      displayUserAlert('يرجى تعبئة حصة واحدة على الأقل في جدول استعمال الزمن لتوليد الحصص');
+      showToast('لا توجد حصص في هذا الأسبوع. تحقق من استعمال الزمن أو العطل، أو ولّد الأسبوع التالي.');
     }
+  };
+
+  const handleGenerateNextWeek = () => {
+    if (!startDate || !generatedThrough) return;
+    const next = generatedThrough;
+    const fresh = generateAndApplyLogbook(next, period, sessionsPerActivity, gridRows, sequenceStartDate || startDate);
+    showToast(fresh.length
+      ? `تمت إضافة الأسبوع من ${next} (${fresh.length} حصة) مع الحفاظ على الأسابيع السابقة.`
+      : `لا توجد حصص في الأسبوع من ${next}؛ تم حفظ الأسبوع ويمكن متابعة الأسبوع التالي.`);
   };
 
   // ضمان وجود حصص لتفعيل التصدير دائماً دون تعطيل أو رسائل خطأ
@@ -3428,29 +3408,8 @@ export const DailyLogbook: React.FC<DailyLogbookProps> = ({
                 <div className="grid grid-cols-2 gap-2">
                   <div>
                     <label className="block text-[10px] font-bold text-zinc-600 mb-1">المدة المطلوبة</label>
-                    <select
-                      value={period}
-                      onChange={(e) => {
-                        const newPeriod = e.target.value;
-                        setPeriod(newPeriod);
-                        if (startDate) {
-                          const fresh = generateAndApplyLogbook(startDate, newPeriod, sessionsPerActivity);
-                          if (fresh.length > 0) {
-                            showToast(`تم تحديث الدفتر لمدة ${newPeriod} انطلاقاً من ${startDate} 🇩🇿`);
-                          }
-                        }
-                      }}
-                      className="w-full border border-zinc-200 rounded-lg px-2 py-2 text-[12px] font-bold bg-white outline-none"
-                    >
-                      <option>أسبوع</option>
-                      <option>أسبوعين</option>
-                      <option>شهر</option>
-                      <option>فصل</option>
-                      <option>سنة</option>
-                    </select>
-                    <p className="text-[10px] text-zinc-500 mt-1">
-                      {period === 'سنة' ? '365 يوماً تقويمياً' : `${targetDaysCount} يوم تقويمي`}
-                    </p>
+                    <div className="w-full border border-zinc-200 rounded-lg px-2 py-2 text-[12px] font-bold bg-white">أسبوع واحد</div>
+                    <p className="text-[10px] text-zinc-500 mt-1">7 أيام تقويمية من تاريخ البداية</p>
                   </div>
                   <div>
                     <label className="block text-[10px] font-bold text-zinc-600 mb-1">الحصص المطلوبة لكل نشاط</label>
@@ -3459,12 +3418,7 @@ export const DailyLogbook: React.FC<DailyLogbookProps> = ({
                       onChange={(e) => {
                         const val = Number(e.target.value) || 1;
                         setSessionsPerActivity(val);
-                        if (startDate) {
-                          const fresh = generateAndApplyLogbook(startDate, period, val);
-                          if (fresh.length > 0) {
-                            showToast(`تم توزيع النشاط على ${val} حصة انطلاقاً من ${startDate} 🇩🇿`);
-                          }
-                        }
+
                       }}
                       className="w-full border border-zinc-200 rounded-lg px-2 py-2 text-[12px] font-bold bg-white outline-none"
                     >
@@ -3473,7 +3427,7 @@ export const DailyLogbook: React.FC<DailyLogbookProps> = ({
                       <option value={3}>3 حصص متتالية لكل نشاط (3)</option>
                     </select>
                     <p className="text-[10px] text-zinc-500 mt-1">
-                      توزيع النشاط على حصص متتابعة
+                      يطبّق على التوليد القادم؛ لا يغيّر الأسابيع المحفوظة
                     </p>
                   </div>
                 </div>
@@ -3488,6 +3442,8 @@ export const DailyLogbook: React.FC<DailyLogbookProps> = ({
                       value={startDate}
                       onChange={(e) => {
                         const selectedDate = e.target.value;
+                        if (!selectedDate) return;
+                        if (selectedDate !== startDate && rows.length > 0 && !window.confirm('تغيير تاريخ البداية سيستبدل الصفوف المعروضة بأسبوع جديد. هل تريد المتابعة؟')) return;
                         setStartDate(selectedDate);
                         // التاريخ المختار هو مرجع التسلسل أيضاً، فلا تبدأ الصفحات
                         // من تاريخ الدخول المدرسي ولا تُستهلك دروس من أسابيع سابقة.
@@ -3499,7 +3455,8 @@ export const DailyLogbook: React.FC<DailyLogbookProps> = ({
                             sessionsPerActivity,
                             gridRows,
                             selectedDate,
-                            unitSessionsMap
+                            unitSessionsMap,
+                            true
                           );
                           if (fresh.length > 0) {
                             showToast(`تم توليد الدفتر انطلاقاً من: ${selectedDate} (${fresh.length} حصة) بنجاح 🇩🇿`);
@@ -3558,6 +3515,14 @@ export const DailyLogbook: React.FC<DailyLogbookProps> = ({
                     >
                       <Sparkles className="w-4 h-4 text-emerald-300" />
                       <span>توليد الدفتر الذكي</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleGenerateNextWeek}
+                      className="bg-emerald-700 hover:bg-emerald-800 text-white rounded-xl py-2.5 px-3 text-[12px] font-black flex items-center justify-center gap-2 shadow-sm transition cursor-pointer"
+                    >
+                      <Plus className="w-4 h-4" />
+                      <span>توليد الأسبوع التالي ({generatedThrough})</span>
                     </button>
                     <button
                       type="button"
@@ -4022,9 +3987,6 @@ export const DailyLogbook: React.FC<DailyLogbookProps> = ({
                                         if (val > 0) nextMap[res.id] = val;
                                         else delete nextMap[res.id];
                                         setUnitSessionsMap(nextMap);
-                                        if (startDate) {
-                                          generateAndApplyLogbook(startDate, period, sessionsPerActivity, gridRows, sequenceStartDate || startDate, nextMap);
-                                        }
                                       }}
                                       className="border border-zinc-300 rounded px-1.5 py-0.5 text-[10px] font-bold bg-white"
                                     >

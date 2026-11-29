@@ -350,7 +350,10 @@ export interface GenerateLogbookEntriesParams {
   sessionsPerActivity?: number;
   activitySessionsMap?: Record<string, number>;
   unitSessionsMap?: Record<string, number>;
+  endDate?: string;
   curriculumDb?: any;
+  /** Previously postponed timetable jobs do not consume a curriculum step. */
+  postponedRows?: LogEntry[];
 }
 
 /** End of the selected calendar period, exclusive. */
@@ -390,8 +393,10 @@ export function generateLogbookEntries({
   sessionsPerActivity = 1,
   activitySessionsMap,
   unitSessionsMap,
+  postponedRows = [],
+  endDate: requestedEndDate,
 }: GenerateLogbookEntriesParams): LogEntry[] {
-  const endDate = getLogbookPeriodEnd(startDate, period);
+  const endDate = requestedEndDate || getLogbookPeriodEnd(startDate, period);
   if (!startDate || !endDate) return [];
   const anchor = sequenceStartDate && sequenceStartDate < startDate ? sequenceStartDate : startDate;
   const anchorDate = new Date(`${anchor}T12:00:00`);
@@ -490,7 +495,13 @@ export function generateLogbookEntries({
       if (!first.exam && index >= sequence.length) continue;
 
       const step = first.exam ? undefined : sequence[index];
-      if (!first.exam) cursor[first.base] = index + 1;
+      const postponed = postponedRows.some((row) =>
+        row.completionStatus === 'postponed' &&
+        getBaseSection(row.section) === first.base &&
+        getTimeMinutes(row.time) === first.minutes &&
+        (row.dateStr.match(/\d{4}-\d{2}-\d{2}/g) || [] as string[]).includes(first.date)
+      );
+      if (!first.exam && !postponed) cursor[first.base] = index + 1;
 
       const visible = jobSlots.filter((slot) => slot.date >= startDate);
       if (!visible.length) continue;
@@ -569,6 +580,7 @@ export interface ReorganizeSessionsParams {
   sequenceStartDate?: string;
   gridRows: TimetableGridRow[];
   period?: string;
+  endDate?: string;
   holidays?: HolidayEntry[];
   sessionsPerActivity?: number;
   activitySessionsMap?: Record<string, number>;
@@ -597,6 +609,7 @@ export function reorganizeSubsequentSessions({
   sequenceStartDate,
   gridRows,
   period = 'سنة',
+  endDate,
   holidays = [],
   sessionsPerActivity = 1,
   activitySessionsMap,
@@ -629,10 +642,12 @@ export function reorganizeSubsequentSessions({
     sequenceStartDate: sequenceStartDate || startDate,
     gridRows,
     period,
+    endDate,
     holidays,
     sessionsPerActivity,
     activitySessionsMap,
     unitSessionsMap: nextUnitSessionsMap,
+    postponedRows: rows.filter(row => row.id !== anchorRowId),
   });
 
   // Collect all slots for anchorBase strictly after anchorRow, plus the updated anchor row itself
