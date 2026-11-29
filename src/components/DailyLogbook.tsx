@@ -36,13 +36,12 @@ import { MemoConfig } from '../types';
 import { TeacherOfficialStamp } from './TeacherOfficialStamp';
 import { LogbookPrintBook } from './LogbookPrintBook';
 import {
-  generateLogbookEntries,
   getLogbookPeriodEnd,
   isLogbookRowOnOrAfter,
-  reorganizeSubsequentSessions,
 } from '../utils/dailyLogbookGenerator';
-import { collectPreservedRows, preservedRowsInPeriod } from '../utils/logbookPreservation';
+import { collectPreservedRows, preservedRowsInPeriod, logbookRowKey, mergeAnnualSynchronizedRows } from '../utils/logbookPreservation';
 import { getGeneratedThrough } from '../utils/logbookWeekly';
+import { generateAnnualLogbookWeek, readAnnualPlan, ANNUAL_LEVELS } from '../utils/annualLogbook';
 import { DailyLogSheetTemplate, ScienceHeaderLeft, ScienceHeaderRight, CornerLeaves } from './DailyLogSheetTemplate';
 import { TealLogSheetTemplate } from './TealLogSheetTemplate';
 import { paginateLogbookEntries, type LogbookA4Page } from '../utils/logbookA4Pagination';
@@ -183,6 +182,8 @@ export interface LogEntry {
   moshkila?: string;
   manualContent?: string;
   manualEdited?: boolean;
+  sourceAnnualRowId?: string;
+  sourceAnnualSession?: 1 | 2;
   sourceSequenceId?: string;
   sourceResourceId?: string;
   sourceLearningUnitId?: string;
@@ -428,13 +429,14 @@ export function mergeConsecutiveGroupEntries(entries: LogEntry[]): LogEntry[] {
 
     // إذا كانت الحصة فوجاً، نبحث عن حصة الفوج الشريك لنفس القسم في نفس الأسبوع
     let partnerIdx = -1;
-    if (infoA.isGroup) {
+    if (infoA.isGroup && !a.sourceAnnualRowId) {
       for (let j = i + 1; j < entries.length; j++) {
         if (visited.has(j)) continue;
         const b = entries[j];
         const infoB = extractGroupInfo(b.section);
         if (
           infoB.isGroup &&
+          !b.sourceAnnualRowId &&
           !infoB.isMerged &&
           b.level === a.level &&
           getBaseSection(b.section) === baseA &&
@@ -678,8 +680,7 @@ const mergeGeneratedWithPreservedRows = (
 ): LogEntry[] => {
   if (!Array.isArray(savedRows)) return generatedRows;
 
-  const rowKey = (row: LogEntry) =>
-    `${row.dateStr || ''}|${row.time || ''}|${(row.section || '').trim()}`;
+  const rowKey = logbookRowKey;
   const merged = new Map<string, LogEntry>(generatedRows.map((row) => [rowKey(row), row]));
 
   const preservedRows = (savedRows as LogEntry[]).filter((row) => {
@@ -687,7 +688,7 @@ const mergeGeneratedWithPreservedRows = (
     if (startDate && !isLogbookRowOnOrAfter(row.dateStr || '', startDate)) return false;
     return Boolean(
       String(row.id || '').startsWith('manual-') ||
-      !row.sourceLearningUnitId ||
+      (!row.sourceLearningUnitId && !row.sourceAnnualRowId) ||
       row.manualContent ||
       row.manualEdited ||
       row.attendance
@@ -853,7 +854,7 @@ export const DailyLogbook: React.FC<DailyLogbookProps> = ({
   showToast,
   initialOpenTimetable = false,
 }) => {
-  // يعتمد الدفتر الرقمي على قاعدة التدرج البيداغوجي المعزولة فقط، ولا يقرأ من المذكرات أو التدرج السنوي.
+  // بيانات PDF القديمة تبقى متاحة للدفاتر المحفوظة؛ التوليد الجديد يستخدم التدرج السنوي.
   const CURRICULUM_DATABASE = useMemo(() => buildCurriculumDatabase(), []);
 
   const [wilaya, setWilaya] = useState<string>(config.directorate || '');
@@ -886,7 +887,7 @@ export const DailyLogbook: React.FC<DailyLogbookProps> = ({
         }
       }
     } catch {}
-    return AUTO_FILLED_TIMETABLE_ROWS;
+    return EMPTY_TIMETABLE_ROWS;
   });
 
   const [isTimetableModalOpen, setIsTimetableModalOpen] = useState<boolean>(Boolean(initialOpenTimetable));
@@ -908,6 +909,7 @@ export const DailyLogbook: React.FC<DailyLogbookProps> = ({
   // Generation controls
   const period = 'أسبوع';
   const [storageLoaded, setStorageLoaded] = useState(false);
+  const [annualWarnings, setAnnualWarnings] = useState<string[]>([]);
   const [sessionsPerActivity, setSessionsPerActivity] = useState<number>(() => {
     try {
       const item = localStorage.getItem('daftar_table_v2027');
@@ -1006,15 +1008,13 @@ export const DailyLogbook: React.FC<DailyLogbookProps> = ({
         }
       }
     } catch {}
-    return generateLogbookEntries({
+    return generateAnnualLogbookWeek({
       startDate: startDate || getDefaultNotebookStartDate(config.schoolYear || '2026-2027'),
-      sequenceStartDate,
-      gridRows: AUTO_FILLED_TIMETABLE_ROWS,
-      period: 'أسبوع',
+      gridRows,
       holidays: [],
-      sessionsPerActivity,
-      unitSessionsMap,
-    });
+      plan: readAnnualPlan(config.schoolYear || '2026-2027'),
+      schoolYear: config.schoolYear || '2026-2027',
+    }).rows;
   });
 
   const handleUpdateLogbookRow = (rowId: string, updates: Partial<LogEntry>) => {
@@ -1026,6 +1026,7 @@ export const DailyLogbook: React.FC<DailyLogbookProps> = ({
     const target = rows.find((row) => row.id === rowId);
     if (!target) return;
     setRows((current) => current.filter((row) => row.id !== rowId));
+    setArchivedRows((current) => current.filter(row => row.id !== rowId));
     showToast('تم حذف الحصة اليدوية من الدفتر.');
   };
 
@@ -1084,7 +1085,7 @@ export const DailyLogbook: React.FC<DailyLogbookProps> = ({
     setRows((current) => {
       const shouldUpdateExisting = manualLessonStatus !== 'normal';
       const existingIndex = shouldUpdateExisting
-        ? current.findIndex((row) => row.dateStr === entry.dateStr && row.time === entry.time && row.section.trim() === entry.section.trim())
+        ? current.findIndex((row) => logbookRowKey(row) === logbookRowKey(entry))
         : -1;
       if (existingIndex >= 0) {
         const updated = [...current];
@@ -1240,19 +1241,15 @@ export const DailyLogbook: React.FC<DailyLogbookProps> = ({
         }
 
         if (!hasValidRows) {
-          const isGridValid = effectiveGrid.some((r: any) => Object.values(r.cells || {}).some((c: any) => c && String(c).trim()));
-          const targetGrid = isGridValid ? effectiveGrid : AUTO_FILLED_TIMETABLE_ROWS;
-          if (!isGridValid) setGridRows(AUTO_FILLED_TIMETABLE_ROWS);
+          const targetGrid = effectiveGrid;
 
-          const generatedRows = generateLogbookEntries({
+          const generatedRows = generateAnnualLogbookWeek({
             startDate: restoredStartDate,
-            sequenceStartDate: alignedSequenceStartDate,
             gridRows: targetGrid,
-            period: 'أسبوع',
             holidays: parsed.holidays || holidays,
-            sessionsPerActivity: restoredSessionsPerActivity,
-            unitSessionsMap: restoredUnitSessionsMap,
-          });
+            plan: readAnnualPlan(config.schoolYear || '2026-2027'),
+            schoolYear: config.schoolYear || '2026-2027',
+          }).rows;
           const fresh = mergeGeneratedWithPreservedRows(generatedRows, parsed.rows, restoredStartDate);
           setRows(fresh);
           const dataToSave = {
@@ -1292,15 +1289,15 @@ export const DailyLogbook: React.FC<DailyLogbookProps> = ({
 
     if (!localStorage.getItem('daftar_table_v2027')) {
       const effectiveStart = startDate || getDefaultNotebookStartDate(config.schoolYear || '2026-2027');
-      const fresh = generateLogbookEntries({
+      const result = generateAnnualLogbookWeek({
         startDate: effectiveStart,
-        sequenceStartDate: sequenceStartDate || effectiveStart,
         gridRows,
-        period: 'أسبوع',
         holidays,
-        sessionsPerActivity,
-        unitSessionsMap,
+        plan: readAnnualPlan(config.schoolYear || '2026-2027'),
+        schoolYear: config.schoolYear || '2026-2027',
       });
+      const fresh = result.rows;
+      setAnnualWarnings(result.warnings);
       if (fresh.length > 0) {
         setRows(fresh);
       }
@@ -1538,24 +1535,27 @@ export const DailyLogbook: React.FC<DailyLogbookProps> = ({
   ): LogEntry[] => {
     if (!targetStartDate) return [];
     const isGridEmpty = targetGrid.every((r) => Object.values(r.cells || {}).every((cell: any) => !cell || !String(cell).trim()));
-    const effectiveGrid = isGridEmpty ? AUTO_FILLED_TIMETABLE_ROWS : targetGrid;
-    if (isGridEmpty) setGridRows(effectiveGrid);
+    if (isGridEmpty) {
+      setAnnualWarnings(['أدخل الأقسام في جدول استعمال الزمن قبل التوليد.']);
+      return [];
+    }
+    const effectiveGrid = targetGrid;
     const end = getLogbookPeriodEnd(targetStartDate, 'أسبوع');
     const existing = reset ? [] : rows;
-    const fresh = generateLogbookEntries({
+    const result = generateAnnualLogbookWeek({
       startDate: targetStartDate,
-      sequenceStartDate: targetSequenceStart,
       gridRows: effectiveGrid,
-      period: 'أسبوع',
       holidays,
-      sessionsPerActivity: targetSessionsPerActivity,
-      unitSessionsMap: targetUnitSessionsMap,
-      postponedRows: existing,
+      plan: readAnnualPlan(config.schoolYear || '2026-2027'),
+      schoolYear: config.schoolYear || '2026-2027',
     });
+    const fresh = result.rows;
+    setAnnualWarnings(result.warnings);
     const archive = collectPreservedRows(archivedRows, rows);
     setArchivedRows(archive);
     const retained = existing.filter(row => {
       const dates: string[] = row.dateStr.match(/\d{4}-\d{2}-\d{2}/g) || [];
+      if (result.warnings.length && !fresh.some(item => logbookRowKey(item) === logbookRowKey(row))) return true;
       return dates.length > 0 && dates.every(date => date < targetStartDate || date >= end);
     });
     const manual = preservedRowsInPeriod(archive, targetStartDate, 'أسبوع');
@@ -1570,37 +1570,11 @@ export const DailyLogbook: React.FC<DailyLogbookProps> = ({
     anchorRowId: string,
     options: { extraSessionsForUnit?: number; newStatus?: 'scheduled' | 'in_progress' | 'completed' | 'postponed' }
   ) => {
-    if (options.newStatus === 'completed' || (options.newStatus === 'scheduled' && !options.extraSessionsForUnit)) {
-      handleUpdateLogbookRow(anchorRowId, { completionStatus: options.newStatus });
-      showToast(options.newStatus === 'completed' ? '✅ تم تأشير الحصة كمنجزة' : 'تم تحديث حالة الحصة');
-      return;
-    }
-
-    const effectiveSeqStart = sequenceStartDate || startDate;
-    const res = reorganizeSubsequentSessions({
-      rows,
-      anchorRowId,
-      extraSessionsForUnit: options.extraSessionsForUnit || 0,
-      newStatus: options.newStatus,
-      startDate,
-      sequenceStartDate: effectiveSeqStart,
-      gridRows,
-      period,
-      endDate: generatedThrough,
-      holidays,
-      sessionsPerActivity,
-      unitSessionsMap,
-    });
-    setUnitSessionsMap(res.updatedUnitSessionsMap);
-    setRows(res.updatedRows);
-    showToast(
-      res.changedCount > 0
-        ? `🔄 تم تحديث الحصة وإعادة تنظيم ${res.changedCount} حصة لاحقة داخل استعمال الزمن`
-        : 'تم تحديث حالة الحصة'
-    );
+    handleUpdateLogbookRow(anchorRowId, { completionStatus: options.newStatus || 'scheduled' });
+    showToast(options.newStatus === 'postponed' ? 'تم تأشير الحصة مؤجلة؛ لا تُرحّل تلقائياً لأن توزيعها مرتبط بأسبوع التدرج السنوي.' : 'تم تحديث حالة الحصة');
   };
 
-  // توليد الدفتر اليومي من التدرج البيداغوجي المعتمد لكل مستوى
+  // توليد نافذة أسبوعية من التدرج السنوي لكل مستوى
   const handleGenerateSmartLogbook = () => {
     if (!startDate) {
       displayUserAlert('يرجى تحديد تاريخ بداية الدفتر أولاً.');
@@ -1620,11 +1594,37 @@ export const DailyLogbook: React.FC<DailyLogbookProps> = ({
 
   const handleGenerateNextWeek = () => {
     if (!startDate || !generatedThrough) return;
+    if (gridRows.every(r => Object.values(r.cells || {}).every(cell => !String(cell || '').trim()))) {
+      setAnnualWarnings(['أدخل الأقسام في جدول استعمال الزمن قبل التوليد.']);
+      return;
+    }
     const next = generatedThrough;
     const fresh = generateAndApplyLogbook(next, period, sessionsPerActivity, gridRows, sequenceStartDate || startDate);
     showToast(fresh.length
       ? `تمت إضافة الأسبوع من ${next} (${fresh.length} حصة) مع الحفاظ على الأسابيع السابقة.`
       : `لا توجد حصص في الأسبوع من ${next}؛ تم حفظ الأسبوع ويمكن متابعة الأسبوع التالي.`);
+  };
+
+  // Explicitly refresh generated slots without discarding manual edits or unmatched old data.
+  const handleSyncAnnualPlan = () => {
+    if (!startDate || !generatedThrough) return;
+    if (!window.confirm('تحديث الحصص المولّدة من التدرج السنوي؟ ستبقى التعديلات اليدوية والحصص غير المطابقة كما هي.')) return;
+    const plan = readAnnualPlan(config.schoolYear || '2026-2027');
+    const updated: LogEntry[] = [];
+    const warnings = new Set<string>();
+    let cursor = startDate;
+    for (let i = 0; cursor < generatedThrough && i < 104; i++) {
+      const result = generateAnnualLogbookWeek({ startDate: cursor, gridRows, holidays, plan, schoolYear: config.schoolYear || '2026-2027' });
+      updated.push(...result.rows);
+      result.warnings.forEach(warning => warnings.add(warning));
+      cursor = getLogbookPeriodEnd(cursor, 'أسبوع');
+    }
+    if (cursor < generatedThrough) warnings.add('تم تحديث أول 104 أسابيع فقط؛ تحقق من نطاق الدفتر المحفوظ.');
+    const archive = collectPreservedRows(archivedRows, rows);
+    setArchivedRows(archive);
+    setRows(mergeAnnualSynchronizedRows(rows, updated));
+    setAnnualWarnings([...warnings]);
+    showToast(`تمت مزامنة ${updated.length} خانة مطابقة مع التدرج السنوي، مع الاحتفاظ بالتعديلات اليدوية.`);
   };
 
   // ضمان وجود حصص لتفعيل التصدير دائماً دون تعطيل أو رسائل خطأ
@@ -1636,15 +1636,15 @@ export const DailyLogbook: React.FC<DailyLogbookProps> = ({
     if (rows.length > 0) return rows;
     showToast('جاري تجهيز حصص الدفتر تلقائياً للتصدير...');
     const effectiveStart = startDate;
-    const fresh = generateLogbookEntries({
+    const result = generateAnnualLogbookWeek({
       startDate: effectiveStart,
-      sequenceStartDate: sequenceStartDate || effectiveStart,
       gridRows,
-      period: period || 'سنة',
       holidays,
-      sessionsPerActivity,
-      unitSessionsMap,
+      plan: readAnnualPlan(config.schoolYear || '2026-2027'),
+      schoolYear: config.schoolYear || '2026-2027',
     });
+    const fresh = result.rows;
+    setAnnualWarnings(result.warnings);
     if (fresh.length > 0) {
       setRows(fresh);
       try {
@@ -2478,7 +2478,7 @@ export const DailyLogbook: React.FC<DailyLogbookProps> = ({
                           : 'bg-emerald-50 text-emerald-800 border-emerald-200'
                       }`}
                     >
-                      {lvl} ({CURRICULUM_DATABASE[lvl]?.length || 0} مورد)
+                      {lvl} (تدرج سنوي)
                     </span>
                   ))}
                 </div>
@@ -2906,7 +2906,7 @@ export const DailyLogbook: React.FC<DailyLogbookProps> = ({
                 الدفتر الرقمي للأستاذ - استعمال زمن جدولي
               </h1>
               <p className="text-[13px] font-bold text-[#159a8c] mt-1">
-                مرتبط حصرياً بملفات التدرج البيداغوجي الرسمي للمستويات المسندة للأستاذ
+                مرتبط بصفوف التدرج السنوي المحفوظ لكل مستوى وأسبوع دراسي
               </p>
               <p className="text-[11px] text-zinc-500 mt-1">
                 A4 • توزيع ذكي حسب الحجم الساعي • احترام تام للتسلسل البيداغوجي • تاريخ انطلاق ثابت ومحفوظ
@@ -2961,7 +2961,7 @@ export const DailyLogbook: React.FC<DailyLogbookProps> = ({
                         <CheckCircle2 className="w-3.5 h-3.5" />
                         <span>{LEVEL_NAMES_MAP[lvl]}</span>
                         <span className="text-[10px] font-normal opacity-80">
-                          ({CURRICULUM_DATABASE[lvl].length} مورد معتمد)
+                          (تدرج سنوي)
                         </span>
                       </span>
                     ))}
@@ -3025,7 +3025,7 @@ export const DailyLogbook: React.FC<DailyLogbookProps> = ({
                     onClick={() => setIsElementsModalOpen(true)}
                     className="text-[10px] bg-emerald-800/80 text-emerald-100 border border-emerald-700 px-2.5 py-1 rounded-full font-bold hover:bg-emerald-800 cursor-pointer"
                   >
-                    المناهج ({assignedLevels.length})
+                    التدرج السنوي ({assignedLevels.length})
                   </button>
                 </div>
               </div>
@@ -3402,7 +3402,7 @@ export const DailyLogbook: React.FC<DailyLogbookProps> = ({
             <div className="rounded-xl border-2 border-[#064e3b]/20 bg-[#f0fdf4] overflow-hidden">
               <div className="px-4 py-2.5 flex items-center gap-2 text-[13px] font-extrabold border-b border-emerald-100 text-[#064e3b]">
                 <Sparkles className="w-4 h-4" />
-                <span>المولد الذكي وفق المنهاج الوزاري</span>
+                <span>مولّد الدفتر المرتبط بالتدرج السنوي</span>
               </div>
               <div className="p-3 space-y-3">
                 <div className="grid grid-cols-2 gap-2">
@@ -3411,24 +3411,8 @@ export const DailyLogbook: React.FC<DailyLogbookProps> = ({
                     <div className="w-full border border-zinc-200 rounded-lg px-2 py-2 text-[12px] font-bold bg-white">أسبوع واحد</div>
                     <p className="text-[10px] text-zinc-500 mt-1">7 أيام تقويمية من تاريخ البداية</p>
                   </div>
-                  <div>
-                    <label className="block text-[10px] font-bold text-zinc-600 mb-1">الحصص المطلوبة لكل نشاط</label>
-                    <select
-                      value={sessionsPerActivity}
-                      onChange={(e) => {
-                        const val = Number(e.target.value) || 1;
-                        setSessionsPerActivity(val);
-
-                      }}
-                      className="w-full border border-zinc-200 rounded-lg px-2 py-2 text-[12px] font-bold bg-white outline-none"
-                    >
-                      <option value={1}>1 حصة لكل نشاط (افتراضي)</option>
-                      <option value={2}>حصتان متتاليتان لكل نشاط (2)</option>
-                      <option value={3}>3 حصص متتالية لكل نشاط (3)</option>
-                    </select>
-                    <p className="text-[10px] text-zinc-500 mt-1">
-                      يطبّق على التوليد القادم؛ لا يغيّر الأسابيع المحفوظة
-                    </p>
+                  <div className="rounded-lg bg-white border border-emerald-100 p-2 text-[10px] text-zinc-600 leading-relaxed">
+                    المصدر: التدرج السنوي المحفوظ لكل مستوى. تُطابق الحصص أسبوعها الدراسي، وتبقى الخانات الزائدة فارغة.
                   </div>
                 </div>
 
@@ -3526,6 +3510,14 @@ export const DailyLogbook: React.FC<DailyLogbookProps> = ({
                     </button>
                     <button
                       type="button"
+                      onClick={handleSyncAnnualPlan}
+                      className="bg-white border border-emerald-700 text-emerald-800 hover:bg-emerald-50 rounded-xl py-2.5 px-3 text-[12px] font-black flex items-center justify-center gap-2 cursor-pointer"
+                    >
+                      <RotateCcw className="w-4 h-4" />
+                      <span>مزامنة الحصص مع التدرج السنوي</span>
+                    </button>
+                    <button
+                      type="button"
                       onClick={() => handleOpenPreview('all')}
                       className="bg-[#0284c7] hover:bg-[#0369a1] text-white rounded-xl py-2.5 px-3 text-[12px] font-black flex items-center justify-center gap-2 shadow-sm transition cursor-pointer"
                     >
@@ -3604,6 +3596,13 @@ export const DailyLogbook: React.FC<DailyLogbookProps> = ({
                   </div>
                 )}
 
+                {annualWarnings.length > 0 && (
+                  <div role="status" className="text-[11px] bg-amber-50 border border-amber-200 text-amber-900 rounded-lg p-2 space-y-1">
+                    <b>تنبيهات الربط بالتدرج السنوي:</b>
+                    {annualWarnings.slice(0, 15).map(warning => <div key={warning}>{warning}</div>)}
+                    {annualWarnings.length > 15 && <div>و{annualWarnings.length - 15} تنبيهات أخرى.</div>}
+                  </div>
+                )}
                 {rows.length > 0 && (
                   <div className="text-[11px] text-center bg-white border border-emerald-200 rounded-lg py-2 font-bold text-[#064e3b] space-y-1">
                     <div>
@@ -3645,7 +3644,7 @@ export const DailyLogbook: React.FC<DailyLogbookProps> = ({
               <summary className="cursor-pointer px-4 py-3 flex flex-wrap items-center justify-between gap-2 bg-gradient-to-l from-emerald-50 to-white text-[12.5px] font-extrabold text-[#064e3b] select-none">
                 <span className="flex items-center gap-2">
                   <Layers className="w-4 h-4 text-emerald-700" />
-                  <span>متابعة تنفيذ التدرج البيداغوجي وإدارة الحصص ({orderedRows.length} حصة)</span>
+                  <span>متابعة تنفيذ التدرج السنوي وإدارة الحصص ({orderedRows.length} حصة)</span>
                 </span>
                 <span className="flex items-center gap-2 text-[10.5px] font-bold">
                   <span className="bg-emerald-100 text-emerald-900 px-2 py-0.5 rounded-full">
@@ -3662,7 +3661,7 @@ export const DailyLogbook: React.FC<DailyLogbookProps> = ({
               <div className="p-3 border-t border-emerald-100 max-h-[340px] overflow-auto space-y-2">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex-1 min-w-[220px] text-[11px] text-zinc-600 bg-zinc-50 border border-zinc-200 rounded-lg px-3 py-1.5">
-                    يمكنك تأشير إنجاز أي حصة، أو تمديد درس بحصة إضافية (+1)، أو تأجيل حصة لترحيل الحصص اللاحقة تلقائياً داخل خانات استعمال الزمن الأسبوعي دون المساس بترتيب التدرج الرسمي.
+                    تُسند حصص التدرج السنوي إلى أسبوعها الدراسي. يمكن تأشير الحصة مؤجلة؛ لا تُرحّل تلقائياً إلى أسبوع آخر. عدّل التدرج أو أضف حصة يدوية عند الحاجة.
                   </div>
                   <button
                     type="button"
@@ -3688,7 +3687,7 @@ export const DailyLogbook: React.FC<DailyLogbookProps> = ({
                           )}
                           {r.progressionOrder && (
                             <span className="bg-zinc-100 text-zinc-700 px-1.5 py-0.5 rounded text-[9.5px]">
-                              درس #{r.progressionOrder}
+                              {r.sourceAnnualRowId ? 'صف التدرج' : 'درس'} #{r.progressionOrder}
                               {r.totalSessionsInUnit && r.totalSessionsInUnit > 1 ? ` (حصة ${r.sessionNumberInUnit}/${r.totalSessionsInUnit})` : ''}
                             </span>
                           )}
@@ -3711,23 +3710,14 @@ export const DailyLogbook: React.FC<DailyLogbookProps> = ({
                           <option value="scheduled">مبرمجة</option>
                           <option value="in_progress">قيد الإنجاز</option>
                           <option value="completed">منجزة</option>
-                          <option value="postponed">مؤجلة (ترحيل)</option>
+                          <option value="postponed">مؤجلة</option>
                         </select>
-                        {(r.progressionUnitId ||
-                          (r.level === '1م' && (r.sourceActivityId || r.sourceLearningUnitId)) ||
+                        {((r.level === '1م' && (r.sourceActivityId || r.sourceLearningUnitId)) ||
                           String(r.id).startsWith('manual-')) && (
                           <ActionMenu
                             label={`إجراءات الحصة ${r.dateStr}`}
                             triggerIcon={<MoreVertical className="w-4 h-4" aria-hidden="true" />}
                             items={[
-                              ...(r.progressionUnitId
-                                ? [{
-                                    label: '+1 حصة وترحيل اللاحق',
-                                    title: 'تمديد هذا الدرس بحصة إضافية وإعادة جدولة الحصص اللاحقة تلقائياً',
-                                    icon: <Plus className="w-4 h-4 text-emerald-700" aria-hidden="true" />,
-                                    onSelect: () => handleReorganizeRow(r.id, { extraSessionsForUnit: 1, newStatus: 'in_progress' }),
-                                  }]
-                                : []),
                               ...(r.level === '1م' && (r.sourceActivityId || r.sourceLearningUnitId)
                                 ? [{
                                     label: 'موارد الأرشيف (1م)',
@@ -3815,7 +3805,7 @@ export const DailyLogbook: React.FC<DailyLogbookProps> = ({
                           : 'bg-zinc-100 border-zinc-200 text-zinc-400 opacity-60'
                       }`}
                     >
-                      {lvl}: {CURRICULUM_DATABASE[lvl].length} مورد{' '}
+                      {lvl}: التدرج السنوي{' '}
                       {isAssigned ? '(مسندة للأستاذ ✅)' : '(غير مسندة ⛔)'}
                     </span>
                   );
@@ -3870,173 +3860,28 @@ export const DailyLogbook: React.FC<DailyLogbookProps> = ({
 
       {/* Curriculum Database Elements Modal */}
       {isElementsModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 no-print">
-          <div className="absolute inset-0 bg-black/50 backdrop-blur-[2px]" onClick={() => setIsElementsModalOpen(false)} />
-          <div className="relative bg-white rounded-[18px] shadow-2xl w-full max-w-[760px] max-h-[85vh] overflow-hidden border border-zinc-200">
-            <div className="px-5 py-4 border-b border-zinc-200 flex items-center justify-between bg-zinc-50">
-              <div className="flex items-center gap-2">
-                <BookOpen className="w-5 h-5 text-[#064e3b]" />
-                <h3 className="font-extrabold text-[15px] text-zinc-900">
-                  التدرج البيداغوجي الرسمي المعتمد (المصدر الوحيد للدفتر)
-                </h3>
-              </div>
-              <button
-                type="button"
-                onClick={() => setIsElementsModalOpen(false)}
-                className="w-8 h-8 rounded-full bg-zinc-200/70 hover:bg-zinc-300 grid place-items-center text-zinc-700 transition cursor-pointer"
-              >
-                <X className="w-4 h-4" />
-              </button>
+        <div className="fixed inset-0 z-[100] flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-label="التدرج السنوي المرتبط بالدفتر">
+          <div className="absolute inset-0 bg-black/50" onClick={() => setIsElementsModalOpen(false)} />
+          <div className="relative bg-white rounded-2xl shadow-xl w-full max-w-4xl max-h-[85vh] flex flex-col overflow-hidden">
+            <div className="p-4 border-b flex items-center justify-between gap-3">
+              <h3 className="font-black text-emerald-900">التدرج السنوي المرتبط بالدفتر</h3>
+              <button type="button" aria-label="إغلاق" onClick={() => setIsElementsModalOpen(false)} className="p-2 rounded-lg hover:bg-zinc-100"><X className="w-4 h-4" /></button>
             </div>
-
-            {/* Filter Tabs inside Modal */}
-            <div className="p-4 bg-[#f0fdf4] border-b border-emerald-100 flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-1.5">
-                <button
-                  type="button"
-                  onClick={() => setModalFilterLevel('assigned')}
-                  className={`px-3 py-1.5 rounded-full text-[11px] font-bold transition cursor-pointer ${
-                    modalFilterLevel === 'assigned'
-                      ? 'bg-[#064e3b] text-white shadow-xs'
-                      : 'bg-white border border-zinc-300 text-zinc-700 hover:bg-zinc-50'
-                  }`}
-                >
-                  المستويات المسندة فقط ({assignedLevels.length})
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setModalFilterLevel('all')}
-                  className={`px-3 py-1.5 rounded-full text-[11px] font-bold transition cursor-pointer ${
-                    modalFilterLevel === 'all'
-                      ? 'bg-[#064e3b] text-white shadow-xs'
-                      : 'bg-white border border-zinc-300 text-zinc-700 hover:bg-zinc-50'
-                  }`}
-                >
-                  عرض كافة السنوات (1م، 2م، 3م، 4م)
-                </button>
-              </div>
-
-              <div className="text-[11px] text-zinc-600 font-medium">
-                إجمالي الوحدات البيداغوجية: <b>{(['1م', '2م', '3م', '4م'] as const).reduce((sum, lvl) => sum + CURRICULUM_DATABASE[lvl].length, 0)} وحدة</b>
-              </div>
-            </div>
-
-            {/* Modal Body */}
-            <div className="p-5 overflow-auto max-h-[60vh] space-y-5">
-              <div className="bg-amber-50 border border-amber-200 rounded-xl p-3 text-[11px] text-amber-900 font-medium">
-                ملاحظة مرجعية: ملفات التدرج البيداغوجي المرفقة لا تنص على مدد ساعية أو تواريخ محددة للدروس؛ لذا يمكنك ضبط عدد الحصص لكل وحدة أدناه حسب التقدير البيداغوجي الفعلي لقسمك.
-              </div>
-
-              {(['1م', '2م', '3م', '4م'] as const)
-                .filter((lvl) => (modalFilterLevel === 'assigned' ? assignedLevels.includes(lvl) : true))
-                .map((lvl) => {
-                  const isAssigned = assignedLevels.includes(lvl);
-                  const lookup = logbookProgressionOf(lvl);
-                  return (
-                    <div key={lvl} className="rounded-xl border border-zinc-200 overflow-hidden shadow-2xs">
-                      <div
-                        className={`px-4 py-2.5 font-extrabold text-[13px] flex flex-wrap items-center justify-between gap-2 ${
-                          lvl === '4م'
-                            ? 'bg-red-50 text-red-900 border-b border-red-200'
-                            : lvl === '3م'
-                            ? 'bg-amber-50 text-amber-900 border-b border-amber-200'
-                            : lvl === '2م'
-                            ? 'bg-blue-50 text-blue-900 border-b border-blue-200'
-                            : 'bg-emerald-50 text-emerald-900 border-b border-emerald-200'
-                        }`}
-                      >
-                        <div className="flex items-center gap-2">
-                          <span>{LEVEL_NAMES_MAP[lvl]}</span>
-                          {isAssigned ? (
-                            <span className="text-[10px] bg-white text-emerald-800 border border-emerald-300 px-2 py-0.5 rounded-full font-bold">
-                              مسند للأستاذ ✅
-                            </span>
-                          ) : (
-                            <span className="text-[10px] bg-zinc-200 text-zinc-600 px-2 py-0.5 rounded-full font-medium">
-                              غير مسند ⛔
-                            </span>
-                          )}
-                        </div>
-                        <span className="text-[11px] bg-white border px-2.5 py-0.5 rounded-full font-bold">
-                          {lookup.available ? `${lookup.units.length} وحدة • ${lookup.source?.totalPages || 0} صفحات PDF` : lookup.unavailableReason}
-                        </span>
-                      </div>
-
-                      {!lookup.available ? (
-                        <div className="p-4 text-[12px] text-rose-700 font-bold bg-rose-50">
-                          {lookup.unavailableReason || 'ملف التدرج البيداغوجي غير متوفر لهذه السنة'}
-                        </div>
-                      ) : (
-                        <div className="divide-y divide-zinc-100 max-h-[260px] overflow-auto">
-                          {lookup.units.map((res: PedagogicalUnitRecord) => {
-                            const configuredUnitSessions = unitSessionsMap[res.id] || '';
-                            return (
-                              <div key={res.id} className="px-4 py-2.5 text-[11px] leading-relaxed flex items-start gap-3 hover:bg-zinc-50 transition">
-                                <span className="font-mono text-[10px] bg-zinc-900 text-white w-5 h-5 grid place-items-center rounded-full shrink-0 mt-0.5">
-                                  {res.order}
-                                </span>
-                                <div className="flex-1 space-y-0.5">
-                                  <div className="flex flex-wrap items-center justify-between gap-2">
-                                    <span className="font-bold text-zinc-900">{res.ta3alom || res.mawrid}</span>
-                                    <select
-                                      aria-label={`عدد حصص ${res.id}`}
-                                      value={configuredUnitSessions}
-                                      onChange={(e) => {
-                                        const val = e.target.value ? Number(e.target.value) : 0;
-                                        const nextMap = { ...unitSessionsMap };
-                                        if (val > 0) nextMap[res.id] = val;
-                                        else delete nextMap[res.id];
-                                        setUnitSessionsMap(nextMap);
-                                      }}
-                                      className="border border-zinc-300 rounded px-1.5 py-0.5 text-[10px] font-bold bg-white"
-                                    >
-                                      <option value="">حسب الإعداد العام ({res.activities.length * sessionsPerActivity} حصة)</option>
-                                      <option value={1}>1 حصة</option>
-                                      <option value={2}>2 حصة</option>
-                                      <option value={3}>3 حصص</option>
-                                      <option value={4}>4 حصص</option>
-                                    </select>
-                                  </div>
-                                  <div className="text-[10px] text-zinc-600">الميدان: {res.midan}</div>
-                                  <div className="text-[10px] text-zinc-600">
-                                    المقطع: {res.maqta}{res.sectionGroup ? ` (${res.sectionGroup})` : ''}
-                                  </div>
-                                  <div className="text-[10px] text-zinc-600">المورد التعلمي: {res.mawrid}</div>
-                                  {res.moshkila && <div className="text-[10px] text-zinc-700">المشكلة: {res.moshkila}</div>}
-                                  {res.activities.length > 0 && (
-                                    <div className="text-[10px] text-[#064e3b] font-medium">
-                                      الأنشطة: {res.activities.join(' + ')}
-                                    </div>
-                                  )}
-                                  {res.taqwim && (
-                                    <div className="text-[10px] text-sky-800">التقويم: {res.taqwim}</div>
-                                  )}
-                                  <div className="text-[9.5px] text-zinc-400 font-mono">
-                                    المصدر: ص {res.sourceFile.sourcePage} — المدة الرسمية غير محددة بالوثيقة (قابلة للتخصيص)
-                                  </div>
-                                </div>
-                              </div>
-                            );
-                          })}
-                        </div>
-                      )}
-                    </div>
-                  );
-                })}
-
-              <div className="bg-zinc-50 border border-zinc-200 rounded-xl p-3.5 text-[11px] leading-relaxed text-zinc-600">
-                <b>آلية التوليد البيداغوجي للدفتر الرقمي:</b> عند إدراج قسم في جدول التوقيت (مثل 1م1 أو 4م2)، يستخرج النظام المستوى التعليمي، ويسحب الدروس والأنشطة بالترتيب الرسمي الحرفي من ملف التدرج البيداغوجي المعتمد لتلك السنة دون خلط بين السنوات ودون اختلاق محتوى أو مدد غير منصوص عليها.
-              </div>
-            </div>
-
-            <div className="p-3 border-t border-zinc-200 bg-zinc-50 flex justify-end">
-              <button
-                type="button"
-                onClick={() => setIsElementsModalOpen(false)}
-                className="bg-zinc-900 text-white rounded-xl px-5 py-2 text-[12px] font-bold hover:bg-zinc-800 cursor-pointer"
-              >
-                إغلاق
-              </button>
+            <div className="p-4 overflow-auto space-y-4 text-[11px]">
+              <p className="bg-emerald-50 p-3 rounded-lg text-emerald-900">تُقرأ تعديلات التدرج السنوي المحفوظة لكل مستوى عند التوليد أو عند الضغط على «مزامنة الحصص مع التدرج السنوي». التعديلات اليدوية في الدفتر لا تُستبدل. الحصص مرتبطة بالأسبوع، لا بالتسلسل المتواصل.</p>
+              {ANNUAL_LEVELS.filter(level => modalFilterLevel === 'all' || assignedLevels.some(assigned => assigned === `${level[0]}م`)).map(level => {
+                const plan = readAnnualPlan(config.schoolYear || '2026-2027');
+                return <details key={level} className="border border-zinc-200 rounded-lg">
+                  <summary className="p-3 font-black text-emerald-900 cursor-pointer">السنة {level[0]} متوسط — {plan.rows[level].length} أسبوعاً</summary>
+                  <div className="max-h-60 overflow-auto divide-y divide-zinc-100">
+                    {plan.rows[level].map((row, index) => <div key={row.id || index} className="p-2 space-y-1">
+                      <b>الأسبوع {row.week || index + 1} · {row.dates}</b>
+                      <div>{row.mawrid}</div><div>الحصة 1: {row.session1 || '—'}</div><div>الحصة 2: {row.session2 || '—'}</div>
+                    </div>)}
+                  </div>
+                </details>;
+              })}
+              <button type="button" onClick={() => setModalFilterLevel(modalFilterLevel === 'all' ? 'assigned' : 'all')} className="text-emerald-800 underline font-bold">{modalFilterLevel === 'all' ? 'المستويات المسندة فقط' : 'عرض كل المستويات'}</button>
             </div>
           </div>
         </div>

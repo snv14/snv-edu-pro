@@ -38,8 +38,8 @@ for (const level of ['1am', '2am', '3am', '4am'] as const) {
 
 for (const mobile of [false, true]) {
   test(`year navigation exposes content, plans, and teacher guide together (${mobile ? 'mobile' : 'desktop'})`, () => {
-    assert.deepEqual(YEAR_SECTION_TABS.map(tab => tab.id), ['memos', 'source', 'plans', 'guide', 'distribution']);
-    for (const activeTab of ['source', 'plans', 'guide'] as const) {
+    assert.deepEqual(YEAR_SECTION_TABS.map(tab => tab.id), ['memos', 'source', 'plans', 'curriculum', 'guide', 'distribution']);
+    for (const activeTab of ['source', 'plans', 'curriculum', 'guide'] as const) {
       const markup = renderToStaticMarkup(React.createElement(YearSectionTabs, { activeTab, onChange: () => {}, activeClassName: 'active-test-class', mobile }));
       for (const tab of YEAR_SECTION_TABS) {
         assert.ok(markup.includes(tab.label));
@@ -64,6 +64,8 @@ test('App keeps source viewers and routes independent plans and guides for all f
   assert.ok(app.includes("yearSubTab === 'source'"));
   assert.ok(app.includes("yearSubTab === 'plans'"));
   assert.ok(app.includes("yearSubTab === 'guide'"));
+  assert.ok(app.includes("yearSubTab === 'curriculum'"));
+  assert.ok(app.includes('<CurriculumYearViewer key={selectedLevel} level={selectedLevel}'));
   assert.ok(app.includes('<SourceMemo1AMViewer'));
   assert.ok(app.includes('<SourceContentViewer'));
   assert.ok(app.includes('<YearPlansViewer key={selectedLevel} level={selectedLevel}'));

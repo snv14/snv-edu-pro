@@ -1,0 +1,92 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { generateAnnualLogbookWeek, readAnnualPlan, annualRowWeek } from '../src/utils/annualLogbook';
+import { annualDistributionVersion } from '../src/utils/annualDistributionMigration';
+import { collectPreservedRows } from '../src/utils/logbookPreservation';
+import type { TimetableGridRow } from '../src/components/DailyLogbook';
+
+const schoolYear = '2026-2027';
+const grid: TimetableGridRow[] = [
+  { id: '1', time: '08:00 - 09:00', cells: { الأحد: '1م1', الإثنين: '2م1', الثلاثاء: '3م1', الأربعاء: '4م1' } },
+  { id: '2', time: '09:00 - 10:00', cells: { الأحد: '1م2', الإثنين: '2م1', الثلاثاء: '3م1', الأربعاء: '4م1' } },
+  { id: '3', time: '10:00 - 11:00', cells: { الأحد: '1م1 فوج 1', الإثنين: '1م1 فوج 2', الثلاثاء: '1م2' } },
+];
+const generate = (startDate: string, plan = readAnnualPlan(schoolYear), timetable = grid) => generateAnnualLogbookWeek({ startDate, gridRows: timetable, holidays: [], plan, schoolYear });
+
+test('each class gets its own annual week and its first and second sessions in timetable order', () => {
+  const plan = readAnnualPlan(schoolYear);
+  const { rows } = generate('2026-10-11', plan);
+  for (const [level, code, section] of [['1م','1am','1م1'], ['2م','2am','2م1'], ['3م','3am','3م1'], ['4م','4am','4م1']] as const) {
+    const expected = plan.rows[code].find((row, index) => annualRowWeek(row, index, plan.settingsByLevel[code]) === '2026-10-11')!;
+    const actual = rows.filter(row => row.level === level && row.section.startsWith(section));
+    assert.equal(actual.length, 2, section);
+    assert.deepEqual(actual.map(row => row.content), [expected.session1, expected.session2]);
+    assert.ok(actual.every(row => row.sourceAnnualRowId === expected.id));
+  }
+  const groups = rows.find(row => row.section.includes('فوج 1 + فوج 2'))!;
+  assert.equal(groups.sourceAnnualSession, 2);
+  assert.match(groups.dateStr, /2026-10-11.*2026-10-12/);
+});
+
+test('reads saved annual edits and does not replace manually edited logbook entries', () => {
+  const defaults = readAnnualPlan(schoolYear);
+  const revised = defaults.rows['1am'].map(row => row.dates.startsWith('2026-10-11') ? { ...row, session1: 'حصة أعدّها الأستاذ', mawrid: 'مورد معدّل' } : row);
+  const plan = readAnnualPlan(schoolYear, JSON.stringify({ '1am': { curriculumDataVersion: annualDistributionVersion('1am'), items: revised } }));
+  const { rows } = generate('2026-10-11', plan);
+  const first = rows.find(row => row.section === '1م1')!;
+  assert.equal(first.content, 'حصة أعدّها الأستاذ');
+  assert.equal(first.mawrid, 'مورد معدّل');
+  assert.deepEqual(collectPreservedRows([], [first]), []);
+  assert.deepEqual(collectPreservedRows([], [{ ...first, manualEdited: true, content: 'تعديل داخل الدفتر' }]).map(r => r.content), ['تعديل داخل الدفتر']);
+});
+
+test('partial calendar windows retain the session number from the whole school week', () => {
+  const { rows } = generate('2026-10-13');
+  const plan = readAnnualPlan(schoolYear);
+  const expected = plan.rows['3am'].find((r, i) => annualRowWeek(r, i, plan.settingsByLevel['3am']) === '2026-10-11')!;
+  assert.deepEqual(rows.filter(r => r.section === '3م1').slice(0, 2).map(r => r.content), [expected.session1, expected.session2]);
+  assert.ok(rows.every(r => (r.dateStr.match(/\d{4}-\d{2}-\d{2}/g) || []).every(d => d >= '2026-10-13' && d < '2026-10-20')));
+});
+
+test('missing and conflicting weeks never borrow content; extra slots remain empty', () => {
+  const plan = readAnnualPlan(schoolYear);
+  const extra: TimetableGridRow[] = [{ id: 'x', time: '08:00 - 09:00', cells: { الأحد: '1م1', الإثنين: '1م1', الثلاثاء: '1م1' } }];
+  const result = generate('2026-10-11', plan, extra);
+  assert.equal(result.rows.length, 3);
+  assert.equal(result.rows[2].content, '');
+  assert.ok(result.warnings.some(w => w.includes('حصة 3')));
+  const missing = generate('2026-11-01', plan, extra);
+  assert.equal(missing.rows.length, 0);
+  assert.ok(missing.warnings.some(w => w.includes('لا يوجد أسبوع مطابق')));
+  const dup = plan.rows['1am'].find(r => r.dates.startsWith('2026-10-11'))!;
+  plan.rows['1am'].push({ ...dup, id: 'duplicate' });
+  const conflict = generate('2026-10-11', plan, extra);
+  assert.equal(conflict.rows.length, 0);
+  assert.ok(conflict.warnings.some(w => w.includes('متعارضة')));
+});
+
+test('reference schedule is not projected to another school year and holidays suppress slots', () => {
+  const plan = readAnnualPlan(schoolYear);
+  const timetable: TimetableGridRow[] = [{ id: 'x', time: '08:00 - 09:00', cells: { الأحد: '1م1', الإثنين: '1م1' } }];
+  const wrongYear = generateAnnualLogbookWeek({ startDate: '2026-10-11', gridRows: timetable, holidays: [], plan, schoolYear: '2027-2028' });
+  assert.equal(wrongYear.rows.length, 0);
+  assert.ok(wrongYear.warnings.length);
+  const holiday = generateAnnualLogbookWeek({ startDate: '2026-10-11', gridRows: timetable, holidays: [{ startDate: '2026-10-11', label: 'عطلة', type: 'holiday' }], plan, schoolYear });
+  assert.equal(holiday.rows.length, 1);
+  assert.equal(holiday.rows[0].sourceAnnualSession, 1);
+  assert.ok(holiday.warnings.some(w => w.includes('حصة ثانية')));
+});
+
+test('synchronization replaces only matching automatic rows and keeps manual work and unmatched history', async () => {
+  const { mergeAnnualSynchronizedRows } = await import('../src/utils/logbookPreservation');
+  const current = generate('2026-10-11').rows;
+  const one = current.find(r => r.section === '1م1')!;
+  const two = current.find(r => r.section === '2م1')!;
+  const manual = { ...two, id: 'manual-absence', time: two.time.replace(' ➔ ', ' - '), content: 'غياب الأستاذ', manualEdited: true };
+  const fresh = [{ ...one, content: 'التدرج المعدّل' }, { ...two, content: 'حصة معدلة' }];
+  const result = mergeAnnualSynchronizedRows([one, manual, ...current.filter(r => r !== one && r !== two)], fresh);
+  assert.equal(result.find(r => r.id === one.id)?.content, 'التدرج المعدّل');
+  assert.equal(result.find(r => r.id === 'manual-absence')?.content, 'غياب الأستاذ');
+  assert.equal(result.some(r => r.id === two.id), false);
+  assert.equal(result.length, current.length);
+});
