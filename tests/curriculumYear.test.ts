@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { CURRICULUM_YEARS } from '../src/data/curriculum2016/years';
-import { CurriculumYearViewer, filterCurriculumTopics } from '../src/components/CurriculumYearViewer';
+import { CurriculumYearViewer, filterCurriculumTopics, getCurriculumRecords, filterCurriculumRecords, buildCurriculumExport, getVisibleCurriculumFields } from '../src/components/CurriculumYearViewer';
 import { loadOfficialSources } from '../src/services/knowledgeOfficialSources';
 import { YEAR_REFERENCE_LABELS } from '../src/services/yearReferences';
 
@@ -23,7 +23,7 @@ for (const level of ['1am', '2am', '3am', '4am'] as const) {
     const markup = renderToStaticMarkup(React.createElement(CurriculumYearViewer, { level }));
     assert.ok(markup.includes(`data-curriculum-year="${level}"`));
     assert.ok(markup.includes(`المنهاج — ${YEAR_REFERENCE_LABELS[level]}`));
-    for (const label of ['الكفاءة الشاملة', 'الكفاءة الختامية', 'مركبات الكفاءة', 'الموارد المعرفية', 'أنماط الوضعيات التعلمية', 'معايير ومؤشرات التقويم', 'الحجم الزمني', 'صفحات المنهاج 2016', 'البحث في المنهاج']) assert.ok(markup.includes(label), label);
+    for (const label of ['الكفاءة الشاملة', 'الكفاءة الختامية', 'مركبات الكفاءة', 'الموارد المعرفية', 'أنماط الوضعيات التعلمية', 'معايير ومؤشرات التقويم', 'الحجم الزمني', 'المصادر والصفحات', 'البحث في المنهاج']) assert.ok(markup.includes(label), label);
     assert.ok(markup.includes('ملخص مقدّم من المستخدم'));
     assert.ok(!markup.includes('download='), 'ministry page is not presented as a PDF download');
   });
@@ -47,4 +47,30 @@ test('search handles Arabic normalization and searches all fields without crossi
   assert.equal(filterCurriculumTopics(second, 'الزغابة المعوية').length, 0);
   assert.ok(filterCurriculumTopics(first, 'الأغذية التوازن').length);
   assert.equal(filterCurriculumTopics(first, 'zz-no-match').length, 0);
+});
+
+
+test('source-style tabs show only their own available field', () => {
+  assert.deepEqual(getVisibleCurriculumFields('units'), ['competencies', 'resources', 'situations', 'assessment', 'duration']);
+  assert.deepEqual(getVisibleCurriculumFields('assessment'), ['assessment']);
+  assert.deepEqual(getVisibleCurriculumFields('resources'), ['resources']);
+  assert.deepEqual(getVisibleCurriculumFields('sources'), []);
+  const markup = renderToStaticMarkup(React.createElement(CurriculumYearViewer, { level: '1am' }));
+  for (const title of ['الوحدات الكاملة', 'الكفاءات', 'الموارد المعرفية', 'الوضعيات التعلمية', 'التقويم', 'الأحجام الزمنية', 'المصادر والصفحات', 'تصدير منهاج السنة JSON', 'توسيع الكل', 'طي الكل', 'كل الميادين']) assert.ok(markup.includes(title), title);
+  assert.ok(markup.includes('الوحدات الكاملة (10)'));
+});
+
+test('search and domain filters are isolated per year and export remains complete', () => {
+  const records = getCurriculumRecords('1am');
+  const domain = CURRICULUM_YEARS['1am'].domains[0].title;
+  assert.ok(filterCurriculumRecords(records, 'الاسناخ', domain).some(record => record.topic.title.includes('التنفس')));
+  assert.equal(filterCurriculumRecords(records, '', domain).length, 6);
+  assert.equal(filterCurriculumRecords(records, 'الزغابة المعوية', '').length, 0);
+  const exported = buildCurriculumExport('1am');
+  assert.equal(exported.level, '1am');
+  assert.equal(exported.summary.domains.flatMap(item => item.topics).length, 10);
+  assert.equal(exported.source?.id, 'curriculum2016');
+  assert.deepEqual(exported.source?.yearPages, CURRICULUM_YEARS['1am'].sourcePages);
+  assert.match(exported.provenance, /ليس نقلاً حرفياً/);
+  assert.equal(buildCurriculumExport('2am').summary.level, '2am');
 });
