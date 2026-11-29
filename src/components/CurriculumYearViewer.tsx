@@ -1,16 +1,43 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { BookOpen, Clock, ExternalLink, FileText, Printer, Search } from 'lucide-react';
+import { flushSync } from 'react-dom';
+import { BookOpen, Download, ExternalLink, Printer, Search } from 'lucide-react';
 import { CURRICULUM_YEARS } from '../data/curriculum2016/years';
-import type { CurriculumTopic } from '../data/curriculum2016/schema';
-import { loadOfficialSources } from '../services/knowledgeOfficialSources';
+import type { CurriculumDomain, CurriculumTopic } from '../data/curriculum2016/schema';
+import { getOfficialSourcesManifest, loadOfficialSources } from '../services/knowledgeOfficialSources';
 import { normalizeSourceQuery } from '../services/sourceContent';
 import { YEAR_REFERENCE_LABELS, type YearLevel } from '../services/yearReferences';
 import type { OfficialKnowledgeDoc } from '../types/knowledge';
 
-const fieldLabels: Array<[keyof CurriculumTopic, string]> = [
+export type CurriculumTab = 'units' | 'competencies' | 'resources' | 'situations' | 'assessment' | 'duration' | 'sources';
+export type CurriculumField = 'competencies' | 'resources' | 'situations' | 'assessment' | 'duration';
+const fieldLabels: Array<[CurriculumField, string]> = [
   ['competencies', 'مركبات الكفاءة'], ['resources', 'الموارد المعرفية'],
   ['situations', 'أنماط الوضعيات التعلمية'], ['assessment', 'معايير ومؤشرات التقويم'],
+  ['duration', 'الحجم الزمني'],
 ];
+export function getVisibleCurriculumFields(tab: CurriculumTab): CurriculumField[] {
+  return fieldLabels.filter(([field]) => tab === 'units' || tab === field).map(([field]) => field);
+}
+const tabs: Array<{ id: CurriculumTab; label: string }> = [
+  { id: 'units', label: 'الوحدات الكاملة' },
+  { id: 'competencies', label: 'الكفاءات' },
+  { id: 'resources', label: 'الموارد المعرفية' },
+  { id: 'situations', label: 'الوضعيات التعلمية' },
+  { id: 'assessment', label: 'التقويم' },
+  { id: 'duration', label: 'الأحجام الزمنية' },
+  { id: 'sources', label: 'المصادر والصفحات' },
+];
+
+export interface CurriculumRecord {
+  id: string;
+  domain: CurriculumDomain;
+  topic: CurriculumTopic;
+}
+
+export function getCurriculumRecords(level: YearLevel): CurriculumRecord[] {
+  return CURRICULUM_YEARS[level].domains.flatMap((domain, domainIndex) =>
+    domain.topics.map((topic, topicIndex) => ({ id: `${level}-${domainIndex}-${topicIndex}`, domain, topic })));
+}
 
 export function filterCurriculumTopics(topics: CurriculumTopic[], query: string): CurriculumTopic[] {
   const terms = normalizeSourceQuery(query).split(' ').filter(Boolean);
@@ -20,95 +47,127 @@ export function filterCurriculumTopics(topics: CurriculumTopic[], query: string)
   }) : topics;
 }
 
+/** Filter the actual year/domain/field content, including domain and final competency. */
+export function filterCurriculumRecords(records: CurriculumRecord[], query: string, domain: string): CurriculumRecord[] {
+  const terms = normalizeSourceQuery(query).split(' ').filter(Boolean);
+  return records.filter(record => {
+    if (domain && record.domain.title !== domain) return false;
+    const text = normalizeSourceQuery([record.domain.title, record.domain.finalCompetency, record.domain.total, ...Object.values(record.topic)].join(' '));
+    return terms.every(term => text.includes(term));
+  });
+}
+
+/** Export all of the selected year's summary, independent of the current filter. */
+export function buildCurriculumExport(level: YearLevel) {
+  const manifest = getOfficialSourcesManifest().find(source => source.id === 'curriculum2016');
+  return {
+    format: 'curriculum-year-summary-v1',
+    level,
+    provenance: 'ملخص مقدّم من المستخدم، ليس نقلاً حرفياً أو مراجعاً من الوثيقة الرسمية.',
+    summary: CURRICULUM_YEARS[level],
+    source: manifest ? {
+      id: manifest.id, title: manifest.title, url: manifest.url,
+      extraction: manifest.extraction, quality: manifest.quality,
+      yearPages: CURRICULUM_YEARS[level].sourcePages,
+      note: 'الصفحات مفهرسة للرجوع إليها؛ النص المستخرج غير مضمّن في هذا الملف.',
+    } : null,
+  };
+}
+
 export function CurriculumYearViewer({ level }: { level: YearLevel }) {
   return <CurriculumYearContent key={level} level={level} />;
 }
 
 function CurriculumYearContent({ level }: { level: YearLevel }) {
   const data = CURRICULUM_YEARS[level];
-  const [tab, setTab] = useState<'summary' | 'source'>('summary');
+  const [tab, setTab] = useState<CurriculumTab>('units');
   const [query, setQuery] = useState('');
+  const [domain, setDomain] = useState('');
+  const [openIds, setOpenIds] = useState<Set<string>>(new Set());
   const [doc, setDoc] = useState<OfficialKnowledgeDoc | null>(null);
-  const [loadState, setLoadState] = useState<'loading' | 'ready' | 'error'>('loading');
+  const [loadState, setLoadState] = useState<'idle' | 'loading' | 'ready' | 'error'>('idle');
   const [page, setPage] = useState<number | null>(null);
+  const records = useMemo(() => getCurriculumRecords(level), [level]);
+  const filtered = useMemo(() => filterCurriculumRecords(records, query, domain), [records, query, domain]);
+  const manifest = getOfficialSourcesManifest().find(source => source.id === 'curriculum2016');
 
   useEffect(() => {
+    if (tab !== 'sources') return;
     let cancelled = false;
-    setDoc(null); setLoadState('loading');
+    setLoadState('loading');
     loadOfficialSources(['curriculum2016']).then(docs => {
       if (cancelled) return;
       setDoc(docs[0] || null); setLoadState(docs[0] ? 'ready' : 'error');
     }).catch(() => { if (!cancelled) setLoadState('error'); });
     return () => { cancelled = true; };
-  }, [level]);
+  }, [level, tab]);
 
-  const domains = useMemo(() => data.domains.map(domain => ({ ...domain, visible: normalizeSourceQuery(query) && normalizeSourceQuery(`${domain.title} ${domain.finalCompetency}`).includes(normalizeSourceQuery(query)) ? domain.topics : filterCurriculumTopics(domain.topics, query) })), [data, query]);
   const terms = normalizeSourceQuery(query).split(' ').filter(Boolean);
   const sourcePages = doc?.pages.filter(p => data.sourcePages.includes(p.page) && (!page || page === p.page) && terms.every(term => normalizeSourceQuery(p.text).includes(term))) || [];
-  const button = 'inline-flex items-center justify-center gap-2 rounded-xl px-3 py-2 text-xs font-bold transition';
+  const exportContent = () => {
+    const blob = new Blob([JSON.stringify(buildCurriculumExport(level), null, 2)], { type: 'application/json;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement('a');
+    anchor.href = url; anchor.download = `curriculum-${level}.json`; anchor.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  };
+  const printContent = () => {
+    // Print all matching units, not just the cards the user happened to open.
+    const previous = openIds;
+    if (tab !== 'sources') flushSync(() => setOpenIds(new Set(filtered.map(record => record.id))));
+    try { window.print(); } finally { if (tab !== 'sources') setOpenIds(previous); }
+  };
+  const toggle = (id: string, isOpen: boolean) => setOpenIds(current => {
+    const next = new Set(current);
+    if (isOpen) next.add(id); else next.delete(id);
+    return next;
+  });
 
-  return <section dir="rtl" data-curriculum-year={level} className="h-full overflow-y-auto bg-slate-50 text-slate-800">
-    <header className="bg-gradient-to-r from-emerald-900 via-teal-900 to-slate-900 text-white p-5 shadow-md border-b-4 border-emerald-500">
-      <div className="max-w-7xl mx-auto space-y-4">
-        <div className="flex flex-col lg:flex-row justify-between gap-4">
-          <div className="space-y-2">
-            <p className="text-xs text-emerald-200 font-bold">علوم الطبيعة والحياة · التعليم المتوسط</p>
-            <h1 className="text-xl md:text-2xl font-black flex items-center gap-2"><BookOpen className="w-6 h-6" />المنهاج — {YEAR_REFERENCE_LABELS[level]}</h1>
-            <p className="text-xs text-slate-300 leading-6">عرض منظّم للملخص المقدم، مع صفحات المنهاج 2016 المفهرسة للمقارنة. لا يحل محل الوثيقة الرسمية.</p>
-          </div>
-          <div className="flex flex-wrap gap-2 self-start print:hidden">
-            <a href="https://www.education.gov.dz/category/ressources-pedagogiques/" target="_blank" rel="noreferrer" className={`${button} bg-emerald-500 text-slate-950 hover:bg-emerald-400`}><ExternalLink className="w-4 h-4" />مرجع الوزارة</a>
-            <button type="button" onClick={() => window.print()} className={`${button} bg-slate-800 border border-slate-600 hover:bg-slate-700`}><Printer className="w-4 h-4" />طباعة</button>
-          </div>
-        </div>
-        <nav aria-label="عرض المنهاج" className="flex gap-2 overflow-x-auto border-t border-white/10 pt-3 print:hidden">
-          <button type="button" aria-pressed={tab === 'summary'} onClick={() => { setTab('summary'); setQuery(''); }} className={`${button} whitespace-nowrap ${tab === 'summary' ? 'bg-emerald-500 text-slate-950' : 'bg-slate-800/60'}`}><BookOpen className="w-4 h-4" />الكفاءات والموارد</button>
-          <button type="button" aria-pressed={tab === 'source'} onClick={() => { setTab('source'); setQuery(''); setPage(null); }} className={`${button} whitespace-nowrap ${tab === 'source' ? 'bg-emerald-500 text-slate-950' : 'bg-slate-800/60'}`}><FileText className="w-4 h-4" />صفحات المنهاج 2016</button>
-        </nav>
+  return <div dir="rtl" data-curriculum-year={level} className="h-full overflow-y-auto bg-slate-50 text-slate-800">
+    <header className="bg-emerald-950 text-white p-5 space-y-3">
+      <h1 className="text-xl font-black flex items-center gap-2"><BookOpen className="w-6 h-6" />المنهاج — {YEAR_REFERENCE_LABELS[level]}</h1>
+      <p className="text-sm text-emerald-100">كفاءات وموارد ووضعيات وتقويم وأحجام زمنية قابلة للبحث، مع صفحات المنهاج المفهرسة.</p>
+      <p className="text-xs leading-6 text-amber-100">هذا ملخص مقدّم من المستخدم، وليس نقلاً حرفياً مُتحققاً منه للمنهاج. الصفحات المستخرجة آلياً منفصلة في «المصادر والصفحات»؛ راجع الوثيقة قبل اعتماد التفاصيل أو المدد.</p>
+      <div className="flex flex-wrap gap-2 print:hidden">
+        <button type="button" onClick={exportContent} className="inline-flex items-center gap-2 border border-emerald-500 rounded-lg px-3 py-2 text-sm hover:bg-emerald-900"><Download className="w-4 h-4" />تصدير منهاج السنة JSON</button>
+        <button type="button" onClick={printContent} className="inline-flex items-center gap-2 border border-emerald-500 rounded-lg px-3 py-2 text-sm hover:bg-emerald-900"><Printer className="w-4 h-4" />طباعة</button>
       </div>
     </header>
-    <div className="max-w-7xl mx-auto p-4 md:p-6 space-y-5">
-      <div className="bg-amber-50 border border-amber-200 rounded-2xl p-4 text-sm text-amber-950 leading-7">
-        <b>تنبيه المصدر:</b> الكفاءات والموارد والمدد أدناه ملخص مقدّم من المستخدم، وليست نقلاً حرفياً مُتحققاً منه للمنهاج. راجع صفحات الوثيقة قبل اعتماد التفاصيل أو الأحجام الزمنية.
-        {data.discrepancy && <p className="font-bold mt-2">{data.discrepancy}</p>}
+    <nav aria-label="أقسام المنهاج" className="flex flex-wrap gap-2 p-3 border-b bg-white print:hidden">
+      {tabs.map(item => <button type="button" key={item.id} aria-pressed={tab === item.id} onClick={() => setTab(item.id)} className={`px-3 py-2 rounded-lg text-sm font-bold ${tab === item.id ? 'bg-emerald-800 text-white' : 'bg-slate-100 hover:bg-emerald-50'}`}>
+        {item.label} ({item.id === 'sources' ? 1 : item.id === 'units' ? records.length : records.filter(record => record.topic[item.id as CurriculumField]?.trim()).length})
+      </button>)}
+    </nav>
+    <main className="p-4 max-w-6xl mx-auto space-y-4">
+      {data.discrepancy && <p role="note" className="bg-amber-50 border border-amber-200 rounded-xl p-3 text-sm font-bold text-amber-950 leading-7">{data.discrepancy}</p>}
+      <div className="flex flex-wrap gap-3 items-center print:hidden">
+        <label className="flex-1 min-w-48 flex items-center gap-2 bg-white border border-slate-300 p-2 rounded-lg"><Search className="w-4 h-4" aria-hidden="true" /><input aria-label="البحث في المنهاج" placeholder={tab === 'sources' ? 'ابحث في صفحات هذه السنة…' : 'ابحث في المنهاج…'} value={query} onChange={event => setQuery(event.target.value)} className="w-full outline-none text-sm" /></label>
+        {tab !== 'sources' && <select aria-label="تصفية حسب الميدان" value={domain} onChange={event => setDomain(event.target.value)} className="bg-white border border-slate-300 p-2 rounded-lg text-sm"><option value="">كل الميادين</option>{data.domains.map(item => <option key={item.title} value={item.title}>{item.title}</option>)}</select>}
       </div>
-      <div className="relative print:hidden">
-        <Search className="absolute right-3 top-3 w-4 h-4 text-slate-400" aria-hidden="true" />
-        <input value={query} onChange={event => setQuery(event.target.value)} aria-label="البحث في المنهاج" placeholder={tab === 'summary' ? 'ابحث في الكفاءات والموارد والتقويم…' : 'ابحث في صفحات هذه السنة…'} className="w-full border border-slate-200 bg-white rounded-xl py-2.5 pr-10 pl-3 text-sm focus:outline-2 focus:outline-emerald-600" />
-      </div>
-      {tab === 'summary' ? <>
-        <article className="bg-white rounded-2xl border border-emerald-200 p-4 md:p-5 space-y-2">
-          <h2 className="text-sm font-black text-emerald-800">الكفاءة الشاملة</h2><p className="text-sm leading-7">{data.overallCompetency}</p>
-        </article>
-        {domains.map(domain => <section key={domain.title} className="space-y-3">
-          <div className="bg-emerald-900 text-white rounded-2xl p-4 space-y-2">
-            <div className="flex flex-wrap justify-between items-center gap-2"><h2 className="font-black">الميدان: {domain.title}</h2><span className="text-xs font-bold rounded-full bg-white/15 px-3 py-1"><Clock className="inline w-3.5 h-3.5 ml-1" />{domain.total} وفق الملخص</span></div>
-            <p className="text-sm leading-7"><b>الكفاءة الختامية:</b> {domain.finalCompetency}</p>
-          </div>
-          {domain.visible.length === 0 && <p className="text-sm text-slate-500 p-2">لا توجد وحدات مطابقة للبحث في هذا الميدان.</p>}
-          {domain.visible.map((topic) => <details key={topic.title} open className="bg-white border border-slate-200 rounded-2xl overflow-hidden shadow-sm">
-            <summary className="cursor-pointer p-4 font-black text-emerald-900 flex flex-wrap items-center justify-between gap-2"><span>{topic.title}</span><span className="text-xs bg-emerald-50 text-emerald-800 rounded-full px-3 py-1">الحجم الزمني: {topic.duration}</span></summary>
-            <div className="border-t border-slate-100 p-4 grid md:grid-cols-2 gap-3">
-              {fieldLabels.map(([field, label]) => <div key={field} className="bg-slate-50 rounded-xl p-3"><h3 className="text-xs font-black text-teal-800 mb-1">{label}</h3><p className="text-sm leading-7 whitespace-pre-line">{topic[field]}</p></div>)}
-            </div>
-          </details>)}
-        </section>)}
-      </> : <section className="space-y-3">
-        <div className="bg-white border border-slate-200 rounded-xl p-4 text-sm leading-7">
-          صفحات البرنامج الخاصة بهذه السنة من تفريغ آلي مفهرس لمنهاج 2016. جودة الاستخراج المعلنة 81.5%، وقد تتأثر الجداول؛ النص الأصلي الكامل غير مرفق هنا كملف PDF.
-        </div>
-        <label className="flex flex-wrap items-center gap-2 text-sm font-bold print:hidden">الصفحة
-          <select aria-label="اختيار صفحة المنهاج" value={page || ''} onChange={event => setPage(event.target.value ? Number(event.target.value) : null)} className="bg-white border border-slate-300 rounded-lg px-3 py-2">
-            <option value="">جميع صفحات هذه السنة</option>{data.sourcePages.map(p => <option key={p} value={p}>صفحة {p}</option>)}
-          </select>
-        </label>
-        {loadState === 'loading' && <p role="status" className="text-sm">جارٍ تحميل صفحات المنهاج…</p>}
-        {loadState === 'error' && <p role="alert" className="text-sm text-red-700">تعذر تحميل صفحات المنهاج؛ حاول إعادة فتح القسم.</p>}
-        {loadState === 'ready' && <><p role="status" className="text-xs text-slate-500">{sourcePages.length} صفحة مطابقة — ترقيم الوثيقة الأصلية</p>
-          {sourcePages.length === 0 && <p className="text-sm">لا توجد صفحات مطابقة للبحث.</p>}
-          {sourcePages.map(p => <article key={p.page} data-curriculum-page={p.page} className="bg-white border border-slate-200 rounded-2xl p-4 md:p-5 space-y-2"><h3 className="text-sm font-black text-emerald-900">منهاج 2016 — الصفحة {p.page}</h3><p className="text-sm whitespace-pre-wrap leading-8">{p.text}</p></article>)}
+      {tab === 'sources' ? <>
+        <p className="text-sm text-slate-600 leading-7">صفحات منهاج 2016 الخاصة بهذه السنة، مستخرجة آلياً بجودة معلنة 81.5% وقد تتأثر الجداول. لا يوجد ملف PDF محلي مرفق هنا، ورابط الوزارة صفحة مرجعية وليس رابط تنزيل PDF.</p>
+        {manifest && <a href={manifest.url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-2 bg-white border border-slate-200 rounded-xl p-3 text-sm font-bold text-emerald-800 underline"><ExternalLink className="w-4 h-4" />مرجع الوزارة</a>}
+        <label className="flex flex-wrap items-center gap-2 text-sm font-bold print:hidden">الصفحة <select aria-label="اختيار صفحة المنهاج" value={page || ''} onChange={event => setPage(event.target.value ? Number(event.target.value) : null)} className="bg-white border border-slate-300 rounded-lg px-3 py-2"><option value="">جميع صفحات هذه السنة</option>{data.sourcePages.map(p => <option key={p} value={p}>صفحة {p}</option>)}</select></label>
+        {loadState === 'loading' && <p role="status">جارٍ تحميل صفحات المنهاج…</p>}
+        {loadState === 'error' && <p role="alert" className="text-red-700">تعذر تحميل صفحات المنهاج. <button type="button" className="underline" onClick={() => window.location.reload()}>إعادة تحميل الصفحة</button></p>}
+        {loadState === 'ready' && <><p role="status" className="text-sm">{sourcePages.length} صفحة مطابقة — ترقيم الوثيقة الأصلية</p>
+          {sourcePages.map(p => <article key={p.page} data-curriculum-page={p.page} className="bg-white border rounded-xl p-4"><h3 className="font-bold mb-3">منهاج 2016 — الصفحة {p.page}</h3><p className="whitespace-pre-wrap leading-8 text-sm">{p.text}</p></article>)}
+          {!sourcePages.length && <p>لا توجد صفحات مطابقة للبحث.</p>}
         </>}
-      </section>}
-    </div>
-  </section>;
+      </> : <>
+        <div className="bg-white border border-emerald-200 rounded-xl p-4 text-sm space-y-3">
+          <p><b className="text-emerald-900">الكفاءة الشاملة:</b> {data.overallCompetency}</p>
+          {data.domains.filter(item => !domain || item.title === domain).map(item => <p key={item.title} className="leading-7"><b className="text-emerald-900">الكفاءة الختامية — {item.title}:</b> {item.finalCompetency} <span className="text-slate-500">({item.total} وفق الملخص)</span></p>)}
+        </div>
+        <div className="flex flex-wrap justify-between items-center gap-2"><p role="status" className="text-sm text-slate-600">{filtered.length} نتيجة — من الملخص المقدم</p>
+          <div className="flex gap-2 print:hidden"><button type="button" onClick={() => setOpenIds(new Set(filtered.map(record => record.id)))} className="text-xs font-bold text-emerald-800 underline">توسيع الكل</button><button type="button" onClick={() => setOpenIds(new Set())} className="text-xs font-bold text-emerald-800 underline">طي الكل</button></div>
+        </div>
+        {!filtered.length && <p className="bg-white border rounded-xl p-6">لا يوجد محتوى مطابق في هذا القسم. جرّب تغيير البحث أو الميدان.</p>}
+        {filtered.map(record => <details key={record.id} open={openIds.has(record.id)} onToggle={event => toggle(record.id, event.currentTarget.open)} className="bg-white border border-slate-200 rounded-xl p-4">
+          <summary className="cursor-pointer font-bold text-emerald-950">{record.topic.title}<span className="block text-xs text-slate-500 font-normal mt-1">{record.domain.title} · {record.topic.duration}</span></summary>
+          <div className="text-sm mt-3">{fieldLabels.filter(([field]) => getVisibleCurriculumFields(tab).includes(field)).map(([field, label]) => <section key={field} className="mt-3"><h3 className="font-bold text-emerald-900">{label}</h3><p className="whitespace-pre-wrap leading-7">{record.topic[field]}</p></section>)}</div>
+        </details>)}
+      </>}
+    </main>
+  </div>;
 }
