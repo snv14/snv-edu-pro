@@ -38,7 +38,7 @@ import { getDesignerPhoto, saveDesignerPhoto } from "../utils/designerPhoto";
 interface LevelsHomePageProps {
   onSelectYear: (
     level: "1am" | "2am" | "3am" | "4am",
-    subTab?: "memos" | "distribution" | "source",
+    subTab?: "memos" | "distribution" | "source" | "curriculum",
   ) => void;
   onOpenLogbook: () => void;
   onOpenTimetable: () => void;
@@ -314,6 +314,15 @@ export const LevelsHomePage: React.FC<LevelsHomePageProps> = ({
                       aria-label={`دخول ${lvl.title}`}
                     >
                       الدخول <ArrowLeft size={15} aria-hidden="true" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onSelectYear(lvl.id, "curriculum")}
+                      title={`المنهاج — ${lvl.title}`}
+                      aria-label={`المنهاج — ${lvl.title}`}
+                      className="overview-year__plan"
+                    >
+                      <BookOpenCheck size={16} aria-hidden="true" />
                     </button>
                     <button
                       type="button"

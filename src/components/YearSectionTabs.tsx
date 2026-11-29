@@ -1,11 +1,12 @@
 import React from 'react';
 import { BookOpen, BookOpenCheck, CalendarDays, FileText, Layers } from 'lucide-react';
 
-export type YearSubTab = 'memos' | 'source' | 'plans' | 'guide' | 'distribution';
+export type YearSubTab = 'memos' | 'source' | 'plans' | 'curriculum' | 'guide' | 'distribution';
 export const YEAR_SECTION_TABS = [
   { id: 'memos', label: 'المذكرات', icon: FileText },
   { id: 'source', label: 'المحتوى المصدري', icon: BookOpen },
   { id: 'plans', label: 'المخططات', icon: Layers },
+  { id: 'curriculum', label: 'المنهاج', icon: BookOpenCheck },
   { id: 'guide', label: 'دليل الأستاذ', icon: BookOpenCheck },
   { id: 'distribution', label: 'التدرج السنوي', icon: CalendarDays },
 ] as const;

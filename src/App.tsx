@@ -54,6 +54,7 @@ const AnnualDistribution = lazy(() => import('./components/AnnualDistribution').
 const DailyLogbook = lazy(() => import('./components/DailyLogbook').then(module => ({ default: module.DailyLogbook })));
 const AccountSettings = lazy(() => import('./components/AccountSettings').then(module => ({ default: module.AccountSettings })));
 const SourceMemo1AMViewer = lazy(() => import('./components/SourceMemo1AMViewer').then(module => ({ default: module.SourceMemo1AMViewer })));
+const CurriculumYearViewer = lazy(() => import('./components/CurriculumYearViewer').then(module => ({ default: module.CurriculumYearViewer })));
 const YearPlansViewer = lazy(() => import('./components/YearPlansViewer').then(module => ({ default: module.YearPlansViewer })));
 const SourceContentViewer = lazy(() => import('./components/SourceContentViewer').then(module => ({ default: module.SourceContentViewer })));
 const SourceGuide1AMViewer = lazy(() => import('./components/SourceGuide1AMViewer').then(module => ({ default: module.SourceGuide1AMViewer })));
@@ -1063,6 +1064,14 @@ export const App: React.FC = () => {
               setYearSubTab('memos');
               showToast(`تم فتح مذكرة ${lesson.memoNumber || ''}: ${lesson.ta3alom}`);
             }} />
+          </Suspense>
+        </div>
+      )}
+
+      {isYearSection && yearSubTab === 'curriculum' && (
+        <div className="flex-1 min-h-0 overflow-hidden">
+          <Suspense fallback={<SectionLoading />}>
+            <CurriculumYearViewer key={selectedLevel} level={selectedLevel} />
           </Suspense>
         </div>
       )}
