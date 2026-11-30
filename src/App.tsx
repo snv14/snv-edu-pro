@@ -92,7 +92,7 @@ export const App: React.FC = () => {
   // Drawers and Modals
   const [isNavDrawerOpen, setIsNavDrawerOpen] = useState<boolean>(false);
   const [assessmentLesson, setAssessmentLesson] = useState<LessonMemo | null>(null);
-  const [assessmentAdvanced, setAssessmentAdvanced] = useState(false);
+  const [assessmentAdvanced, setAssessmentAdvanced] = useState(true);
   const [assistantContext, setAssistantContext] = useState<AssistantLaunchContext | null>(null);
   const [assistantContextKey, setAssistantContextKey] = useState('');
   const [infoModalTab, setInfoModalTab] = useState<'about' | 'contact' | 'guide' | null>(null);
@@ -554,7 +554,7 @@ export const App: React.FC = () => {
     setLogbookInitialTimetable(false);
     if (section === 'assessment') {
       setAssessmentLesson(isYearSection ? currentLesson : null);
-      setAssessmentAdvanced(false);
+      setAssessmentAdvanced(true);
     }
     setActiveSection(section as MainSectionType);
     setYearSubTab('memos');
@@ -869,7 +869,7 @@ export const App: React.FC = () => {
             setActiveSection('logbook');
           }}
           onOpenDatabase={() => setActiveSection('database')}
-          onOpenAssessment={() => { setAssessmentLesson(null); setAssessmentAdvanced(false); setActiveSection('assessment'); }}
+          onOpenAssessment={() => { setAssessmentLesson(null); setAssessmentAdvanced(true); setActiveSection('assessment'); }}
           onOpenAssistant={() => openAssistant()}
           onOpenInfoModal={(tab) => setInfoModalTab(tab)}
           config={config}

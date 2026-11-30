@@ -3,10 +3,12 @@ import {
   CorrectionExercise,
   CorrectionMemoData,
   CorrectionQuestion,
+  GradingRubricItem,
   MemoFieldSource,
   applyExamStructure,
   createDefaultCorrectionMemo,
   examStructure,
+  hasSituationSection,
   normalizeCorrectionMemo,
   overallTotal,
   toNumber,
@@ -31,8 +33,50 @@ export type AssessmentLevelCode = typeof ASSESSMENT_LEVELS[number]['code'];
 export const levelLabelOf = (code?: string): string =>
   ASSESSMENT_LEVELS.find(level => level.code === code)?.label || '';
 
-export const ASSESSMENT_STATUSES = ['مسودة', 'جاهز', 'تم التصحيح', 'تم التحليل'] as const;
+export const ASSESSMENT_STATUSES = [
+  'مسودة',
+  'قيد الإعداد',
+  'الفرض جاهز',
+  'الإجابة جاهزة',
+  'مذكرة التصحيح جاهزة',
+  'التصحيح جارٍ',
+  'تم التصحيح',
+  'التحليل جاهز',
+  'المعالجة',
+  'مغلق / مؤرشف',
+  'جاهز',
+  'تم التحليل',
+] as const;
 export type AssessmentStatus = typeof ASSESSMENT_STATUSES[number];
+
+export type ExamModelPreset = 'A' | 'B' | 'C' | 'D' | 'custom';
+
+export const EXAM_MODEL_PRESETS: Array<{
+  code: ExamModelPreset;
+  label: string;
+  description: string;
+  exercises: number;
+  hasSituation: boolean;
+  situationFirst: boolean;
+}> = [
+  { code: 'A', label: 'نموذج A', description: 'التمرين الأول + التمرين الثاني (بدون وضعية)', exercises: 2, hasSituation: false, situationFirst: false },
+  { code: 'B', label: 'نموذج B', description: 'التمرين الأول + الثاني + الثالث (بدون وضعية)', exercises: 3, hasSituation: false, situationFirst: false },
+  { code: 'C', label: 'نموذج C', description: 'الوضعية + التمرين الأول + التمرين الثاني', exercises: 2, hasSituation: true, situationFirst: true },
+  { code: 'D', label: 'نموذج D', description: 'الوضعية + التمرين الأول + الثاني + الثالث', exercises: 3, hasSituation: true, situationFirst: true },
+  { code: 'custom', label: 'بنية حرة', description: 'عدد تمارين ديناميكي والوضعية اختيارية', exercises: 2, hasSituation: false, situationFirst: false },
+];
+
+export interface RemediationArtifact {
+  id: string;
+  kind: 'نشاط دعم' | 'تمرين علاجي' | 'تقويم قصير';
+  concept: string;
+  title: string;
+  content: string;
+  targetStudents: string[];
+  approved: boolean;
+  linkedExamId?: string;
+  createdAt: string;
+}
 
 export interface AssessmentVersion {
   id: string;
@@ -49,6 +93,8 @@ export interface StudentResult {
   absent: boolean;
   /** نقاط كل سؤال/مؤشر معيار بمفتاح معرّفه داخل المذكرة. */
   scores: Record<string, number>;
+  /** علامة إجمالية سريعة يدخلها الأستاذ مباشرة عند الرغبة دون تفصيل الأسئلة. */
+  quickTotal?: number | null;
   note: string;
   updatedAt: string;
 }
@@ -58,6 +104,8 @@ export interface AssessmentExam {
   id: string;
   title: string;
   examType: 'فرض' | 'اختبار';
+  examModel?: ExamModelPreset;
+  examDate?: string;
   level: AssessmentLevelCode;
   className: string;
   term: string;
@@ -70,6 +118,13 @@ export interface AssessmentExam {
   instructions: string;
   /** نص الوضعية الإدماجية كما يُطبع في الورقة. */
   integrationSituation: string;
+  /** اعتماد مذكرة التصحيح من طرف الأستاذ. */
+  memoApproved?: boolean;
+  /** ربط تقويم الدعم بالتقويم الأصلي والتعثر المستهدف. */
+  isRemediationExam?: boolean;
+  parentExamId?: string;
+  remediationTargetConcept?: string;
+  remediationActivities?: RemediationArtifact[];
   status: AssessmentStatus;
   memo: CorrectionMemoData;
   versions: AssessmentVersion[];
@@ -80,6 +135,11 @@ export interface AssessmentExam {
 
 export interface CreateExamInput {
   examType: 'فرض' | 'اختبار';
+  examModel?: ExamModelPreset;
+  examDate?: string;
+  hasSituation?: boolean;
+  situationFirst?: boolean;
+  exerciseCount?: number;
   level: AssessmentLevelCode;
   title?: string;
   className?: string;
@@ -88,6 +148,9 @@ export interface CreateExamInput {
   duration?: string;
   memo?: CorrectionMemoData;
   config?: MemoConfig;
+  isRemediationExam?: boolean;
+  parentExamId?: string;
+  remediationTargetConcept?: string;
 }
 
 const round2 = (value: number): number => Math.round(value * 100) / 100;
@@ -102,10 +165,81 @@ export const defaultExamTitle = (examType: 'فرض' | 'اختبار', term: stri
   `${examType === 'اختبار' ? 'اختبار' : 'فرض'} ${term || 'الفصل الأول'} في مادة علوم الطبيعة والحياة — ${levelLabelOf(level)}`;
 
 export function createAssessmentExam(input: CreateExamInput): AssessmentExam {
+  const modelDef = input.examModel ? EXAM_MODEL_PRESETS.find(m => m.code === input.examModel) : undefined;
+  const desiredExCount = input.exerciseCount ?? modelDef?.exercises ?? 2;
   const memo = input.memo
     ? normalizeCorrectionMemo(input.memo)
-    : createDefaultCorrectionMemo(input.examType);
+    : createDefaultCorrectionMemo(input.examType, desiredExCount);
   memo.examType = input.examType;
+
+  // ضبط عدد التمارين ديناميكياً إذا طلب الأستاذ أكثر أو أقل من الافتراضي
+  if (!input.memo && desiredExCount > 0 && memo.exercises.length !== desiredExCount) {
+    while (memo.exercises.length < desiredExCount) {
+      const idx = memo.exercises.length;
+      const lbl = idx === 0 ? 'التمرين الأول' : idx === 1 ? 'التمرين الثاني' : idx === 2 ? 'التمرين الثالث' : `التمرين ${idx + 1}`;
+      memo.exercises.push({
+        id: uid('ex'),
+        part: 1,
+        label: lbl,
+        declaredPoints: '',
+        maqta: '',
+        knowledge: '',
+        criteria: '',
+        source: 'template',
+        questions: [
+          { id: uid('q'), number: '1', text: '', points: '', expected: '', source: 'template', needsReview: false },
+          { id: uid('q'), number: '2', text: '', points: '', expected: '', source: 'template', needsReview: false },
+        ],
+      });
+      memo.resources.push({
+        id: uid('res'),
+        exerciseLabel: lbl,
+        maqta: '',
+        knowledge: '',
+        criteria: '',
+        maqtaSource: 'template',
+        knowledgeSource: 'template',
+        criteriaSource: 'template',
+      });
+    }
+    if (memo.exercises.length > desiredExCount) {
+      memo.exercises = memo.exercises.slice(0, desiredExCount);
+      const validLabels = new Set(memo.exercises.map(ex => ex.label));
+      memo.resources = memo.resources.filter(r => validLabels.has(r.exerciseLabel) || r.exerciseLabel.includes('الإدماجية'));
+    }
+  }
+
+  const resolvedHasSituation = typeof input.hasSituation === 'boolean'
+    ? input.hasSituation
+    : modelDef
+      ? modelDef.hasSituation
+      : memo.hasSituation;
+  if (typeof resolvedHasSituation === 'boolean') {
+    memo.hasSituation = resolvedHasSituation;
+    if (resolvedHasSituation && !memo.resources.some(r => r.exerciseLabel.includes('الإدماجية'))) {
+      memo.resources.push({
+        id: uid('res'),
+        exerciseLabel: 'الوضعية الإدماجية',
+        maqta: '',
+        knowledge: '',
+        criteria: '',
+        maqtaSource: 'template',
+        knowledgeSource: 'template',
+        criteriaSource: 'template',
+      });
+    } else if (!resolvedHasSituation) {
+      memo.resources = memo.resources.filter(r => !r.exerciseLabel.includes('الإدماجية'));
+    }
+  }
+  const resolvedSitFirst = typeof input.situationFirst === 'boolean'
+    ? input.situationFirst
+    : modelDef?.situationFirst;
+  if (typeof resolvedSitFirst === 'boolean') {
+    memo.situationFirst = resolvedSitFirst;
+  }
+  if (input.examDate) {
+    memo.examDate = input.examDate;
+  }
 
   const levelLabel = levelLabelOf(input.level);
   if (levelLabel) memo.level = levelLabel;
@@ -125,6 +259,8 @@ export function createAssessmentExam(input: CreateExamInput): AssessmentExam {
     id: uid('exam'),
     title: (input.title || '').trim() || defaultExamTitle(input.examType, input.term || 'الفصل الأول', input.level),
     examType: input.examType,
+    ...(input.examModel ? { examModel: input.examModel } : {}),
+    ...(input.examDate ? { examDate: input.examDate } : {}),
     level: input.level,
     className: (input.className || '').trim(),
     term: (input.term || '').trim(),
@@ -134,6 +270,9 @@ export function createAssessmentExam(input: CreateExamInput): AssessmentExam {
     documents: '',
     instructions: '',
     integrationSituation: '',
+    ...(input.isRemediationExam ? { isRemediationExam: true } : {}),
+    ...(input.parentExamId ? { parentExamId: input.parentExamId } : {}),
+    ...(input.remediationTargetConcept ? { remediationTargetConcept: input.remediationTargetConcept } : {}),
     status: 'مسودة',
     memo,
     versions: [],
@@ -161,12 +300,14 @@ export function normalizeStudentResult(raw: unknown): StudentResult {
       if (parsed !== null && parsed >= 0) scores[String(key).slice(0, 120)] = round2(parsed);
     });
   }
+  const quickParsed = toNumber((source as any).quickTotal);
   return {
     id: clampString(source.id, 80) || uid('res'),
     studentName: clampString(source.studentName, 120),
     registrationNumber: clampString(source.registrationNumber, 40),
     absent: Boolean(source.absent),
     scores,
+    ...(quickParsed !== null && quickParsed >= 0 ? { quickTotal: round2(quickParsed) } : {}),
     note: clampString(source.note, 400),
     updatedAt: clampString(source.updatedAt, 40) || new Date().toISOString(),
   };
@@ -204,11 +345,34 @@ export function normalizeAssessmentExam(raw: unknown): AssessmentExam {
     ? source.results.slice(0, 400).map(normalizeStudentResult)
     : [];
 
+  const remediationActivities: RemediationArtifact[] | undefined = Array.isArray(source.remediationActivities)
+    ? source.remediationActivities.slice(0, 30).map((item: any) => ({
+        id: clampString(item?.id, 80) || uid('act'),
+        kind: item?.kind === 'تمرين علاجي' || item?.kind === 'تقويم قصير' ? item.kind : 'نشاط دعم',
+        concept: clampString(item?.concept, 300),
+        title: clampString(item?.title, 240),
+        content: clampString(item?.content, 12000),
+        targetStudents: Array.isArray(item?.targetStudents)
+          ? item.targetStudents.slice(0, 80).map((s: any) => clampString(s, 120)).filter(Boolean)
+          : [],
+        approved: Boolean(item?.approved),
+        ...(item?.linkedExamId ? { linkedExamId: clampString(item.linkedExamId, 80) } : {}),
+        createdAt: clampString(item?.createdAt, 40) || new Date().toISOString(),
+      }))
+    : undefined;
+
+  const validModel: ExamModelPreset | undefined =
+    source.examModel === 'A' || source.examModel === 'B' || source.examModel === 'C' || source.examModel === 'D' || source.examModel === 'custom'
+      ? source.examModel
+      : undefined;
+
   return {
     version: 1,
     id: clampString(source.id, 80) || uid('exam'),
     title: clampString(source.title, 200) || defaultExamTitle(examType, '', level),
     examType,
+    ...(validModel ? { examModel: validModel } : {}),
+    ...(source.examDate ? { examDate: clampString(source.examDate, 40) } : {}),
     level,
     className: clampString(source.className, 60),
     term: clampString(source.term, 60),
@@ -218,6 +382,11 @@ export function normalizeAssessmentExam(raw: unknown): AssessmentExam {
     documents: clampString(source.documents),
     instructions: clampString(source.instructions),
     integrationSituation: clampString(source.integrationSituation),
+    ...(typeof source.memoApproved === 'boolean' ? { memoApproved: source.memoApproved } : {}),
+    ...(source.isRemediationExam ? { isRemediationExam: true } : {}),
+    ...(source.parentExamId ? { parentExamId: clampString(source.parentExamId, 80) } : {}),
+    ...(source.remediationTargetConcept ? { remediationTargetConcept: clampString(source.remediationTargetConcept, 300) } : {}),
+    ...(remediationActivities && remediationActivities.length ? { remediationActivities } : {}),
     status: normalizeStatus(source.status),
     memo,
     versions,
@@ -323,7 +492,7 @@ export function flattenRefs(exam: AssessmentExam): AssessmentQuestionRef[] {
       maqta: exercise.maqta,
     })));
 
-  if (exam.examType === 'اختبار') {
+  if (hasSituationSection(exam.memo)) {
     exam.memo.integration.criteria.forEach(criterion => {
       criterion.indicators.forEach(indicator => {
         refs.push({
@@ -379,6 +548,11 @@ export const partOneExercises = (exam: AssessmentExam): CorrectionExercise[] =>
   exam.memo.exercises.filter(exercise => exercise.part === 1);
 
 export function studentTotal(exam: AssessmentExam, result: StudentResult): number {
+  const hasDetailedScores = result.scores && Object.keys(result.scores).length > 0;
+  if (!hasDetailedScores && typeof result.quickTotal === 'number' && Number.isFinite(result.quickTotal)) {
+    const max = examMaxTotal(exam) || 20;
+    return round2(Math.min(Math.max(result.quickTotal, 0), max));
+  }
   const total = flattenRefs(exam).reduce((sum, ref) => {
     const raw = toNumber(result.scores?.[ref.id]);
     if (raw === null) return sum;
@@ -439,17 +613,24 @@ export function distributePoints(total: number, weights: number[], step = 0.25):
 const questionWeight = (question: CorrectionQuestion): number => Math.max(1, question.text.trim().length / 30 + 1);
 
 /**
- * إعادة توزيع التنقيط على 20: الجزء الأول 12 + الوضعية 8 في الاختبار، و20 في الفرض،
- * مع احترام التوزيع المعتمد للتمارين وتوزيع داخلي موزون بحجم الأسئلة.
+ * إعادة توزيع التنقيط على 20 (أو العلامة المستهدفة): الجزء الأول 12 + الوضعية 8 عند تفعيل الوضعية،
+ * و20 عند عدم وجود وضعية، مع احترام التوزيع المعتمد للتمارين وتوزيع داخلي موزون بحجم الأسئلة.
  */
 export function rebalanceExamPoints(exam: AssessmentExam): AssessmentExam {
   const next = clone(exam);
   const exercises = next.memo.exercises.filter(exercise => exercise.part === 1);
   if (!exercises.length) return exam;
 
-  const part1Target = next.examType === 'اختبار' ? 12 : 20;
-  const preset = examStructure(next.examType, exercises.length);
-  const exerciseTargets = preset.exercisePoints.length === exercises.length
+  const targetMax = next.memo.targetTotal && next.memo.targetTotal > 0 ? next.memo.targetTotal : 20;
+  const showSituation = hasSituationSection(next.memo);
+  const integrationTarget = showSituation ? Math.round((targetMax * 8) / 20) : 0;
+  const part1Target = Math.max(1, targetMax - integrationTarget);
+  const preset = !showSituation && targetMax === 20
+    ? examStructure('فرض', exercises.length)
+    : showSituation && targetMax === 20 && exercises.length === 2
+      ? examStructure('اختبار', 2)
+      : null;
+  const exerciseTargets = preset && preset.exercisePoints.length === exercises.length
     ? [...preset.exercisePoints]
     : distributePoints(
         part1Target,
@@ -473,8 +654,7 @@ export function rebalanceExamPoints(exam: AssessmentExam): AssessmentExam {
     });
   });
 
-  if (next.examType === 'اختبار') {
-    const integrationTarget = 8;
+  if (showSituation) {
     next.memo.integration.declaredPoints = String(integrationTarget);
     const indicators = next.memo.integration.criteria.flatMap(criterion => criterion.indicators);
     if (indicators.length) {
@@ -484,7 +664,7 @@ export function rebalanceExamPoints(exam: AssessmentExam): AssessmentExam {
       });
     }
   } else {
-    // الفرض لا يحمل وضعية إدماجية: تُصفَّر نقاط مؤشراتها حتى لا تُحتسب في المجموع.
+    // لا توجد وضعية في هذا التقويم: تُصفَّر نقاط مؤشراتها حتى لا تُحتسب في المجموع.
     next.memo.integration.declaredPoints = '';
     next.memo.integration.criteria.forEach(criterion => {
       criterion.indicators.forEach(indicator => { indicator.points = ''; });
@@ -585,6 +765,11 @@ export type AssessmentCommandIntent =
   | 'redistribute'
   | 'answers'
   | 'analyze'
+  | 'hardest-question'
+  | 'difficulties'
+  | 'remediate'
+  | 'create-followup'
+  | 'compare'
   | 'unknown';
 
 export interface AssessmentCommand {
@@ -598,10 +783,25 @@ const normalizeDigits = (value: string): string =>
     .replace(/[\u0660-\u0669]/g, digit => String('٠١٢٣٤٥٦٧٨٩'.indexOf(digit)))
     .replace(/[\u06F0-\u06F9]/g, digit => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(digit)));
 
-/** فهم أوامر الأستاذ داخل التقويم («أضف تمرينًا ثالثًا»، «أعد توزيع النقاط على 20»…). */
+/** فهم أوامر الأستاذ داخل التقويم («أضف تمرينًا ثالثًا»، «أعد توزيع النقاط على 20»، «ما السؤال الأصعب؟»…). */
 export function interpretAssessmentCommand(text: string): AssessmentCommand {
   const raw = (text || '').trim();
   const value = normalizeDigits(raw);
+  if (/(قارن|مقارنة|التطور|تطور)\s*.*(الفرض|الاختبار|التقويم|النتائج|السابق)/.test(value)) {
+    return { intent: 'compare', raw };
+  }
+  if (/(أنشئ|انشئ|ولّد|ولد|إعداد|اعداد)\s*.*(تقويم|فرض)\s*(قصير|دعم|علاجي|لإعادة|لاعادة|اعادة)/.test(value)) {
+    return { intent: 'create-followup', raw };
+  }
+  if (/(اقترح|أنشئ|انشئ|اكتب)\s*.*(نشاط|تمرين)\s*(معالجة|دعم|علاجي)/.test(value)) {
+    return { intent: 'remediate', raw };
+  }
+  if (/(السؤال|الأسئلة|الاسئلة)\s*(الأصعب|الاصعب|أصعب|اصعب)/.test(value) || /ما\s*(هو\s*)?(أصعب|اصعب)\s*سؤال/.test(value)) {
+    return { intent: 'hardest-question', raw };
+  }
+  if (/(أين|اين|ما)\s*.*(أكبر|اكبر|أهم|اهم)?\s*(صعوبة|تعثر|تعثرات|ضعف)/.test(value) || /خريطة\s*التعثرات/.test(value)) {
+    return { intent: 'difficulties', raw };
+  }
   if (/(أضف|اضف|زد)\s+.*سؤال/.test(value)) return { intent: 'add-question', raw };
   const addExercise = /(أضف|اضف|زد|أضفه|اضفه|إضافة|اضافة|أريد|اريد)\s+.*تمرين/.test(value)
     || /تمرين\s*(ثالث|٣|3)/.test(value);
@@ -613,7 +813,7 @@ export function interpretAssessmentCommand(text: string): AssessmentCommand {
     || /(النقاط|التنقيط)\s*(على|من)\s*(20|عشرين)/.test(value)) {
     return { intent: 'redistribute', raw };
   }
-  if (/(أعد|اعد|ولّد|ولد|أنشئ|انشئ|اكتب|حدّث|حدث)\s*.*(الإجابة|الاجابة|إجابة|اجابة|إجابات|عناصر)/.test(value)
+  if (/(أعد|اعد|ولّد|ولد|أنشئ|انشئ|اكتب|حدّث|حدث|ابحث)\s*.*(الإجابة|الاجابة|إجابة|اجابة|إجابات|عناصر)/.test(value)
     || /(الحل|التصحيح)\s*(النموذجي|الآلي)/.test(value)) {
     return { intent: 'answers', raw };
   }
@@ -621,6 +821,165 @@ export function interpretAssessmentCommand(text: string): AssessmentCommand {
     return { intent: 'analyze', raw };
   }
   return { intent: 'unknown', raw };
+}
+
+/** تطبيق نموذج فرض مرن (A, B, C, D) دون فرض عناصر غير موجودة. */
+export function applyFlexibleExamModel(exam: AssessmentExam, model: ExamModelPreset): AssessmentExam {
+  const next = clone(exam);
+  next.examModel = model;
+  if (model === 'custom') {
+    next.updatedAt = new Date().toISOString();
+    return next;
+  }
+  const preset = EXAM_MODEL_PRESETS.find(item => item.code === model);
+  if (!preset) return next;
+
+  next.memo.hasSituation = preset.hasSituation;
+  next.memo.situationFirst = preset.situationFirst;
+
+  const currentExercises = next.memo.exercises.filter(ex => ex.part === 1);
+  if (currentExercises.length < preset.exercises) {
+    for (let idx = currentExercises.length; idx < preset.exercises; idx += 1) {
+      const lbl = idx === 0 ? 'التمرين الأول' : idx === 1 ? 'التمرين الثاني' : idx === 2 ? 'التمرين الثالث' : `التمرين ${idx + 1}`;
+      next.memo.exercises.push({
+        id: uid('ex'),
+        part: 1,
+        label: lbl,
+        declaredPoints: '',
+        maqta: '',
+        knowledge: '',
+        criteria: '',
+        source: 'template',
+        questions: [
+          { id: uid('q'), number: '1', text: '', points: '', expected: '', source: 'template', needsReview: false },
+          { id: uid('q'), number: '2', text: '', points: '', expected: '', source: 'template', needsReview: false },
+        ],
+      });
+      if (!next.memo.resources.some(r => r.exerciseLabel === lbl)) {
+        next.memo.resources.push({
+          id: uid('res'),
+          exerciseLabel: lbl,
+          maqta: '',
+          knowledge: '',
+          criteria: '',
+          maqtaSource: 'template',
+          knowledgeSource: 'template',
+          criteriaSource: 'template',
+        });
+      }
+    }
+  } else if (currentExercises.length > preset.exercises) {
+    const keepIds = new Set(currentExercises.slice(0, preset.exercises).map(ex => ex.id));
+    const keepLabels = new Set(currentExercises.slice(0, preset.exercises).map(ex => ex.label));
+    next.memo.exercises = next.memo.exercises.filter(ex => ex.part !== 1 || keepIds.has(ex.id));
+    next.memo.resources = next.memo.resources.filter(r => keepLabels.has(r.exerciseLabel) || r.exerciseLabel.includes('الإدماجية'));
+  }
+
+  if (preset.hasSituation && !next.memo.resources.some(r => r.exerciseLabel.includes('الإدماجية'))) {
+    next.memo.resources.push({
+      id: uid('res'),
+      exerciseLabel: 'الوضعية الإدماجية',
+      maqta: '',
+      knowledge: '',
+      criteria: '',
+      maqtaSource: 'template',
+      knowledgeSource: 'template',
+      criteriaSource: 'template',
+    });
+  } else if (!preset.hasSituation) {
+    next.memo.resources = next.memo.resources.filter(r => !r.exerciseLabel.includes('الإدماجية'));
+  }
+
+  return rebalanceExamPoints(next);
+}
+
+/** تفعيل أو إخفاء الوضعية اختيارياً في أي فرض أو تقويم مع إعادة موازنة التنقيط. */
+export function toggleExamSituation(exam: AssessmentExam, enabled: boolean, situationFirst?: boolean): AssessmentExam {
+  const next = clone(exam);
+  next.memo.hasSituation = enabled;
+  if (typeof situationFirst === 'boolean') {
+    next.memo.situationFirst = situationFirst;
+  }
+  if (enabled && !next.memo.resources.some(r => r.exerciseLabel.includes('الإدماجية'))) {
+    next.memo.resources.push({
+      id: uid('res'),
+      exerciseLabel: 'الوضعية الإدماجية',
+      maqta: '',
+      knowledge: '',
+      criteria: '',
+      maqtaSource: 'template',
+      knowledgeSource: 'template',
+      criteriaSource: 'template',
+    });
+  } else if (!enabled) {
+    next.memo.resources = next.memo.resources.filter(r => !r.exerciseLabel.includes('الإدماجية'));
+  }
+  return rebalanceExamPoints(next);
+}
+
+/** تحديث عناصر سلم التنقيط لسؤال وإعادة حساب نقطة السؤال ومجموع التمرين والمجموع الكلي تلقائياً. */
+export function updateQuestionRubric(
+  exam: AssessmentExam,
+  exerciseId: string,
+  questionId: string,
+  rubric: GradingRubricItem[],
+): AssessmentExam {
+  const next = clone(exam);
+  const exercise = next.memo.exercises.find(ex => ex.id === exerciseId);
+  const question = exercise?.questions.find(q => q.id === questionId);
+  if (!exercise || !question) return exam;
+
+  question.rubric = rubric;
+  const hasAnyPoints = rubric.some(item => toNumber(item.points) !== null);
+  if (hasAnyPoints) {
+    const qSum = round2(rubric.reduce((sum, item) => sum + (toNumber(item.points) || 0), 0));
+    question.points = String(qSum);
+    const exSum = round2(exercise.questions.reduce((sum, q) => sum + (toNumber(q.points) || 0), 0));
+    exercise.declaredPoints = String(exSum);
+    const part1Sum = round2(
+      next.memo.exercises
+        .filter(ex => ex.part === 1)
+        .reduce((sum, ex) => sum + ex.questions.reduce((qAcc, q) => qAcc + (toNumber(q.points) || 0), 0), 0),
+    );
+    next.memo.part1DeclaredPoints = String(part1Sum);
+  }
+
+  next.updatedAt = new Date().toISOString();
+  next.memo.updatedAt = next.updatedAt;
+  return next;
+}
+
+/** استنتاج حالة التقويم الحالية في دورة الحياة التربوية (10 حالات). */
+export function deriveAssessmentLifecycleStatus(exam: AssessmentExam): AssessmentStatus {
+  if (exam.status === 'مغلق / مؤرشف') return 'مغلق / مؤرشف';
+  if ((exam.remediationActivities && exam.remediationActivities.length > 0) || exam.memo.remediation.some(r => r.activity.trim())) {
+    return 'المعالجة';
+  }
+  if (exam.memo.results.average.trim() && exam.memo.errors.some(e => e.error.trim())) {
+    return 'التحليل جاهز';
+  }
+  const activeStudents = exam.results.filter(r => r.studentName.trim());
+  const gradedStudents = activeStudents.filter(r => !r.absent && (Object.keys(r.scores).length > 0 || typeof r.quickTotal === 'number'));
+  if (activeStudents.length > 0 && gradedStudents.length >= activeStudents.filter(r => !r.absent).length && gradedStudents.length > 0) {
+    return 'تم التصحيح';
+  }
+  if (gradedStudents.length > 0) {
+    return 'التصحيح جارٍ';
+  }
+  if (exam.memoApproved) {
+    return 'مذكرة التصحيح جاهزة';
+  }
+  const questions = exam.memo.exercises.filter(ex => ex.part === 1).flatMap(ex => ex.questions).filter(q => q.text.trim());
+  if (questions.length > 0 && questions.every(q => q.expected.trim())) {
+    return 'الإجابة جاهزة';
+  }
+  if (questions.length >= 2) {
+    return 'الفرض جاهز';
+  }
+  if (questions.length === 1 || exam.integrationSituation.trim()) {
+    return 'قيد الإعداد';
+  }
+  return 'مسودة';
 }
 
 export function missingAnswers(exam: AssessmentExam): Array<{ exerciseLabel: string; number: string; text: string }> {
