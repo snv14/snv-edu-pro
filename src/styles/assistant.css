@@ -1,0 +1,477 @@
+/* ==========================================================================
+   المساعد الذكي التربوي — واجهة محادثة أولاً متناغمة مع هوية المنصة
+   ========================================================================== */
+
+.assistant-shell {
+  --asst-bg: #f6faf9;
+  --asst-surface: #ffffff;
+  --asst-surface-soft: #eef5f2;
+  --asst-surface-elevated: #ffffff;
+  --asst-user-bubble: #e8f3ef;
+  --asst-user-border: #c9e0d7;
+  --asst-ink: #0b1f1c;
+  --asst-ink-secondary: #35504a;
+  --asst-muted: #5e746e;
+  --asst-line: #dce6e2;
+  --asst-line-strong: #bfd2cb;
+  --asst-brand: #0e7a68;
+  --asst-brand-strong: #0a5f51;
+  --asst-brand-tint: rgba(14, 122, 104, 0.1);
+  --asst-cyan: #0b9dcc;
+  --asst-cyan-tint: rgba(26, 166, 232, 0.12);
+  --asst-quote-bg: #f1f7f5;
+  --asst-table-head: #edf4f1;
+  --asst-highlight-bg: #fef08a;
+  --asst-highlight-ink: #1e293b;
+  --asst-shadow-composer: 0 14px 36px -18px rgba(11, 31, 28, 0.18);
+  --asst-shadow-menu: 0 18px 42px -16px rgba(11, 31, 28, 0.24);
+  background: var(--asst-bg);
+  color: var(--asst-ink);
+  transition: background-color 0.22s ease, color 0.22s ease;
+}
+
+.assistant-shell[data-assistant-theme="dark"] {
+  --asst-bg: #0b1514;
+  --asst-surface: #12211f;
+  --asst-surface-soft: #172b28;
+  --asst-surface-elevated: #162926;
+  --asst-user-bubble: #17342e;
+  --asst-user-border: #255248;
+  --asst-ink: #edf6f3;
+  --asst-ink-secondary: #c6dbd4;
+  --asst-muted: #8ea9a1;
+  --asst-line: #213935;
+  --asst-line-strong: #2f514b;
+  --asst-brand: #24b49b;
+  --asst-brand-strong: #3fd0b6;
+  --asst-brand-tint: rgba(36, 180, 155, 0.16);
+  --asst-cyan: #38bdf8;
+  --asst-cyan-tint: rgba(56, 189, 248, 0.16);
+  --asst-quote-bg: #142724;
+  --asst-table-head: #182e2a;
+  --asst-highlight-bg: rgba(250, 204, 21, 0.32);
+  --asst-highlight-ink: #fefce8;
+  --asst-shadow-composer: 0 18px 42px -18px rgba(0, 0, 0, 0.58);
+  --asst-shadow-menu: 0 22px 48px -14px rgba(0, 0, 0, 0.7);
+}
+
+/* ───────────────────── الـAvatar الرسمي الموحّد (.assistant-avatar) ───────────────────── */
+
+.assistant-avatar {
+  --avatar-scale: 0.36;
+  --avatar-box: 44px;
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--avatar-box);
+  height: var(--avatar-box);
+  flex-shrink: 0;
+  user-select: none;
+}
+
+.assistant-avatar--xs {
+  --avatar-scale: 0.21;
+  --avatar-box: 28px;
+}
+
+.assistant-avatar--sm {
+  --avatar-scale: 0.285;
+  --avatar-box: 38px;
+}
+
+.assistant-avatar--md {
+  --avatar-scale: 0.35;
+  --avatar-box: 46px;
+}
+
+.assistant-avatar--lg {
+  --avatar-scale: 0.56;
+  --avatar-box: 76px;
+}
+
+.assistant-avatar--xl {
+  --avatar-scale: 0.78;
+  --avatar-box: 108px;
+}
+
+.assistant-avatar--stage {
+  border-radius: 999px;
+  background: radial-gradient(circle at 50% 42%, rgba(26, 166, 232, 0.14), rgba(14, 122, 104, 0.06) 62%, transparent 76%);
+}
+
+.assistant-shell[data-assistant-theme="dark"] .assistant-avatar--stage {
+  background: radial-gradient(circle at 50% 42%, rgba(50, 235, 242, 0.18), rgba(36, 180, 155, 0.08) 64%, transparent 78%);
+}
+
+.assistant-avatar__halo {
+  position: absolute;
+  inset: -4px;
+  border-radius: 999px;
+  opacity: 0;
+  pointer-events: none;
+  background: radial-gradient(circle, rgba(26, 166, 232, 0.26) 0%, rgba(14, 122, 104, 0.12) 52%, transparent 74%);
+  transition: opacity 0.35s ease, transform 0.35s ease;
+}
+
+.assistant-avatar__canvas {
+  position: relative;
+  width: calc(110px * var(--avatar-scale));
+  height: calc(136px * var(--avatar-scale));
+  display: block;
+}
+
+/* نفس نسب وألوان وهندسة .overview-robot في الواجهة الرئيسية تماماً */
+.assistant-avatar__figure {
+  position: absolute;
+  top: calc(20px * var(--avatar-scale));
+  left: 0;
+  width: 110px;
+  height: 116px;
+  transform: scale(var(--avatar-scale));
+  transform-origin: top left;
+  transition: transform 0.28s ease;
+}
+
+.assistant-avatar__head {
+  position: absolute;
+  z-index: 2;
+  top: 0;
+  left: 8px;
+  width: 87px;
+  height: 67px;
+  padding: 12px 8px;
+  background: linear-gradient(140deg, #fff 20%, #d3e1f4);
+  border: 2px solid #ffffff;
+  border-radius: 30px;
+  box-shadow:
+    inset 0 -4px 6px #9eaccb60,
+    0 7px 12px #54719920;
+}
+
+.assistant-avatar__visor {
+  height: 35px;
+  border: 3px solid #bfdbef;
+  border-radius: 20px;
+  display: flex;
+  gap: 18px;
+  justify-content: center;
+  align-items: center;
+  background: #152d51;
+  transition: border-color 0.25s ease, background-color 0.25s ease;
+}
+
+.assistant-avatar__visor i {
+  display: block;
+  height: 11px;
+  width: 8px;
+  border-radius: 50%;
+  background: #32ebf2;
+  box-shadow: 0 0 7px #32ebf296;
+  transition: transform 0.25s ease, background-color 0.25s ease, box-shadow 0.25s ease;
+}
+
+.assistant-avatar__antenna {
+  position: absolute;
+  left: 48px;
+  top: -16px;
+  height: 20px;
+  width: 4px;
+  background: #7c9ec9;
+}
+
+.assistant-avatar__antenna::before {
+  content: "";
+  position: absolute;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: #1aa6e8;
+  top: -5px;
+  left: -3px;
+  transition: background-color 0.25s ease, box-shadow 0.25s ease;
+}
+
+.assistant-avatar__body {
+  position: absolute;
+  bottom: 0;
+  left: 22px;
+  width: 63px;
+  height: 60px;
+  border-radius: 20px 20px 28px 28px;
+  background: linear-gradient(100deg, #fff, #d5e5fb);
+  box-shadow:
+    inset 0 -4px 5px #aec4e2,
+    0 4px 8px #54719915;
+  display: grid;
+  place-items: center;
+  color: #0b9dcc;
+}
+
+.assistant-avatar__arm {
+  position: absolute;
+  bottom: 27px;
+  right: 8px;
+  width: 15px;
+  height: 36px;
+  background: linear-gradient(90deg, #479ed6, #85c6f3);
+  border: 2px solid #fff;
+  border-radius: 12px;
+  transform: rotate(-35deg);
+  transform-origin: bottom center;
+  transition: transform 0.3s ease;
+}
+
+.assistant-avatar__spark {
+  position: absolute;
+  top: -14px;
+  right: -4px;
+  color: #28acd9;
+  font-size: 24px;
+  line-height: 1;
+  transition: opacity 0.3s ease, transform 0.3s ease, color 0.3s ease;
+}
+
+/* ───────────────────── الحالات البصرية الهادئة للـAvatar ───────────────────── */
+
+@keyframes assistantAvatarBreath {
+  0%, 100% { transform: scale(var(--avatar-scale)) translateY(0); }
+  50% { transform: scale(var(--avatar-scale)) translateY(-2.5px); }
+}
+
+@keyframes assistantHaloPulse {
+  0%, 100% { opacity: 0.45; transform: scale(0.96); }
+  50% { opacity: 0.92; transform: scale(1.06); }
+}
+
+@keyframes assistantEyesScan {
+  0%, 100% { transform: translateX(0); }
+  35% { transform: translateX(2.5px); }
+  70% { transform: translateX(-2.5px); }
+}
+
+@keyframes assistantEyesThink {
+  0%, 100% { opacity: 1; transform: scaleY(1); }
+  50% { opacity: 0.65; transform: scaleY(0.78); }
+}
+
+/* 1. Thinking — تفكير هادئ */
+.assistant-avatar--state-thinking .assistant-avatar__halo {
+  opacity: 0.6;
+  animation: assistantHaloPulse 2.4s ease-in-out infinite;
+}
+.assistant-avatar--state-thinking .assistant-avatar__figure {
+  animation: assistantAvatarBreath 2.4s ease-in-out infinite;
+}
+.assistant-avatar--state-thinking .assistant-avatar__visor i {
+  animation: assistantEyesThink 1.6s ease-in-out infinite;
+}
+
+/* 2. Searching — بحث في الوثائق (نبض ضوئي هادئ وحركة عين طفيفة) */
+.assistant-avatar--state-searching .assistant-avatar__halo {
+  opacity: 0.85;
+  animation: assistantHaloPulse 1.9s ease-in-out infinite;
+}
+.assistant-avatar--state-searching .assistant-avatar__visor i {
+  animation: assistantEyesScan 2.1s ease-in-out infinite;
+  box-shadow: 0 0 11px #32ebf2;
+}
+.assistant-avatar--state-searching .assistant-avatar__antenna::before {
+  background: #32ebf2;
+  box-shadow: 0 0 10px rgba(50, 235, 242, 0.85);
+}
+
+/* 3. Answering — يجيب */
+.assistant-avatar--state-answering .assistant-avatar__halo {
+  opacity: 0.5;
+}
+.assistant-avatar--state-answering .assistant-avatar__spark {
+  color: #0ea5e9;
+  transform: scale(1.08);
+}
+.assistant-avatar--state-answering .assistant-avatar__antenna::before {
+  box-shadow: 0 0 8px rgba(26, 166, 232, 0.75);
+}
+
+/* 4. Success — نجاح */
+.assistant-avatar--state-success .assistant-avatar__halo {
+  opacity: 0.55;
+  background: radial-gradient(circle, rgba(16, 185, 129, 0.26) 0%, transparent 72%);
+}
+.assistant-avatar--state-success .assistant-avatar__visor i {
+  background: #34d399;
+  box-shadow: 0 0 9px rgba(52, 211, 153, 0.85);
+}
+
+/* 5. Error — خطأ هادئ غير مزعج */
+.assistant-avatar--state-error .assistant-avatar__visor {
+  border-color: #fcd34d;
+}
+.assistant-avatar--state-error .assistant-avatar__visor i {
+  background: #fbbf24;
+  box-shadow: 0 0 7px rgba(251, 191, 36, 0.7);
+}
+
+/* ───────────────────── انتقال الرسائل وتنسيق المحتوى ───────────────────── */
+
+@keyframes assistantMessageIn {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.assistant-message-enter {
+  animation: assistantMessageIn 0.22s ease-out both;
+}
+
+.assistant-prose {
+  color: var(--asst-ink);
+  font-size: 15px;
+  line-height: 1.85;
+  word-break: break-word;
+}
+
+.assistant-prose h2,
+.assistant-prose h3,
+.assistant-prose h4 {
+  color: var(--asst-ink);
+  font-weight: 800;
+  line-height: 1.45;
+  margin-top: 1.1rem;
+  margin-bottom: 0.45rem;
+}
+
+.assistant-prose h2:first-child,
+.assistant-prose h3:first-child,
+.assistant-prose h4:first-child {
+  margin-top: 0;
+}
+
+.assistant-prose p {
+  margin: 0.45rem 0;
+}
+
+.assistant-prose p:first-child {
+  margin-top: 0;
+}
+
+.assistant-prose ul,
+.assistant-prose ol {
+  margin: 0.5rem 0;
+  padding-inline-start: 1.35rem;
+}
+
+.assistant-prose li {
+  margin: 0.28rem 0;
+}
+
+.assistant-prose blockquote {
+  margin: 0.65rem 0;
+  padding: 0.65rem 0.95rem;
+  border-inline-start: 3px solid var(--asst-brand);
+  background: var(--asst-quote-bg);
+  border-radius: 0.75rem;
+  color: var(--asst-ink-secondary);
+  font-size: 14px;
+}
+
+.assistant-prose-table-wrap {
+  margin: 0.75rem 0;
+  overflow-x: auto;
+  border: 1px solid var(--asst-line);
+  border-radius: 0.85rem;
+  background: var(--asst-surface);
+}
+
+.assistant-prose table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13.5px;
+  text-align: right;
+}
+
+.assistant-prose th {
+  background: var(--asst-table-head);
+  color: var(--asst-ink);
+  font-weight: 800;
+  padding: 0.6rem 0.85rem;
+  border-bottom: 1px solid var(--asst-line);
+}
+
+.assistant-prose td {
+  padding: 0.55rem 0.85rem;
+  border-bottom: 1px solid var(--asst-line);
+  color: var(--asst-ink-secondary);
+  vertical-align: top;
+}
+
+.assistant-prose tr:last-child td {
+  border-bottom: none;
+}
+
+.assistant-source-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.36rem 0.72rem;
+  border-radius: 0.75rem;
+  border: 1px solid var(--asst-line);
+  background: var(--asst-surface);
+  color: var(--asst-ink-secondary);
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: border-color 0.16s ease, background-color 0.16s ease, color 0.16s ease;
+}
+
+.assistant-source-chip:hover {
+  border-color: var(--asst-brand);
+  background: var(--asst-brand-tint);
+  color: var(--asst-brand-strong);
+}
+
+.assistant-source-highlight {
+  background: var(--asst-highlight-bg);
+  color: var(--asst-highlight-ink);
+  padding: 0.12rem 0.3rem;
+  border-radius: 0.35rem;
+  font-weight: 700;
+}
+
+.assistant-composer-box {
+  background: var(--asst-surface);
+  border: 1px solid var(--asst-line-strong);
+  box-shadow: var(--asst-shadow-composer);
+  transition: border-color 0.18s ease, box-shadow 0.18s ease;
+}
+
+.assistant-composer-box:focus-within {
+  border-color: var(--asst-brand);
+  box-shadow: 0 0 0 3px var(--asst-brand-tint), var(--asst-shadow-composer);
+}
+
+@media (max-width: 640px) {
+  .assistant-avatar--xl {
+    --avatar-scale: 0.64;
+    --avatar-box: 88px;
+  }
+  .assistant-prose {
+    font-size: 14.5px;
+    line-height: 1.78;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .assistant-avatar__figure,
+  .assistant-avatar__halo,
+  .assistant-avatar__visor i,
+  .assistant-message-enter {
+    animation: none !important;
+    transition: none !important;
+  }
+}

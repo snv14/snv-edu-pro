@@ -34,6 +34,7 @@ import heroPlantExperimentImg from "../assets/images/hero_plant_experiment.jpg";
 import dashboardBanner from "../assets/images/dashboard-science-banner.webp";
 import { homeDashboardStats } from "../services/homeDashboardStats";
 import { getDesignerPhoto, saveDesignerPhoto } from "../utils/designerPhoto";
+import { AssistantAvatar } from "./AssistantAvatar";
 
 interface LevelsHomePageProps {
   onSelectYear: (
@@ -444,20 +445,7 @@ export const LevelsHomePage: React.FC<LevelsHomePageProps> = ({
                 ابدأ المحادثة <ArrowLeft size={15} aria-hidden="true" />
               </button>
             </div>
-            <div className="overview-robot" aria-hidden="true">
-              <span className="overview-robot__antenna" />
-              <div className="overview-robot__head">
-                <div>
-                  <i />
-                  <i />
-                </div>
-              </div>
-              <div className="overview-robot__body">
-                <Sprout size={29} />
-              </div>
-              <span className="overview-robot__arm" />
-              <span className="overview-robot__spark">✦</span>
-            </div>
+            <AssistantAvatar variant="overview-card" />
           </div>
           <div className="overview-panel overview-tools">
             <div className="overview-panel__heading">

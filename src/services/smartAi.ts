@@ -1,5 +1,5 @@
 import { LessonMemo } from '../types';
-import type { KnowledgeFacet, TeacherKnowledgeDoc } from '../types/knowledge';
+import type { KnowledgeFacet, KnowledgeLevel, KnowledgeSourceKind, TeacherKnowledgeDoc } from '../types/knowledge';
 import {
   buildKnowledgeContext,
   extractKnowledge,
@@ -38,6 +38,10 @@ export interface SmartAiKnowledgeOptions {
   extraDocs?: TeacherKnowledgeDoc[];
   /** تقييد الاستخراج بأنواع معلومة محددة. */
   facets?: KnowledgeFacet[];
+  /** تقييد البحث بعائلات وثائق محددة صراحةً في سؤال الأستاذ. */
+  kinds?: KnowledgeSourceKind[];
+  /** المستوى الدراسي المذكور صراحةً في المحادثة. */
+  explicitLevel?: KnowledgeLevel;
   /** عدد المقاطع المسترجعة. */
   topK?: number;
   /** الاعتماد على الاستخراج المباشر من القاعدة دون استدعاء مزود الذكاء الاصطناعي. */
@@ -161,9 +165,13 @@ export function prepareKnowledge(request: SmartAiRequest): PreparedKnowledge | n
   const officialDocs = getCachedOfficialSources();
 
   try {
+    const explicitLevel = request.knowledge?.explicitLevel;
+    const hasExplicitLevel = Boolean(explicitLevel && explicitLevel !== 'all');
     const extraction = extractKnowledge(conversationRetrievalQuery(request.question, request.history), {
       lessons: request.curriculum && request.curriculum.length ? request.curriculum : undefined,
-      globalSearch: true,
+      globalSearch: !hasExplicitLevel,
+      level: hasExplicitLevel ? explicitLevel : undefined,
+      kinds: request.knowledge?.kinds,
       teacherDocs,
       officialDocs,
       includeCorpus: true,

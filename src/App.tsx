@@ -33,6 +33,7 @@ import { YearSectionTabs, type YearSubTab } from './components/YearSectionTabs';
 import { PreviewModal } from './components/PreviewModal';
 import { LevelsHomePage } from './components/LevelsHomePage';
 import { PlatformNavigationDrawer } from './components/PlatformNavigationDrawer';
+import { AssistantAvatar } from './components/AssistantAvatar';
 import { ActionMenu, PageTemplateSwitcher } from './components/ActionMenu';
 import { PlatformInfoModal } from './components/PlatformInfoModal';
 import { UserProfile } from './components/UserProfile';
@@ -646,8 +647,8 @@ export const App: React.FC = () => {
                     <span className="truncate">التقويم</span>
                   </div>
                 ) : activeSection === 'assistant' ? (
-                  <div className="flex items-center gap-2 bg-[#eef5f2] px-2.5 sm:px-3 py-1.5 rounded-xl border border-[#cfe3dc] text-[#0a5f51] font-extrabold text-xs sm:text-[13px] whitespace-nowrap truncate">
-                    <Microscope className="w-4 h-4 text-emerald-700 shrink-0" />
+                  <div className="flex items-center gap-2 bg-[#eef5f2] px-2.5 sm:px-3 py-1 rounded-xl border border-[#cfe3dc] text-[#0a5f51] font-extrabold text-xs sm:text-[13px] whitespace-nowrap truncate">
+                    <AssistantAvatar size="xs" state="idle" />
                     <span className="truncate">المساعد الذكي</span>
                   </div>
                 ) : (

@@ -193,6 +193,23 @@ apiApp.post('/api/gemini/smart-assistant', async (req, res) => {
         continue;
       }
 
+      if (!apiKey && (item.mimeType === 'application/pdf' || item.mimeType === 'text/plain')) {
+        try {
+          const parsed = readDocument({
+            buffer: Buffer.from(dataUrl.slice(prefix.length), 'base64'),
+            name: displayName,
+            mime: item.mimeType,
+          });
+          if (parsed.text.trim()) {
+            documentTexts.push(parsed.text.slice(0, 30_000));
+            documentNames.push(displayName);
+            continue;
+          }
+        } catch {
+          // نكمل في حال تعذر القراءة المحلية
+        }
+      }
+
       attachmentInputs.push({
         mimeType: item.mimeType,
         base64: dataUrl.slice(prefix.length),

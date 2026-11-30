@@ -1168,10 +1168,10 @@ export interface ScopeResolutionOptions {
 }
 
 const LEVEL_PATTERNS: Array<[RegExp, KnowledgeLevel]> = [
-  [/(?:السنه|مستوي|السنه الدراسية)\s*(?:ال)?(اول|اولي|اولى)\b/, '1am'],
-  [/(?:السنه|مستوي)\s*(?:ال)?(ثاني|ثانيه)\b/, '2am'],
-  [/(?:السنه|مستوي)\s*(?:ال)?(ثالث|ثالثه)\b/, '3am'],
-  [/(?:السنه|مستوي)\s*(?:ال)?(رابع|رابعه)\b/, '4am'],
+  [/(?:^|\s)(?:لل|بال|في\s+ال|ال)?(?:سنه|مستوي)(?:\s+الدراسيه)?\s*(?:ال)?(?:اول|اولي|اولى)(?=\s|$)/, '1am'],
+  [/(?:^|\s)(?:لل|بال|في\s+ال|ال)?(?:سنه|مستوي)(?:\s+الدراسيه)?\s*(?:ال)?(?:ثاني|ثانيه)(?=\s|$)/, '2am'],
+  [/(?:^|\s)(?:لل|بال|في\s+ال|ال)?(?:سنه|مستوي)(?:\s+الدراسيه)?\s*(?:ال)?(?:ثالث|ثالثه)(?=\s|$)/, '3am'],
+  [/(?:^|\s)(?:لل|بال|في\s+ال|ال)?(?:سنه|مستوي)(?:\s+الدراسيه)?\s*(?:ال)?(?:رابع|رابعه)(?=\s|$)/, '4am'],
   [/(?:اول|اولي|اولى)\s*متوسط/, '1am'],
   [/(?:ثاني|ثانيه)\s*متوسط/, '2am'],
   [/(?:ثالث|ثالثه)\s*متوسط/, '3am'],
@@ -1353,6 +1353,7 @@ export interface ExtractionOptions extends IndexBuildOptions {
   /** Free chat searches every level; inferred scope ranks evidence but never excludes other years. */
   globalSearch?: boolean;
   level?: string;
+  kinds?: KnowledgeSourceKind[];
   facets?: KnowledgeFacet[];
   maxCandidates?: number;
   topK?: number;

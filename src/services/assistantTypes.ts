@@ -1,4 +1,5 @@
 import type { KnowledgeReference } from './knowledgeBase';
+import type { KnowledgeSourceKind } from '../types/knowledge';
 
 /** نوايا المساعد الذكي: تُستنتج من السؤال ولا يختارها الأستاذ. */
 export type AssistantIntent =
@@ -68,6 +69,10 @@ export interface AssistantPlan {
   intent: AssistantIntent;
   intentLabel: string;
   level: string;
+  /** هل حُدّد المستوى صراحةً في المحادثة (وليس من تبويب الواجهة الخلفي). */
+  explicitLevel?: boolean;
+  /** تقييد عائلات الوثائق عند طلب الأستاذ صراحةً («حسب المنهاج فقط»، «في التدرج»...). */
+  requestedKinds?: KnowledgeSourceKind[];
   topic: string;
   connectors: ConnectorId[];
   webMode: 'off' | 'explicit' | 'fallback';
@@ -114,6 +119,10 @@ export interface AssistantOutcome {
   revealSources: boolean;
   /** هل طلب الأستاذ صراحةً معرفة المستوى الدراسي. */
   revealLevel: boolean;
+  /** هل طلب الأستاذ فتح وثيقة المصدر مباشرة داخل المحادثة («افتح لي المصدر»). */
+  openSourceRequest?: boolean;
+  /** عدد الوثائق الفريدة التي وُجدت فيها معلومات مرتبطة بالسؤال. */
+  matchedDocumentCount?: number;
   usedLocal: boolean;
   fallbackNotice?: string;
   provider?: string;

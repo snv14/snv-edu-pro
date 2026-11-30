@@ -6,6 +6,7 @@ import { ErrorBoundary } from './components/ErrorBoundary.tsx';
 import { installImageFallback } from './utils/imageFallback.ts';
 import './index.css';
 import './styles/dashboard.css';
+import './styles/assistant.css';
 
 installImageFallback();
 
