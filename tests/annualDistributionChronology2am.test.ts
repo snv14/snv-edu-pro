@@ -3,11 +3,11 @@ import assert from 'node:assert/strict';
 import { OFFICIAL_2AM_DISTRIBUTION } from '../src/data/curriculum/annualDistribution2am2026';
 
 /**
- * الترتيب الزمني لتدرج السنة الثانية متوسط — الموسم 2026-2027.
+ * الترتيب الزمني لتدرج السنة الثانية متوسط — الموسم الدراسي الحالي 2026-2027.
  *
- * الورقة الرسمية تطبع الأسابيع داخل كل شهر بلا تواريخ؛ التواريخ هنا مشتقة من
- * أسبوع الأحد→الخميس ومرتكزة على نطاقَي العطلة الرسميين المطبوعين فيها.
- * هذه الاختبارات تجعل الاشتقاق قابلاً للفحص آلياً حتى لا ينكسر صمتاً.
+ * يغطي التدرج كافة الأسابيع الدراسية والعطل والاختبارات من الدخول المدرسي
+ * (الأحد 20 سبتمبر 2026) إلى اختبارات الفصل الثالث (الخميس 27 ماي 2027)
+ * دون أي فجوة أو تداخل زمني.
  */
 
 const rows = OFFICIAL_2AM_DISTRIBUTION as Array<Record<string, any>>;
@@ -22,16 +22,22 @@ const span = (r: Record<string, any>): [string, string] => {
   assert.ok(s && e, `صف بلا نطاق تواريخ: week=${r.week}`);
   return [s, e];
 };
+
 const plusDays = (iso: string, days: number): string => {
   const d = new Date(`${iso}T00:00:00Z`);
   d.setUTCDate(d.getUTCDate() + days);
   return d.toISOString().slice(0, 10);
 };
+
 const monthOf = (iso: string): number => Number(iso.slice(5, 7));
 
-test('الأسابيع متسلسلة تصاعدياً 1..36 بلا تكرار ولا فجوة', () => {
+test('الأسابيع متسلسلة تصاعدياً 1..36 بلا تكرار ولا فجوة من 2026-09-20 إلى 2027-05-27', () => {
   assert.equal(rows.length, 36);
-  rows.forEach((r, i) => assert.equal(Number(r.week), i + 1));
+  rows.forEach((r, i) => {
+    assert.equal(Number(r.week), i + 1);
+    const expectedSunday = plusDays('2026-09-20', i * 7);
+    assert.deepEqual(span(r), [expectedSunday, plusDays(expectedSunday, 4)]);
+  });
 });
 
 test('كل صف له نطاق ISO يبدأ الأحد وينتهي الخميس (+4 أيام)', () => {
@@ -43,7 +49,7 @@ test('كل صف له نطاق ISO يبدأ الأحد وينتهي الخميس 
   }
 });
 
-test('الترتيب الزمني صارم: كل أسبوع يبدأ بعد انتهاء سابقه', () => {
+test('الترتيب الزمني صارم: كل أسبوع يبدأ بعد انتهاء سابقه تماماً', () => {
   for (let i = 1; i < rows.length; i++) {
     const [s] = span(rows[i]);
     const [, pe] = span(rows[i - 1]);
@@ -51,32 +57,33 @@ test('الترتيب الزمني صارم: كل أسبوع يبدأ بعد ان
   }
 });
 
-test('المرتكزان الرسميان: العطلة الشتوية والربيعية كما تطبعهما الورقة', () => {
+test('المرتكزات الرسمية للموسم 2026-2027: العطل الثلاث والاختبارات الفصلية الثلاثة', () => {
   const by = (m: string, w: number) => rows.find((r) => r.month === m && r.weekInMonth === w)!;
-  // آخر أسبوع تدريس قبل الشتاء ينتهي الخميس 17 ديسمبر 2026 مساءً
+
+  // عطلة الخريف
+  const autumn = rows.find((r) => span(r)[0] === '2026-11-01')!;
+  assert.equal(autumn.isHoliday, true);
+  assert.match(autumn.holidayLabel, /29 أكتوبر 2026.*08 نوفمبر 2026/);
+
+  // اختبارات الفصل الأول وعطلة الشتاء
+  assert.deepEqual(span(by('ديسمبر', 1)), ['2026-12-06', '2026-12-10']);
+  assert.equal(by('ديسمبر', 1).isExam, true);
   assert.equal(span(by('ديسمبر', 2))[1], '2026-12-17');
-  // أسبوعا العطلة الشتوية
   assert.deepEqual(span(by('ديسمبر', 3)), ['2026-12-20', '2026-12-24']);
   assert.deepEqual(span(by('ديسمبر', 4)), ['2026-12-27', '2026-12-31']);
-  // الاستئناف الأحد 03 جانفي 2027 صباحاً
   assert.equal(span(by('جانفي', 1))[0], '2027-01-03');
-  // آخر أسبوع تدريس قبل الربيع ينتهي الخميس 18 مارس 2027 مساءً
+
+  // اختبارات الفصل الثاني وعطلة الربيع
+  assert.deepEqual(span(by('مارس', 2)), ['2027-03-07', '2027-03-11']);
+  assert.equal(by('مارس', 2).isExam, true);
   assert.equal(span(by('مارس', 3))[1], '2027-03-18');
   assert.deepEqual(span(by('مارس', 4)), ['2027-03-21', '2027-03-25']);
-  // الاستئناف الأحد 04 أفريل 2027 صباحاً
+  assert.deepEqual(span(by('مارس', 5)), ['2027-03-28', '2027-04-01']);
   assert.equal(span(by('أفريل', 1))[0], '2027-04-04');
-  // نص العطلة حرفي من الورقة
-  assert.match(by('ديسمبر', 3).holidayLabel, /من الخميس 17 ديسمبر 2026 مساء إلى الأحد 03 جانفي 2027 صباحا/);
-  assert.match(by('مارس', 3).holidayLabel, /من الخميس 18 مارس 2027 مساء إلى الأحد 04 أفريل 2027 صباحا/);
-});
 
-test('الأسبوعان الغائبان عن الورقة هما 2026-11-01 و2027-03-28 فحسب', () => {
-  const [first] = span(rows[0]);
-  const [lastStart] = span(rows[rows.length - 1]);
-  const covered = new Set(rows.map((r) => span(r)[0]));
-  const missing: string[] = [];
-  for (let s = first; s <= lastStart; s = plusDays(s, 7)) if (!covered.has(s)) missing.push(s);
-  assert.deepEqual(missing, ['2026-11-01', '2027-03-28']);
+  // اختبارات الفصل الثالث
+  assert.deepEqual(span(by('ماي', 4)), ['2027-05-23', '2027-05-27']);
+  assert.equal(by('ماي', 4).isExam, true);
 });
 
 test('تسمية الشهر تطابق شهر الأحد أو شهر أكثرية أيام الأسبوع', () => {
@@ -98,15 +105,15 @@ test('تسمية الشهر تطابق شهر الأحد أو شهر أكثري�
   }
 });
 
-test('الأسبوع الأول مفصول: الافتتاح في الحصة 1 والتقويم التشخيصي في الحصة 2', () => {
+test('الأسبوع الأول مفصول: الاستقبال والتوجيهات في الحصة 1 والتقويم التشخيصي في الحصة 2', () => {
   const w1 = rows[0];
   assert.match(w1.session1, /استقبال التلاميذ/);
-  assert.ok(!/التقويم التشخيصي/.test(w1.session1), 'التقويم التشخيصي ما زال محزوماً في الحصة 1');
-  assert.equal(w1.session2, 'التقويم التشخيصي');
+  assert.ok(!/تقويم تشخيصي/.test(w1.session1));
+  assert.match(w1.session2, /تقويم تشخيصي/);
   assert.equal(w1.isIntroductory, true);
 });
 
-test('النِسب التراكمية تصاعدية صارمة عبر صفوف التدريس', () => {
+test('النِسب التراكمية تصاعدية صارمة عبر صفوف التدريس والاختبارات حتى 100%', () => {
   let prev = -1;
   for (const r of rows) {
     if (!r.percent) continue;

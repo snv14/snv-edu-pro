@@ -366,7 +366,7 @@ export const OfficialAnnualDistribution: React.FC<Props> = ({ level, config, set
   const pages = useMemo(() => {
     const rows = customRows.length > 0 ? customRows : officialBaseRows;
 
-    const pageSize = 11;
+    const pageSize = level === '2am' && rows.length === 36 ? 12 : 11;
     return Array.from({ length: Math.ceil(rows.length / pageSize) }, (_, index) =>
       rows.slice(index * pageSize, index * pageSize + pageSize)
     ).filter(page => page.length > 0);
@@ -381,10 +381,19 @@ export const OfficialAnnualDistribution: React.FC<Props> = ({ level, config, set
       const curriculumRows = rows.filter(row => !row.isIntroductory && !row.isRemediation);
       const maqtaCount = unique(curriculumRows.flatMap(row => row.maqta.split(/\s+\/\s+/)).filter(Boolean)).length;
       const resourceCount = unique(curriculumRows.flatMap(row => row.mawrid.split(/\s+\/\s+/)).filter(text => /^المورد(?:[\s:]|$)/.test(text))).length;
+      const learningUnits = unique(
+        curriculumRows.flatMap(row => String(row.learningUnit || '').split(/\s+\/\s+/)).filter(Boolean)
+      );
       const activities = curriculumRows.flatMap(row => [row.session1, row.session2])
-        .map(text => (text.match(/النشاط[^\n]*/)?.[0] || '').replace(/\s*\([12]\)$/, '').trim())
+        .flatMap(text => Array.from(String(text || '').matchAll(/(?:ال)?نشاط[^\n]*/g), m => m[0]))
+        .map(text => text.replace(/\s*\((?:تابع|[123])\)/g, '').trim())
         .filter(Boolean);
-      return { maqtaCount, resourceCount, ta3alomCount: '—', activityCount: unique(activities).length };
+      return {
+        maqtaCount,
+        resourceCount,
+        ta3alomCount: learningUnits.length > 0 ? learningUnits.length : '—',
+        activityCount: unique(activities).length,
+      };
     }
     const maqtaCount = unique(rows.map((r: any) => r.maqta)).length;
     const resourceCount = unique(rows.map((r: any) => r.mawrid)).length;
@@ -639,11 +648,12 @@ export const OfficialAnnualDistribution: React.FC<Props> = ({ level, config, set
             </thead>
             <tbody>
               {page.map((row, i) => {
-                const displayWeek = row.weekInMonth ?? row.week;
+                const displayWeek = row.referenceMonthlySchedule ? row.weekInMonth : (row.weekInMonth ?? row.week);
                 const weekDisplay = displayWeek ? `${displayWeek}${row.dates ? ` (${row.dates})` : ''}` : (row.dates || '—');
 
-                // Full-width holiday row (e.g. Winter / Spring vacation spanning the sessions)
+                // Full-width holiday row (e.g. Autumn / Winter / Spring vacation spanning the sessions)
                 const isFullWeekHoliday = row.isHoliday && (
+                  row.session1 === 'عطلة الخريف' ||
                   row.session1 === 'عطلة الشتاء' || 
                   row.session1 === 'عطلة الربيع' || 
                   (!row.session1 && !row.session2) ||
@@ -850,7 +860,13 @@ export const OfficialAnnualDistribution: React.FC<Props> = ({ level, config, set
                       contentEditable="plaintext-only" 
                       suppressContentEditableWarning 
                       onBlur={(e) => handleCellBlur(row.id, 'session1', e.currentTarget.textContent || '')}
-                      className="border border-black p-1.5 text-right font-medium align-middle editable-cell outline-none text-gray-900 leading-normal whitespace-pre-line"
+                      className={`border border-black p-1.5 align-middle editable-cell outline-none leading-normal whitespace-pre-line ${
+                        /^(?:الفرض المحروس|تصحيح الفرض|تصحيح الاختبار)/.test((row.session1 || '').trim())
+                          ? 'bg-sky-50/90 font-bold text-sky-950 text-center'
+                          : /^حصة إدماج كلي/.test((row.session1 || '').trim())
+                            ? 'bg-amber-50/80 font-bold text-amber-950 text-right'
+                            : 'font-medium text-gray-900 text-right'
+                      }`}
                     >
                       {(row.session1 || '').trim() || (row.taqwim ? `تقويم: ${row.taqwim}` : '—')}
                     </td>
@@ -858,7 +874,15 @@ export const OfficialAnnualDistribution: React.FC<Props> = ({ level, config, set
                       contentEditable="plaintext-only" 
                       suppressContentEditableWarning 
                       onBlur={(e) => handleCellBlur(row.id, 'session2', e.currentTarget.textContent || '')}
-                      className={`border border-black p-1.5 text-right font-medium align-middle editable-cell outline-none leading-normal whitespace-pre-line ${row.isHoliday ? 'bg-amber-100/70 font-black text-amber-900 text-center' : 'text-gray-900'}`}
+                      className={`border border-black p-1.5 align-middle editable-cell outline-none leading-normal whitespace-pre-line ${
+                        row.isHoliday
+                          ? 'bg-amber-100/70 font-black text-amber-900 text-center'
+                          : /^(?:الفرض المحروس|تصحيح الفرض|تصحيح الاختبار)/.test((row.session2 || '').trim())
+                            ? 'bg-sky-50/90 font-bold text-sky-950 text-center'
+                            : /^حصة إدماج كلي/.test((row.session2 || '').trim())
+                              ? 'bg-amber-50/80 font-bold text-amber-950 text-right'
+                              : 'font-medium text-gray-900 text-right'
+                      }`}
                     >
                       {(row.session2 || '').trim() || (row.taqwim ? `تقويم: ${row.taqwim}` : '—')}
                     </td>
@@ -903,7 +927,8 @@ export const OfficialAnnualDistribution: React.FC<Props> = ({ level, config, set
             </thead>
             <tbody>
               {page.map((row, i) => {
-                const weekDisplay = row.weekInMonth != null ? String(row.weekInMonth) : row.week ? String(row.week) : '—';
+                const rawWeek = row.referenceMonthlySchedule ? row.weekInMonth : (row.weekInMonth ?? row.week);
+                const weekDisplay = rawWeek != null ? String(rawWeek) : '';
                 const holidayText = row.holidayLabel || row.session1 || row.session2 || 'عطلة';
                 // في نسخة الطباعة كل عطلة صف واحد كامل، حتى لا تدخل أي خلية عربية داخل تقسيم الصفوف.
                 const isFullWeekHoliday = !!row.isHoliday;
@@ -912,7 +937,7 @@ export const OfficialAnnualDistribution: React.FC<Props> = ({ level, config, set
                   return (
                     <tr key={`print-holiday-${row.id || i}`}>
                       <td colSpan={8} className="distribution-print-holiday border border-black p-2">
-                        {row.month} — {weekDisplay} — {row.dates || '—'} — {holidayText}
+                        {[row.month, weekDisplay, row.dates || '—', holidayText].filter(Boolean).join(' — ')}
                       </td>
                     </tr>
                   );
@@ -922,7 +947,7 @@ export const OfficialAnnualDistribution: React.FC<Props> = ({ level, config, set
                   return (
                     <tr key={`print-exam-${row.id || i}`}>
                       <td colSpan={8} className="distribution-print-exam border border-black p-2">
-                        {row.month} — {weekDisplay} — {row.dates || '—'} — {row.session1 || row.mawrid || 'إختبارات الفصل'}{row.percent ? ` — ${row.percent}` : ''}
+                        {[row.month, weekDisplay, row.dates || '—', row.session1 || row.mawrid || 'إختبارات الفصل'].filter(Boolean).join(' — ')}{row.percent ? ` — ${row.percent}` : ''}
                       </td>
                     </tr>
                   );
@@ -932,7 +957,7 @@ export const OfficialAnnualDistribution: React.FC<Props> = ({ level, config, set
                 return (
                   <tr key={`print-row-${row.id || i}`}>
                     <td className={`${cellBase}`}>{row.month || '—'}</td>
-                    <td className={`${cellBase}`}>{row.dates || '—'}{row.weekInMonth != null ? ` — ${row.weekInMonth}` : row.week ? ` — ${row.week}` : ''}</td>
+                    <td className={`${cellBase}`}>{row.dates || '—'}{rawWeek != null ? ` — ${rawWeek}` : ''}</td>
                     <td className={`${cellBase} bg-[#e5f7f3]/70 text-[#075e57] font-bold`}>{row.midan || '—'}</td>
                     <td className={`${cellBase} bg-[#fff1d6]/70 text-[#8a5a00] font-bold`}>{row.maqta || '—'}</td>
                     <td className={`${cellBase} font-bold text-gray-900`}>{row.mawrid || '—'}</td>
@@ -1001,10 +1026,12 @@ export const OfficialAnnualDistribution: React.FC<Props> = ({ level, config, set
         
         <div>
           <h2 className="text-xl font-bold text-[#c2185b]">
-            التدرج السنوي - {level === "4am" ? "4" : level === "3am" ? "3" : level === "2am" ? "2" : "1"} متوسط {isReferenceLevel ? '(وفق النموذج المرفق)' : '(الوثيقة الرسمية)'}
+            التدرج السنوي - {level === "4am" ? "4" : level === "3am" ? "3" : level === "2am" ? "2" : "1"} متوسط {isReferenceLevel ? '(موسم 2026–2027)' : '(الوثيقة الرسمية)'}
           </h2>
           <p className="text-sm text-gray-500 font-medium mt-1">
-            {isReferenceLevel ? 'منقول من النموذج المرفق للموسم 2026–2027. تُعرض أسابيع الشهر كما وردت في النموذج.' : 'التدرج مرتبط مباشرة بقاعدة المنهاج الوزارية، وتعديل التواريخ محسوب وفق الدخول المدرسي والعطل والاختبارات.'}
+            {isReferenceLevel
+              ? 'مُحيَّن وفق الرزنامة الدراسية للموسم 2026–2027 وموزَّع على الحصتين الأسبوعيتين للتوافق التام مع دفتر النصوص اليومي.'
+              : 'التدرج مرتبط مباشرة بقاعدة المنهاج الوزارية، وتعديل التواريخ محسوب وفق الدخول المدرسي والعطل والاختبارات.'}
           </p>
         </div>
         
@@ -1210,8 +1237,36 @@ export const OfficialAnnualDistribution: React.FC<Props> = ({ level, config, set
 
       }
       {isReferenceLevel && (
-        <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs font-bold text-amber-900 print:hidden">
-          هذا التدرج خاص بالموسم 2026–2027 كما في الصورتين؛ أرقام الأسابيع داخل كل شهر. تواريخ العطل تخص الموسم المذكور فقط ويمكن تعديل الخلايا يدوياً.
+        <div className="rounded-2xl border border-emerald-200 bg-gradient-to-r from-[#f0fdf9] via-[#f7fcfb] to-[#ecfdf5] p-3.5 text-xs text-emerald-950 shadow-2xs space-y-2 print:hidden">
+          <div className="flex flex-wrap items-center justify-between gap-2 font-black text-[#075e57]">
+            <span className="flex items-center gap-1.5">
+              <CalendarCheck size={16} className="text-emerald-700" />
+              <span>رزنامة العطل والاختبارات المدرسية المعتمدة للموسم الدراسي 2026–2027</span>
+            </span>
+            <span className="text-[11px] font-bold text-emerald-800 bg-white/80 border border-emerald-200 px-2.5 py-0.5 rounded-full">
+              يمكن النقر على أي خلية في الجدول لتعديلها يدوياً
+            </span>
+          </div>
+          <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+            <span className="bg-amber-100/90 text-amber-950 font-bold px-2.5 py-1 rounded-lg border border-amber-200">
+              🍂 عطلة الخريف: مساء 29 أكتوبر إلى صباح 08 نوفمبر 2026
+            </span>
+            <span className="bg-emerald-100/90 text-emerald-950 font-bold px-2.5 py-1 rounded-lg border border-emerald-200">
+              📝 اختبارات الفصل 1: 06 – 10 ديسمبر 2026
+            </span>
+            <span className="bg-sky-100/90 text-sky-950 font-bold px-2.5 py-1 rounded-lg border border-sky-200">
+              ❄️ عطلة الشتاء: مساء 17 ديسمبر 2026 إلى صباح 03 جانفي 2027
+            </span>
+            <span className="bg-indigo-100/90 text-indigo-950 font-bold px-2.5 py-1 rounded-lg border border-indigo-200">
+              📝 اختبارات الفصل 2: {level === '2am' ? '07 – 11 مارس 2027' : '28 فيفري – 04 مارس 2027'}
+            </span>
+            <span className="bg-teal-100/90 text-teal-950 font-bold px-2.5 py-1 rounded-lg border border-teal-200">
+              🌸 عطلة الربيع: مساء 18 مارس إلى صباح 04 أفريل 2027
+            </span>
+            <span className="bg-rose-100/90 text-rose-950 font-bold px-2.5 py-1 rounded-lg border border-rose-200">
+              🏆 اختبارات الفصل 3: {level === '2am' ? '23 – 27 ماي 2027' : '16 – 20 ماي 2027'}
+            </span>
+          </div>
         </div>
       )}
 
