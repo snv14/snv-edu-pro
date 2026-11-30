@@ -5,14 +5,19 @@ import {
   buildGroundedLocalAnswer,
   detectAssistantIntent,
   detectAssistantLevel,
+  detectRequestedSourceKinds,
   ensureSourcesSection,
   expandConversationQuery,
+  inferConversationLevel,
   NO_CONFIRMED_INFORMATION,
   planAssistantQuery,
+  runAssistantOrchestrator,
   stripSourceDetails,
+  synthesizeEducationalAnswer,
   validateCitationMarkers,
   wantsLevel,
   wantsSources,
+  wantsToOpenSource,
 } from '../src/services/assistantOrchestrator';
 import { chunkSpaceText, searchSpace, splitIntoPages, type KnowledgeSpace } from '../src/services/knowledgeSpaces';
 import type { KnowledgeReference } from '../src/services/knowledgeBase';
@@ -168,3 +173,64 @@ test('تقطيع المساحة يحفظ أرقام الصفحات ويبحث د
   assert.equal(hits[0].chunk.page, 1);
   assert.match(hits[0].snippet, /الجذور|الماء/);
 });
+
+test('تقييد البحث الصريح يميّز بين المنهاج والتدرج والبحث الشامل التلقائي', () => {
+  assert.deepEqual(detectRequestedSourceKinds('حسب المنهاج فقط ما هي الكفاءة الختامية؟'), ['curriculum']);
+  assert.deepEqual(detectRequestedSourceKinds('حسب التدرج ما هي الموارد المرتبطة بالتغذية؟'), ['progression']);
+  assert.deepEqual(detectRequestedSourceKinds('هل توجد في التدرج؟'), ['progression']);
+  assert.deepEqual(detectRequestedSourceKinds('حسب الوثيقة المرافقة ما توجيهات النشاط؟'), ['companionDocument']);
+  assert.equal(detectRequestedSourceKinds('ابحث عن التنفس'), undefined);
+});
+
+test('الحوار المستمر يفهم أسئلة المتابعة المختصرة ويرث المستوى ويفتح المصدر عند الطلب', async () => {
+  const history = [
+    { role: 'user' as const, text: 'ما هي الكفاءة الختامية للسنة الأولى؟' },
+    { role: 'assistant' as const, text: 'يحل مشكلات متعلقة بالتغذية عند الإنسان والنبات.' },
+  ];
+
+  assert.match(expandConversationQuery('والموارد؟', history), /الكفاءة الختامية للسنة الأولى/);
+  assert.equal(inferConversationLevel('والموارد؟', history), '1am');
+
+  history.push(
+    { role: 'user', text: 'والموارد؟' },
+    { role: 'assistant', text: 'الموارد المعرفية تشمل مصدر الأغذية وتركيبها.' },
+  );
+  assert.match(expandConversationQuery('هل توجد في التدرج؟', history), /الكفاءة الختامية للسنة الأولى/);
+  assert.equal(inferConversationLevel('هل توجد في التدرج؟', history), '1am');
+  assert.match(expandConversationQuery('أعطني الأنشطة المرتبطة بها', history), /الكفاءة الختامية للسنة الأولى/);
+
+  assert.equal(wantsToOpenSource('افتح لي المصدر'), true);
+  const opened = await runAssistantOrchestrator({
+    question: 'افتح لي المصدر',
+    curriculum: [],
+    lastReferences: [reference({ title: 'منهاج علوم الطبيعة والحياة', page: 9 })],
+  });
+  assert.equal(opened.openSourceRequest, true);
+  assert.match(opened.text, /منهاج علوم الطبيعة والحياة/);
+  assert.match(opened.text, /الصفحة 9/);
+});
+
+test('الصياغة التربوية تلخص عدد الوثائق وتعتذر بوضوح عند غياب المعلومة دون اختراع', () => {
+  const plan = planAssistantQuery({ question: 'ابحث عن التنفس' });
+  const multiDocAnswer = synthesizeEducationalAnswer({
+    question: 'ابحث عن التنفس',
+    expandedQuestion: 'ابحث عن التنفس',
+    plan,
+    references: [
+      reference({ id: 'r1', kind: 'curriculum', title: 'منهاج علوم الطبيعة والحياة', page: 9, snippet: 'التنفس مصدر للطاقة الحيوية عند الكائنات الحية.' }),
+      reference({ id: 'r2', kind: 'progression', title: 'التدرج السنوي 1 متوسط', page: 3, snippet: 'مورد التنفس عند الإنسان والقواعد الصحية للتنفس.' }),
+    ],
+  });
+  assert.match(multiDocAnswer, /وثيقتين تربويتين/);
+
+  const missingAnswer = synthesizeEducationalAnswer({
+    question: 'ما هي تفاصيل تجربة غير موجودة؟',
+    expandedQuestion: 'ما هي تفاصيل تجربة غير موجودة؟',
+    plan,
+    references: [],
+    nearbyReferences: [reference({ title: 'الوثيقة المرافقة', page: 18, section: 'التنفس' })],
+  });
+  assert.match(missingAnswer, new RegExp(NO_CONFIRMED_INFORMATION));
+  assert.match(missingAnswer, /الصفحة 18/);
+});
+

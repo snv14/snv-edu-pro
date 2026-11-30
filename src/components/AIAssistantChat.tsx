@@ -1,1088 +1,1537 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Bot, Check, Clipboard, FolderOpen, History, Layers, Loader2,
-  MessageSquarePlus, Paperclip, Plus, Send, Sparkles, Trash2, User, X,
+  ArrowUp,
+  BookOpen,
+  Check,
+  Copy,
+  FileText,
+  FolderOpen,
+  Globe,
+  History,
+  MessageSquarePlus,
+  Moon,
+  MoreHorizontal,
+  Paperclip,
+  Plus,
+  Square,
+  Sun,
+  Trash2,
+  Upload,
+  X,
 } from 'lucide-react';
-import { LessonMemo } from '../types';
-import type { TeacherKnowledgeDoc } from '../types/knowledge';
-import type { SmartAiMessage, SmartAiSource } from '../services/smartAi';
-import { planAssistantQuery, runAssistantQuery } from '../services/assistantOrchestrator';
-import { contextGraph } from '../services/assistantContext';
-import type { ConnectorId, ContextNode } from '../services/assistantTypes';
+import type { LessonMemo } from '../types';
 import {
-  createKnowledgeSpace, loadSpaces, saveSpaces, spaceSizeLabel, type KnowledgeSpace,
-} from '../services/knowledgeSpaces';
-import { KnowledgeSpacePanel } from './KnowledgeSpacePanel';
-import { clearConversation, conversationContext, loadConversation, saveConversation } from '../services/conversationHistory';
-import { AssistantThread, createThread, loadThreads, saveThreads, threadTitleFrom } from '../services/assistantThreads';
-import { loadKnowledgeSettings, saveKnowledgeSettings, type KnowledgeSettings } from '../services/knowledgeLibraryStore';
-import { loadOcrSupplement } from '../services/knowledgeSupplements';
-import { preloadOfficialSources } from '../services/knowledgeOfficialSources';
+  type SmartAiAttachment,
+  type SmartAiMessage,
+} from '../services/smartAi';
 import type { KnowledgeReference } from '../services/knowledgeBase';
+import { preloadOfficialSources } from '../services/knowledgeOfficialSources';
+import {
+  DEFAULT_KNOWLEDGE_SETTINGS,
+  loadKnowledgeSettings,
+  saveKnowledgeSettings,
+  type KnowledgeSettings,
+} from '../services/knowledgeLibraryStore';
+import {
+  appendSource,
+  createKnowledgeSpace,
+  loadSpaces,
+  removeSource,
+  saveSpaces,
+  sourceFromFile,
+  type KnowledgeSpace,
+} from '../services/knowledgeSpaces';
+import {
+  createThread,
+  loadThreads,
+  saveThreads,
+  threadTitleFrom,
+  type AssistantThread,
+} from '../services/assistantThreads';
+import { runAssistantOrchestrator } from '../services/assistantOrchestrator';
+import type { AssistantOutcome, SpaceCitation } from '../services/assistantTypes';
 import { KnowledgeBasePanel } from './KnowledgeBasePanel';
+import { AssistantAvatar, type AssistantAvatarState } from './AssistantAvatar';
+import {
+  AssistantSourceViewerModal,
+  targetFromReference,
+  type SessionUploadedDoc,
+  type ViewerSourceTarget,
+} from './AssistantSourceViewerModal';
 
-interface ChatAttachment {
-  id: string;
-  name: string;
-  mimeType: string;
-  dataUrl: string;
-}
-
-interface ChatEntry {
-  id: string;
-  sender: 'ai' | 'user';
-  text: string;
-  time: string;
-  sources?: SmartAiSource[];
-  notice?: string;
-  failed?: boolean;
-  knowledge?: KnowledgeReference[];
-  scopeLabel?: string;
-  fromKnowledgeBase?: boolean;
-  connectors?: ConnectorId[];
-  intentLabel?: string;
-  spaceTitle?: string;
-  webReason?: string;
-  followUps?: string[];
-  graph?: ContextNode[];
-  retryQuestion?: string;
-  revealSources?: boolean;
-  revealLevel?: boolean;
-}
-
-const MAX_ATTACHMENTS = 4;
-const MAX_FILE_BYTES = 15 * 1024 * 1024;
-
-const ACCEPTED_TYPES = new Set([
-  'image/jpeg', 'image/png', 'image/webp', 'image/gif',
-  'application/pdf', 'text/plain',
-  'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-  'application/msword',
-]);
-
-const GREETING = [
-  'مرحباً زميلي الأستاذ(ة). أنا SNV Smart Assistant — اسأل بحرية كما تشاء، وسأتابع الحوار معك.',
-  'أبحث تلقائيًا في جميع محتويات المنصة وأجيبك مباشرة، دون أن تختار مستوى أو مصدرًا.',
-].join('\n');
-
-const makeId = () => `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-
-const clock = (date = new Date()) => date.toLocaleTimeString('ar-DZ', { hour: '2-digit', minute: '2-digit' });
-
-const readAsDataUrl = (file: File): Promise<string> => new Promise((resolve, reject) => {
-  const reader = new FileReader();
-  reader.onload = () => resolve(String(reader.result || ''));
-  reader.onerror = () => reject(reader.error || new Error('تعذر قراءة الملف'));
-  reader.readAsDataURL(file);
-});
-
-const toEntries = (messages: SmartAiMessage[]): ChatEntry[] => messages.map(message => ({
-  id: makeId(),
-  sender: message.role === 'user' ? 'user' : 'ai',
-  text: message.text,
-  time: clock(),
-}));
-
-/** عرض مبسّط لعناصر Markdown الشائعة داخل فقاعات المحادثة (بلا مكتبات). */
-const renderInline = (text: string, keyPrefix: string): React.ReactNode[] => {
-  const parts = text.split(/(\*\*[^*]+\*\*|`[^`]+`|\*[^*\n]+\*)/g).filter(part => part !== '');
-  return parts.map((part, index) => {
-    const key = `${keyPrefix}-${index}`;
-    if (part.startsWith('**') && part.endsWith('**') && part.length > 4) {
-      return <strong key={key} className="font-black text-slate-900">{part.slice(2, -2)}</strong>;
-    }
-    if (part.startsWith('`') && part.endsWith('`') && part.length > 2) {
-      return <code key={key} className="rounded bg-slate-100 px-1 py-0.5 text-[11.5px] font-mono text-teal-900">{part.slice(1, -1)}</code>;
-    }
-    if (part.startsWith('*') && part.endsWith('*') && part.length > 2) {
-      return <em key={key}>{part.slice(1, -1)}</em>;
-    }
-    return <React.Fragment key={key}>{part}</React.Fragment>;
-  });
-};
-
-export const ChatRichText: React.FC<{ text: string }> = ({ text }) => {
-  const lines = String(text || '').split('\n');
-  const blocks: React.ReactNode[] = [];
-  let list: { ordered: boolean; items: string[] } | null = null;
-
-  const flush = () => {
-    if (!list) return;
-    const Tag = list.ordered ? 'ol' : 'ul';
-    blocks.push(
-      <Tag
-        key={`list-${blocks.length}`}
-        className={`my-1 space-y-1 pr-4 ${list.ordered ? 'list-decimal' : 'list-disc'}`}
-      >
-        {list.items.map((item, index) => (
-          <li key={index} className="leading-relaxed">{renderInline(item, `li-${blocks.length}-${index}`)}</li>
-        ))}
-      </Tag>
-    );
-    list = null;
-  };
-
-  lines.forEach((raw, index) => {
-    const line = raw.replace(/\s+$/, '');
-    if (!line.trim()) {
-      flush();
-      return;
-    }
-    const heading = line.match(/^(#{1,4})\s+(.*)$/);
-    if (heading) {
-      flush();
-      const level = heading[1].length;
-      blocks.push(
-        <p
-          key={`h-${index}`}
-          className={`mt-2 mb-1 font-black text-slate-900 ${level <= 2 ? 'text-[14px]' : 'text-[13px]'}`}
-        >
-          {renderInline(heading[2], `h-${index}`)}
-        </p>
-      );
-      return;
-    }
-    if (/^(?:---|—{3,}|\*{3,})$/.test(line.trim())) {
-      flush();
-      blocks.push(<hr key={`hr-${index}`} className="my-2 border-slate-200" />);
-      return;
-    }
-    const bullet = line.match(/^\s*[-*•]\s+(.*)$/);
-    if (bullet) {
-      if (!list || list.ordered) {
-        flush();
-        list = { ordered: false, items: [] };
-      }
-      list.items.push(bullet[1]);
-      return;
-    }
-    const ordered = line.match(/^\s*(\d{1,2})[.)]\s+(.*)$/);
-    if (ordered) {
-      if (!list || !list.ordered) {
-        flush();
-        list = { ordered: true, items: [] };
-      }
-      list.items.push(ordered[2]);
-      return;
-    }
-    if (/^>\s?/.test(line)) {
-      flush();
-      blocks.push(
-        <p key={`q-${index}`} className="my-1 border-r-4 border-teal-300 bg-teal-50/60 px-2 py-1 text-[12.5px] text-slate-700">
-          {renderInline(line.replace(/^>\s?/, ''), `q-${index}`)}
-        </p>
-      );
-      return;
-    }
-    flush();
-    blocks.push(
-      <p key={`p-${index}`} className="leading-relaxed">{renderInline(line, `p-${index}`)}</p>
-    );
-  });
-  flush();
-
-  return <div className="space-y-0.5">{blocks}</div>;
-};
-
-const SourceChip: React.FC<{ reference: KnowledgeReference; onOpenSpace?: () => void }> = ({ reference, onOpenSpace }) => (
-  <details className="rounded-lg border border-emerald-200 bg-emerald-50/70 px-2 py-1">
-    <summary className="cursor-pointer list-none truncate text-[10.5px] font-bold text-emerald-900">
-      {reference.kindLabel} · {reference.facetLabel} — {reference.section}
-      {reference.page ? ` — ص ${reference.page}` : ''}
-      <span className="mr-1 rounded bg-white/70 px-1 text-[9px] font-black text-emerald-800">
-        {reference.statusLabel || (reference.kind === 'teacherDocument' ? 'موثق من ملف الأستاذ' : 'موثق رسميًا')}
-      </span>
-    </summary>
-    <p className="mt-1 text-[10.5px] text-slate-700 whitespace-pre-line leading-relaxed">{reference.snippet}</p>
-    <p className="mt-1 text-[9.5px] text-slate-500">
-      {reference.title}{reference.scopeLabel ? ` — ${reference.scopeLabel}` : ''}
-      {reference.url ? (
-        <a href={reference.url} target="_blank" rel="noreferrer" className="mr-1 text-blue-700 hover:underline">فتح المصدر</a>
-      ) : null}
-      {reference.kind === 'teacherDocument' && onOpenSpace ? (
-        <button type="button" onClick={onOpenSpace} className="mr-1 text-teal-800 hover:underline">فتح مساحة المصدر</button>
-      ) : null}
-    </p>
-  </details>
-);
-
-export interface AssistantChatContext {
+export interface AssistantLaunchContext {
   prompt?: string;
+  seedQuestion?: string;
+  source?: string;
+  title?: string;
   level?: string;
   maqta?: string;
   mawrid?: string;
   label?: string;
-  /** سياق التقويم: المورد غير المتحكم فيه ونسبة النجاح. */
   error?: string;
   successRate?: string | number;
+  summary?: string;
 }
 
-export const AIAssistantDrawer: React.FC<{
+interface ChatEntry {
+  id: string;
+  role: 'user' | 'assistant';
+  text: string;
+  attachments?: string[];
+  references?: KnowledgeReference[];
+  spaceCitations?: SpaceCitation[];
+  webSources?: Array<{ title: string; uri: string }>;
+  revealSources?: boolean;
+  error?: boolean;
+}
+
+const STARTER_PROMPTS = [
+  'ما هي الكفاءة الختامية للسنة الأولى؟',
+  'أعطني موارد بناء الكفاءات المرتبطة بالتغذية',
+  'ابحث عن التنفس في الوثائق التربوية',
+];
+
+const THEME_STORAGE_KEY = 'snv-edu-pro.assistant-theme';
+
+const makeId = () => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
+
+const fileToAttachment = (file: File): Promise<SmartAiAttachment> =>
+  new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve({
+      name: file.name,
+      mimeType: file.type || 'application/octet-stream',
+      dataUrl: String(reader.result || ''),
+    });
+    reader.onerror = () => reject(reader.error || new Error('تعذر قراءة الملف المرفق.'));
+    reader.readAsDataURL(file);
+  });
+
+/* ───────────────────── منسق Markdown الغني (عناوين، قوائم، اقتباسات، جداول) ───────────────────── */
+
+const renderInline = (text: string): React.ReactNode[] => {
+  const parts = String(text || '').split(/(\*\*[^*]+\*\*|\*[^*\n]+\*|`[^`]+`|\[[^\]]+\]\([^)]+\))/g);
+  return parts.map((part, idx) => {
+    if (part.startsWith('**') && part.endsWith('**') && part.length > 4) {
+      return <strong key={idx} className="font-extrabold">{part.slice(2, -2)}</strong>;
+    }
+    if (part.startsWith('*') && part.endsWith('*') && part.length > 2) {
+      return <em key={idx} className="italic opacity-90">{part.slice(1, -1)}</em>;
+    }
+    if (part.startsWith('`') && part.endsWith('`') && part.length > 2) {
+      return (
+        <code
+          key={idx}
+          className="rounded-md px-1.5 py-0.5 text-[12.5px] font-mono"
+          style={{ background: 'var(--asst-surface-soft)' }}
+        >
+          {part.slice(1, -1)}
+        </code>
+      );
+    }
+    const linkMatch = part.match(/^\[([^\]]+)\]\((https?:\/\/[^\s)]+|\/[^\s)]+)\)$/);
+    if (linkMatch) {
+      return (
+        <a
+          key={idx}
+          href={linkMatch[2]}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="underline decoration-dotted underline-offset-4 font-bold"
+          style={{ color: 'var(--asst-brand)' }}
+        >
+          {linkMatch[1]}
+        </a>
+      );
+    }
+    return <React.Fragment key={idx}>{part}</React.Fragment>;
+  });
+};
+
+const isTableRow = (line: string): boolean => {
+  const trimmed = line.trim();
+  return trimmed.startsWith('|') && trimmed.endsWith('|') && trimmed.split('|').length >= 3;
+};
+
+const isTableSeparator = (line: string): boolean =>
+  /^\|[\s:-]+(?:\|[\s:-]+)+\|$/.test(line.trim());
+
+const splitTableCells = (line: string): string[] =>
+  line
+    .trim()
+    .replace(/^\|/, '')
+    .replace(/\|$/, '')
+    .split('|')
+    .map(cell => cell.trim());
+
+export const ChatRichText: React.FC<{ text: string }> = ({ text }) => {
+  const lines = String(text || '').replace(/\r\n?/g, '\n').split('\n');
+  const blocks: React.ReactNode[] = [];
+  let index = 0;
+
+  while (index < lines.length) {
+    const raw = lines[index];
+    const line = raw.trim();
+
+    if (!line) {
+      index += 1;
+      continue;
+    }
+
+    if (/^---+$/.test(line)) {
+      blocks.push(
+        <hr
+          key={`hr-${index}`}
+          className="my-3 border-0 border-t"
+          style={{ borderColor: 'var(--asst-line)' }}
+        />,
+      );
+      index += 1;
+      continue;
+    }
+
+    // جداول Markdown
+    if (isTableRow(line) && index + 1 < lines.length && isTableSeparator(lines[index + 1])) {
+      const headers = splitTableCells(line);
+      index += 2;
+      const bodyRows: string[][] = [];
+      while (index < lines.length && isTableRow(lines[index])) {
+        if (!isTableSeparator(lines[index])) {
+          bodyRows.push(splitTableCells(lines[index]));
+        }
+        index += 1;
+      }
+      blocks.push(
+        <div key={`tbl-${index}`} className="assistant-prose-table-wrap">
+          <table>
+            <thead>
+              <tr>
+                {headers.map((header, hIdx) => (
+                  <th key={hIdx}>{renderInline(header)}</th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {bodyRows.map((row, rIdx) => (
+                <tr key={rIdx}>
+                  {headers.map((_, cIdx) => (
+                    <td key={cIdx}>{renderInline(row[cIdx] || '')}</td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>,
+      );
+      continue;
+    }
+
+    // عناوين الأقسام
+    const headingMatch = line.match(/^(#{1,4})\s+(.+)$/);
+    if (headingMatch) {
+      const level = headingMatch[1].length;
+      const content = renderInline(headingMatch[2]);
+      if (level <= 2) {
+        blocks.push(<h2 key={`h-${index}`} className="text-[16.5px]">{content}</h2>);
+      } else if (level === 3) {
+        blocks.push(<h3 key={`h-${index}`} className="text-[15.5px]">{content}</h3>);
+      } else {
+        blocks.push(<h4 key={`h-${index}`} className="text-[14.5px]">{content}</h4>);
+      }
+      index += 1;
+      continue;
+    }
+
+    // اقتباسات قصيرة من الوثيقة
+    if (line.startsWith('>')) {
+      const quoteLines: string[] = [];
+      while (index < lines.length && lines[index].trim().startsWith('>')) {
+        quoteLines.push(lines[index].trim().replace(/^>\s?/, ''));
+        index += 1;
+      }
+      blocks.push(
+        <blockquote key={`q-${index}`}>
+          {quoteLines.map((qLine, qIdx) => (
+            <p key={qIdx} className="my-1">{renderInline(qLine)}</p>
+          ))}
+        </blockquote>,
+      );
+      continue;
+    }
+
+    // قوائم نقطية
+    if (/^[-*•]\s+/.test(line)) {
+      const items: string[] = [];
+      while (index < lines.length && /^[-*•]\s+/.test(lines[index].trim())) {
+        items.push(lines[index].trim().replace(/^[-*•]\s+/, ''));
+        index += 1;
+      }
+      blocks.push(
+        <ul key={`ul-${index}`} className="list-disc">
+          {items.map((item, itemIdx) => (
+            <li key={itemIdx}>{renderInline(item)}</li>
+          ))}
+        </ul>,
+      );
+      continue;
+    }
+
+    // قوائم مرقمة
+    if (/^[0-9٠-٩]+[.)]\s+/.test(line)) {
+      const items: string[] = [];
+      while (index < lines.length && /^[0-9٠-٩]+[.)]\s+/.test(lines[index].trim())) {
+        items.push(lines[index].trim().replace(/^[0-9٠-٩]+[.)]\s+/, ''));
+        index += 1;
+      }
+      blocks.push(
+        <ol key={`ol-${index}`} className="list-decimal">
+          {items.map((item, itemIdx) => (
+            <li key={itemIdx}>{renderInline(item)}</li>
+          ))}
+        </ol>,
+      );
+      continue;
+    }
+
+    blocks.push(
+      <p key={`p-${index}`}>
+        {renderInline(line)}
+      </p>,
+    );
+    index += 1;
+  }
+
+  return <div className="assistant-prose">{blocks}</div>;
+};
+
+/* ───────────────────── بطاقة المصدر المدمجة القابلة للفتح ───────────────────── */
+
+const InlineSourceCitation: React.FC<{
+  reference: KnowledgeReference;
+  onOpen: (target: ViewerSourceTarget) => void;
+}> = ({ reference, onOpen }) => {
+  const pageLabel = reference.page
+    ? `الصفحة ${reference.page}`
+    : reference.section
+      ? reference.section
+      : '';
+
+  return (
+    <button
+      type="button"
+      onClick={() => onOpen(targetFromReference(reference))}
+      className="assistant-source-chip"
+      title="اضغط لفتح الوثيقة عند الصفحة وتحديد المقطع المستخرج"
+    >
+      <BookOpen className="h-3.5 w-3.5 shrink-0" style={{ color: 'var(--asst-brand)' }} />
+      <span>
+        المصدر: {reference.title}
+        {pageLabel ? ` — ${pageLabel}` : ''}
+      </span>
+    </button>
+  );
+};
+
+/* ───────────────────── المكوّن الرئيسي للمساعد الذكي ───────────────────── */
+
+export interface AIAssistantDrawerProps {
   isOpen: boolean;
   onClose?: () => void;
-  selectedLevel?: string;
-  currentLesson?: LessonMemo | null;
-  curriculumLessons?: LessonMemo[];
-  /** "section": صفحة كاملة داخل المنصة · "drawer": نافذة سريعة. */
+  selectedLevel: string;
+  currentLesson: LessonMemo | null;
+  curriculumLessons: LessonMemo[];
+  onApplyText?: (text: string, mode: 'activity' | 'taqwim' | 'irsae') => void;
   mode?: 'drawer' | 'section';
-  context?: AssistantChatContext | null;
-  contextKey?: string;
-}> = ({ isOpen, onClose, selectedLevel, currentLesson, curriculumLessons = [], mode = 'drawer', context, contextKey }) => {
+  context?: AssistantLaunchContext | null;
+  contextKey?: string | number;
+}
+
+export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
+  isOpen,
+  onClose,
+  selectedLevel,
+  currentLesson,
+  curriculumLessons,
+  onApplyText,
+  mode = 'drawer',
+  context,
+  contextKey,
+}) => {
+  const [theme, setTheme] = useState<'light' | 'dark'>(() => {
+    if (typeof window === 'undefined') return 'light';
+    try {
+      const saved = window.localStorage.getItem(THEME_STORAGE_KEY);
+      if (saved === 'dark' || saved === 'light') return saved;
+      if (typeof window.matchMedia === 'function' && window.matchMedia('(prefers-color-scheme: dark)').matches) {
+        return 'dark';
+      }
+    } catch {
+      // ignore storage errors
+    }
+    return 'light';
+  });
+
+  const [threads, setThreads] = useState<AssistantThread[]>(() => loadThreads());
+  const [activeThreadId, setActiveThreadId] = useState<string>(() => threads[0]?.id || '');
   const [entries, setEntries] = useState<ChatEntry[]>([]);
-  const [threads, setThreads] = useState<AssistantThread[]>([]);
-  const [activeThreadId, setActiveThreadId] = useState('');
-  const contextKeyRef = useRef('');
   const [draft, setDraft] = useState('');
+  const [attachments, setAttachments] = useState<SmartAiAttachment[]>([]);
+  const [sessionDocs, setSessionDocs] = useState<SessionUploadedDoc[]>([]);
+
   const [pending, setPending] = useState(false);
-  const [readingFiles, setReadingFiles] = useState(false);
-  const [fileReading, setFileReading] = useState(false);
-  const [attachments, setAttachments] = useState<ChatAttachment[]>([]);
-  const [fileError, setFileError] = useState('');
+  const [stageText, setStageText] = useState('');
+  const [avatarState, setAvatarState] = useState<AssistantAvatarState>('idle');
+
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const [spacesModalOpen, setSpacesModalOpen] = useState(false);
+  const [kbPanelOpen, setKbPanelOpen] = useState(false);
+  const [viewerTarget, setViewerTarget] = useState<ViewerSourceTarget | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
-  const [showKnowledge, setShowKnowledge] = useState(false);
-  const [showTools, setShowTools] = useState(false);
-  const [knowledgeSettings, setKnowledgeSettings] = useState<KnowledgeSettings>(() => loadKnowledgeSettings());
-  const [ocrDocs, setOcrDocs] = useState<TeacherKnowledgeDoc[]>([]);
+  const [notice, setNotice] = useState<string | null>(null);
+
   const [spaces, setSpaces] = useState<KnowledgeSpace[]>([]);
-  const [activeSpaceId, setActiveSpaceId] = useState('');
-  const [showSpacePanel, setShowSpacePanel] = useState(false);
-  const [stage, setStage] = useState('');
-  const [spaceNotice, setSpaceNotice] = useState('');
-  const threadRef = useRef<HTMLDivElement>(null);
-  const inputRef = useRef<HTMLTextAreaElement>(null);
-  const fileRef = useRef<HTMLInputElement>(null);
-  const abortRef = useRef<AbortController | null>(null);
+  const [activeSpaceId, setActiveSpaceId] = useState<string>('');
+  const [newSpaceTitle, setNewSpaceTitle] = useState('');
+  const [uploadingSpaceFile, setUploadingSpaceFile] = useState(false);
 
-  useEffect(() => {
-    if (!isOpen) return;
-    let list = loadThreads();
-    if (!list.length) {
-      const legacy = loadConversation(selectedLevel);
-      const seed = createThread(selectedLevel, legacy?.messages?.length ? threadTitleFrom(legacy.messages[0]?.text || '') : 'محادثة جديدة');
-      if (legacy?.messages?.length) seed.messages = legacy.messages;
-      list = [seed];
-      saveThreads(list);
-    }
-    setThreads(list);
-    const active = list.find(thread => thread.level === selectedLevel) || list[0];
-    setActiveThreadId(active.id);
-    const restored = toEntries(active.messages);
-    setEntries(restored.length ? restored : [{ id: 'greeting', sender: 'ai', text: GREETING, time: clock() }]);
-  }, [isOpen, selectedLevel]);
-
-  // سياق قادم من التقويم: يُكتب الطلب في المربع ليراجعه الأستاذ قبل الإرسال.
-  useEffect(() => {
-    if (!isOpen) return;
-    const key = contextKey || (context?.prompt ? context.prompt.slice(0, 48) : '');
-    if (!key || key === contextKeyRef.current) return;
-    contextKeyRef.current = key;
-    if (context?.prompt) setDraft(context.prompt);
-    setShowKnowledge(false);
-    inputRef.current?.focus();
-  }, [isOpen, contextKey, context?.prompt]);
-
-  useEffect(() => {
-    if (!isOpen) return;
-    const node = threadRef.current;
-    if (node) node.scrollTop = node.scrollHeight;
-  }, [entries, pending, isOpen, showKnowledge]);
-
-  useEffect(() => {
-    if (!isOpen) return;
-    inputRef.current?.focus();
-  }, [isOpen]);
-
-  useEffect(() => () => abortRef.current?.abort(), []);
-
-  useEffect(() => {
-    if (!isOpen || !knowledgeSettings.includeOcrSupplement) {
-      setOcrDocs([]);
-      return;
-    }
-    let active = true;
-    void loadOcrSupplement().then(doc => { if (active) setOcrDocs(doc ? [doc] : []); });
-    void preloadOfficialSources();
-    return () => { active = false; };
-  }, [isOpen, knowledgeSettings.includeOcrSupplement]);
-
-  // مساحات المعرفة محفوظة محليًا؛ تُحمَّل عند فتح المساعد ولا تُرسل لأي مزوّد.
-  useEffect(() => {
-    if (!isOpen) return;
-    let active = true;
-    void loadSpaces().then(list => {
-      if (!active) return;
-      setSpaces(list);
-      setActiveSpaceId(current => (current && list.some(space => space.id === current) ? current : (list[0]?.id || '')));
-    });
-    return () => { active = false; };
-  }, [isOpen]);
-
-  const commitSpaces = (next: KnowledgeSpace[]) => {
-    setSpaces(next);
-    void saveSpaces(next);
-  };
-
-  const activeSpace = useMemo(() => spaces.find(space => space.id === activeSpaceId) || null, [spaces, activeSpaceId]);
-  const recentSources = useMemo(
-    () => spaces
-      .flatMap(space => space.sources.map(source => ({ space, source })))
-      .sort((a, b) => b.source.addedAt.localeCompare(a.source.addedAt))
-      .slice(0, 5),
-    [spaces],
+  const [knowledgeSettings, setKnowledgeSettings] = useState<KnowledgeSettings>(() =>
+    loadKnowledgeSettings() || DEFAULT_KNOWLEDGE_SETTINGS,
   );
 
-  const history = useMemo<SmartAiMessage[]>(() => conversationContext(
-    entries
-      .filter(entry => entry.id !== 'greeting' && !entry.failed)
-      .map(entry => ({ role: entry.sender === 'user' ? 'user' : 'assistant', text: entry.text }))
-  ), [entries]);
+  const textareaRef = useRef<HTMLTextAreaElement | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const spaceFileInputRef = useRef<HTMLInputElement | null>(null);
+  const abortRef = useRef<AbortController | null>(null);
+  const messagesEndRef = useRef<HTMLDivElement | null>(null);
+  const menuRef = useRef<HTMLDivElement | null>(null);
+  const statusTimerRef = useRef<number | null>(null);
+  const consumedContextKeyRef = useRef<string | number | undefined>(undefined);
 
-  if (!isOpen) return null;
+  const activeSpace = useMemo(
+    () => spaces.find(space => space.id === activeSpaceId) || null,
+    [spaces, activeSpaceId],
+  );
 
-  const persist = (next: ChatEntry[]) => {
-    const messages = next
-      .filter(entry => entry.id !== 'greeting' && !entry.failed)
-      .map(entry => ({ role: (entry.sender === 'user' ? 'user' : 'assistant') as 'user' | 'assistant', text: entry.text }));
-    saveConversation(messages, selectedLevel);
-    setThreads(previous => {
-      const list = previous.map(thread => {
-        if (thread.id !== activeThreadId) return thread;
-        const firstQuestion = messages.find(message => message.role === 'user')?.text;
-        return {
-          ...thread,
-          messages,
-          title: thread.title && thread.title !== 'محادثة جديدة' ? thread.title : threadTitleFrom(firstQuestion || ''),
-          updatedAt: new Date().toISOString(),
-        };
-      });
-      saveThreads(list);
-      return list;
+  // تحميل مسبق هادئ للوثائق الرسمية ومساحات المعرفة
+  useEffect(() => {
+    if (!isOpen) return;
+    void preloadOfficialSources().catch(() => []);
+    let cancelled = false;
+    loadSpaces().then(loaded => {
+      if (cancelled) return;
+      setSpaces(loaded);
+      if (loaded[0] && !activeSpaceId) setActiveSpaceId(loaded[0].id);
     });
-  };
+    return () => {
+      cancelled = true;
+    };
+  }, [isOpen, activeSpaceId]);
 
-  const updateEntries = (updater: (previous: ChatEntry[]) => ChatEntry[]) => {
-    setEntries(previous => {
-      const next = updater(previous);
-      persist(next);
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    try {
+      window.localStorage.setItem(THEME_STORAGE_KEY, theme);
+    } catch {
+      // ignore
+    }
+  }, [theme]);
+
+  // إغلاق القائمة الثانوية عند النقر خارجها
+  useEffect(() => {
+    if (!menuOpen) return;
+    const handleOutside = (event: MouseEvent) => {
+      if (menuRef.current && !menuRef.current.contains(event.target as Node)) {
+        setMenuOpen(false);
+      }
+    };
+    window.addEventListener('mousedown', handleOutside);
+    return () => window.removeEventListener('mousedown', handleOutside);
+  }, [menuOpen]);
+
+  // تمدد حقل الإدخال تلقائيًا مع الكتابة
+  useEffect(() => {
+    const el = textareaRef.current;
+    if (!el) return;
+    el.style.height = 'auto';
+    el.style.height = `${Math.min(el.scrollHeight, 180)}px`;
+  }, [draft, entries.length]);
+
+  // تمرير سلس تلقائي إلى آخر رسالة
+  useEffect(() => {
+    if (!entries.length && !pending) return;
+    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
+  }, [entries.length, pending, stageText]);
+
+  // التقاط سؤال مبدئي عند فتح المساعد من بطاقة سياقية أخرى
+  useEffect(() => {
+    const incomingPrompt = context?.prompt || context?.seedQuestion;
+    if (!isOpen || !incomingPrompt) return;
+    if (contextKey !== undefined && consumedContextKeyRef.current === contextKey) return;
+    consumedContextKeyRef.current = contextKey;
+    setDraft(incomingPrompt);
+    window.setTimeout(() => textareaRef.current?.focus(), 60);
+  }, [isOpen, context, contextKey]);
+
+  useEffect(() => {
+    return () => {
+      if (statusTimerRef.current) window.clearTimeout(statusTimerRef.current);
+      abortRef.current?.abort();
+    };
+  }, []);
+
+  const flashTransientAvatar = useCallback((nextState: 'success' | 'error') => {
+    if (statusTimerRef.current) window.clearTimeout(statusTimerRef.current);
+    setAvatarState(nextState);
+    statusTimerRef.current = window.setTimeout(() => {
+      setAvatarState('idle');
+    }, nextState === 'success' ? 1500 : 2400);
+  }, []);
+
+  const persistToThread = useCallback((nextEntries: ChatEntry[]) => {
+    const messages: SmartAiMessage[] = nextEntries
+      .filter(entry => !entry.error && entry.text.trim())
+      .map(entry => ({ role: entry.role, text: entry.text }));
+    if (!messages.length) return;
+
+    const firstUser = nextEntries.find(entry => entry.role === 'user');
+    const title = threadTitleFrom(firstUser?.text || 'محادثة جديدة');
+    setThreads(prev => {
+      const existing = prev.find(item => item.id === activeThreadId);
+      const updatedThread: AssistantThread = existing
+        ? { ...existing, title, messages, updatedAt: new Date().toISOString() }
+        : { ...createThread(selectedLevel, title), messages };
+      if (!existing) setActiveThreadId(updatedThread.id);
+      const nextList = [updatedThread, ...prev.filter(item => item.id !== updatedThread.id)];
+      saveThreads(nextList);
+      return nextList;
+    });
+  }, [activeThreadId, selectedLevel]);
+
+  const startNewConversation = useCallback(() => {
+    abortRef.current?.abort();
+    setPending(false);
+    setStageText('');
+    setAvatarState('idle');
+    const fresh = createThread(selectedLevel);
+    setActiveThreadId(fresh.id);
+    setEntries([]);
+    setDraft('');
+    setAttachments([]);
+    setMenuOpen(false);
+    setHistoryOpen(false);
+    window.setTimeout(() => textareaRef.current?.focus(), 40);
+  }, [selectedLevel]);
+
+  const openSavedThread = useCallback((thread: AssistantThread) => {
+    abortRef.current?.abort();
+    setPending(false);
+    setAvatarState('idle');
+    setActiveThreadId(thread.id);
+    setEntries(
+      thread.messages.map(msg => ({
+        id: makeId(),
+        role: msg.role,
+        text: msg.text,
+      })),
+    );
+    setHistoryOpen(false);
+    setMenuOpen(false);
+  }, []);
+
+  const deleteSavedThread = useCallback((threadId: string) => {
+    setThreads(prev => {
+      const next = prev.filter(item => item.id !== threadId);
+      saveThreads(next);
       return next;
     });
-  };
+    if (activeThreadId === threadId) {
+      setEntries([]);
+      setActiveThreadId('');
+    }
+  }, [activeThreadId]);
 
-  const resetConversation = () => {
-    abortRef.current?.abort();
-    abortRef.current = null;
-    clearConversation(selectedLevel);
-    setAttachments([]);
-    setFileError('');
-    setDraft('');
-    setPending(false);
-    const fresh = createThread(selectedLevel, 'محادثة جديدة');
-    setThreads(previous => {
-      const list = [fresh, ...previous].slice(0, 30);
-      saveThreads(list);
-      return list;
-    });
-    setActiveThreadId(fresh.id);
-    setEntries([{ id: 'greeting', sender: 'ai', text: GREETING, time: clock() }]);
-    inputRef.current?.focus();
-  };
+  const handleAttachFiles = async (fileList: FileList | null) => {
+    if (!fileList?.length) return;
+    const picked = Array.from(fileList).slice(0, Math.max(0, 4 - attachments.length));
+    if (!picked.length) {
+      setNotice('الحد الأقصى أربعة ملفات في الرسالة الواحدة.');
+      return;
+    }
 
-  const selectThread = (threadId: string) => {
-    if (!threadId || threadId === activeThreadId) return;
-    const target = threads.find(thread => thread.id === threadId);
-    if (!target) return;
-    const currentMessages = entries
-      .filter(entry => entry.id !== 'greeting' && !entry.failed)
-      .map(entry => ({ role: (entry.sender === 'user' ? 'user' : 'assistant') as 'user' | 'assistant', text: entry.text }));
-    setThreads(previous => {
-      const list = previous.map(thread => (thread.id === activeThreadId
-        ? { ...thread, messages: currentMessages, updatedAt: new Date().toISOString() }
-        : thread));
-      saveThreads(list);
-      return list;
-    });
-    setActiveThreadId(threadId);
-    const restored = toEntries(target.messages);
-    setEntries(restored.length ? restored : [{ id: 'greeting', sender: 'ai', text: GREETING, time: clock() }]);
-    setShowKnowledge(false);
-  };
+    try {
+      const loaded = await Promise.all(picked.map(fileToAttachment));
+      setAttachments(prev => [...prev, ...loaded].slice(0, 4));
 
-  const deleteThread = (threadId: string) => {
-    if (!window.confirm('حذف هذه المحادثة من السجل؟')) return;
-    const remaining = threads.filter(thread => thread.id !== threadId);
-    saveThreads(remaining);
-    setThreads(remaining);
-    if (threadId !== activeThreadId) return;
-    const fallback = remaining[0];
-    if (fallback) {
-      setActiveThreadId(fallback.id);
-      const restored = toEntries(fallback.messages);
-      setEntries(restored.length ? restored : [{ id: 'greeting', sender: 'ai', text: GREETING, time: clock() }]);
-    } else {
-      const fresh = createThread(selectedLevel, 'محادثة جديدة');
-      saveThreads([fresh]);
-      setThreads([fresh]);
-      setActiveThreadId(fresh.id);
-      setEntries([{ id: 'greeting', sender: 'ai', text: GREETING, time: clock() }]);
+      // فهرسة نص الملف محليًا لدعم فتحه في عارض المصدر داخل نفس الجلسة
+      picked.forEach(async (file, idx) => {
+        try {
+          if (/\.(txt|md|csv)$/i.test(file.name) || /^text\//.test(file.type)) {
+            const text = await file.text();
+            if (text.trim()) {
+              setSessionDocs(prev => [...prev.filter(d => d.name !== file.name), { id: `session-${Date.now()}-${idx}`, name: file.name, text }]);
+            }
+            return;
+          }
+          const res = await fetch('/api/document/read', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              name: loaded[idx].name,
+              mimeType: loaded[idx].mimeType,
+              dataUrl: loaded[idx].dataUrl,
+            }),
+          });
+          if (res.ok) {
+            const data = await res.json();
+            if (data?.text) {
+              setSessionDocs(prev => [
+                ...prev.filter(d => d.name !== file.name),
+                { id: `session-${Date.now()}-${idx}`, name: file.name, text: String(data.text), pages: Number(data.pages) || undefined },
+              ]);
+            }
+          }
+        } catch {
+          // القراءة المسبقة للعارض اختيارية؛ المنسق يقرأ الملف عند الإرسال أيضًا
+        }
+      });
+    } catch {
+      setNotice('تعذر إرفاق أحد الملفات. تأكد من سلامة الملف.');
     }
   };
 
-  const createSpace = () => {
-    const space = createKnowledgeSpace('مساحة معرفة جديدة', selectedLevel || '', '');
-    commitSpaces([space, ...spaces]);
-    setActiveSpaceId(space.id);
-    setShowKnowledge(false);
-    setShowSpacePanel(true);
-    setShowTools(false);
-  };
-
-  const updateSpace = (next: KnowledgeSpace) => {
-    commitSpaces(spaces.map(space => (space.id === next.id ? next : space)));
-  };
-
-  const deleteSpace = () => {
-    if (!activeSpace) return;
-    if (!window.confirm(`حذف مساحة «${activeSpace.title}» وكل مصادرها من هذا الجهاز؟`)) return;
-    const remaining = spaces.filter(space => space.id !== activeSpace.id);
-    commitSpaces(remaining);
-    setActiveSpaceId(remaining[0]?.id || '');
-    setShowSpacePanel(false);
-    setSpaceNotice('حُذفت المساحة من هذا الجهاز.');
-  };
-
-  const askInSpace = (prompt: string) => {
-    setShowSpacePanel(false);
-    setShowKnowledge(false);
-    void send(prompt);
-  };
-
-  const addFiles = async (files: FileList | null) => {
-    if (!files || !files.length) return;
-    setFileError('');
-    const incoming = Array.from(files).slice(0, MAX_ATTACHMENTS - attachments.length);
-    setFileReading(true);
-    const accepted: ChatAttachment[] = [];
-    for (const file of incoming) {
-      const type = file.type || '';
-      if (!ACCEPTED_TYPES.has(type)) {
-        setFileError(`نوع الملف «${file.name}» غير مدعوم. المدعوم: صور، PDF، Word، TXT.`);
-        continue;
-      }
-      if (file.size > MAX_FILE_BYTES) {
-        setFileError(`حجم الملف «${file.name}» يتجاوز 15 ميغابايت.`);
-        continue;
-      }
-      try {
-        accepted.push({ id: makeId(), name: file.name, mimeType: type, dataUrl: await readAsDataUrl(file) });
-      } catch {
-        setFileError(`تعذر قراءة الملف «${file.name}».`);
+  const lastAssistantReferences = useMemo(() => {
+    for (let i = entries.length - 1; i >= 0; i -= 1) {
+      if (entries[i].role === 'assistant' && entries[i].references?.length) {
+        return entries[i].references!;
       }
     }
-    if (accepted.length) setAttachments(previous => [...previous, ...accepted].slice(0, MAX_ATTACHMENTS));
-    setFileReading(false);
-  };
+    return [];
+  }, [entries]);
 
-  const send = async (override?: string) => {
-    const question = String(override ?? draft).trim();
-    if (!question || pending) return;
+  const sendMessage = useCallback(async (overrideQuestion?: string) => {
+    const rawQuestion = overrideQuestion ?? draft;
+    const effectiveQuestion = rawQuestion.trim()
+      || (attachments.length ? 'حلل هذا الملف واستخرج منه الكفاءات والموارد المرتبطة به.' : '');
+    if (!effectiveQuestion || pending) return;
 
-    const outgoingAttachments = attachments;
-    const previousHistory = history;
-    const plan = planAssistantQuery({
-      question,
-      space: activeSpace,
-      hasAttachments: outgoingAttachments.length > 0,
-    });
+    const attachedSnap = attachments.slice();
+    const userEntry: ChatEntry = {
+      id: makeId(),
+      role: 'user',
+      text: effectiveQuestion,
+      attachments: attachedSnap.map(item => item.name),
+    };
 
-    setDraft('');
+    const historyForTurn: SmartAiMessage[] = entries
+      .filter(entry => !entry.error && entry.text.trim())
+      .map(entry => ({ role: entry.role, text: entry.text }));
+
+    const nextEntries = [...entries, userEntry];
+    setEntries(nextEntries);
+    if (!overrideQuestion) setDraft('');
     setAttachments([]);
-    setFileError('');
+    setNotice(null);
     setPending(true);
-    setReadingFiles(outgoingAttachments.length > 0);
-    updateEntries(previous => [...previous, { id: makeId(), sender: 'user', text: question, time: clock() }]);
-
-    let stageIndex = 0;
-    setStage(plan.stages[0] || 'جارٍ البحث…');
-    const stageTimer = window.setInterval(() => {
-      stageIndex = Math.min(stageIndex + 1, plan.stages.length - 1);
-      setStage(plan.stages[stageIndex] || '');
-    }, 1200);
+    setAvatarState('thinking');
+    setStageText('يحلل السؤال...');
 
     const controller = new AbortController();
     abortRef.current = controller;
 
     try {
-      const outcome = await runAssistantQuery({
-        question,
+      const outcome: AssistantOutcome = await runAssistantOrchestrator({
+        question: effectiveQuestion,
+        level: selectedLevel,
         lesson: currentLesson,
         curriculum: curriculumLessons,
-        attachments: outgoingAttachments.map(({ name, mimeType, dataUrl }) => ({ name, mimeType, dataUrl })),
-        history: previousHistory,
-        signal: controller.signal,
         space: activeSpace,
+        attachments: attachedSnap,
+        history: historyForTurn,
+        lastReferences: lastAssistantReferences,
         settings: knowledgeSettings,
-        extraDocs: ocrDocs,
-        webAllowed: true,
+        signal: controller.signal,
+        onStage: stage => {
+          setStageText(stage);
+          if (stage.includes('أبحث') || stage.includes('يقرأ')) {
+            setAvatarState('searching');
+          } else if (stage.includes('يتحقق')) {
+            setAvatarState('answering');
+          } else {
+            setAvatarState('thinking');
+          }
+        },
       });
 
-      const text = (outcome?.text || '').trim();
-      if (!text) {
-        updateEntries(previous => [...previous, {
-          id: makeId(),
-          sender: 'ai',
-          text: 'لم أتمكن من الوصول إلى نتائج الآن. أعد المحاولة، أو أضف الوثيقة إلى مساحة معرفة واسأل عنها مباشرة.',
-          time: clock(),
-          failed: true,
-        }]);
-        return;
-      }
-
-      updateEntries(previous => [...previous, {
+      const assistantEntry: ChatEntry = {
         id: makeId(),
-        sender: 'ai',
-        text,
-        time: clock(),
-        sources: outcome.webSources.length ? outcome.webSources : undefined,
-        notice: outcome.fallbackNotice,
-        knowledge: outcome.references.length ? outcome.references : undefined,
-        scopeLabel: outcome.plan.topic,
-        fromKnowledgeBase: outcome.usedLocal,
-        connectors: outcome.plan.connectors,
-        intentLabel: outcome.plan.intentLabel,
-        spaceTitle: activeSpace?.title,
-        webReason: outcome.plan.webReason,
-        followUps: outcome.followUps,
-        graph: contextGraph(outcome.plan.context, currentLesson),
+        role: 'assistant',
+        text: outcome.text,
+        references: outcome.references,
+        spaceCitations: outcome.spaceCitations,
+        webSources: outcome.webSources,
         revealSources: outcome.revealSources,
-        revealLevel: outcome.revealLevel,
-      }]);
+      };
+
+      const completed = [...nextEntries, assistantEntry];
+      setEntries(completed);
+      persistToThread(completed);
+      flashTransientAvatar('success');
+
+      if (outcome.openSourceRequest && outcome.references[0]) {
+        setViewerTarget(targetFromReference(outcome.references[0]));
+      }
     } catch (error) {
-      if (controller.signal.aborted) return;
-      console.error('[assistant] send failed', error);
-      updateEntries(previous => [...previous, {
-        id: makeId(),
-        sender: 'ai',
-        text: 'تعذر إكمال الطلب الآن، لكن يمكنك إعادة المحاولة أو البحث مباشرة في مصادر المنصة من زر «القاعدة».',
-        time: clock(),
-        failed: true,
-        retryQuestion: question,
-      }]);
+      if ((error as Error)?.name === 'AbortError') {
+        setAvatarState('idle');
+      } else {
+        setEntries(prev => [
+          ...prev,
+          {
+            id: makeId(),
+            role: 'assistant',
+            text: 'حدث تعثر مؤقت أثناء معالجة السؤال. يمكنك إعادة المحاولة الآن.',
+            error: true,
+          },
+        ]);
+        flashTransientAvatar('error');
+      }
     } finally {
-      window.clearInterval(stageTimer);
-      setStage('');
-      if (abortRef.current === controller) abortRef.current = null;
       setPending(false);
-      setReadingFiles(false);
-      inputRef.current?.focus();
+      setStageText('');
+      abortRef.current = null;
     }
+  }, [
+    draft,
+    attachments,
+    pending,
+    entries,
+    selectedLevel,
+    currentLesson,
+    curriculumLessons,
+    activeSpace,
+    lastAssistantReferences,
+    knowledgeSettings,
+    persistToThread,
+    flashTransientAvatar,
+  ]);
+
+  const stopGeneration = () => {
+    abortRef.current?.abort();
+    setPending(false);
+    setStageText('');
+    setAvatarState('idle');
   };
 
-  const copyEntry = async (entry: ChatEntry) => {
+  const copyMessage = async (id: string, text: string) => {
     try {
-      await navigator.clipboard.writeText(entry.text);
-      setCopiedId(entry.id);
-      window.setTimeout(() => setCopiedId(current => (current === entry.id ? null : current)), 1500);
+      await navigator.clipboard.writeText(text);
+      setCopiedId(id);
+      window.setTimeout(() => setCopiedId(prev => (prev === id ? null : prev)), 1600);
     } catch {
-      setCopiedId(null);
+      // ignore clipboard restriction
     }
   };
 
-  const conversationStarted = entries.some(entry => entry.sender === 'user');
-  const lastEntry = entries[entries.length - 1];
+  const handleCreateSpace = async () => {
+    const created = createKnowledgeSpace(newSpaceTitle.trim() || 'ملفاتي التربوية', selectedLevel);
+    const next = [created, ...spaces];
+    setSpaces(next);
+    setActiveSpaceId(created.id);
+    setNewSpaceTitle('');
+    await saveSpaces(next);
+  };
 
-  return (
-    <div
-      id="ai-assistant-chat"
-      className={mode === 'section'
-        ? 'flex h-[calc(100dvh-7.5rem)] min-h-[560px] w-full flex-1 bg-[#eef3f1]'
-        : 'fixed inset-0 z-50 bg-[#eef3f1] flex'}
-      dir="rtl"
-      aria-label="محادثة المساعد التربوي"
-    >
-      {/* شريط الأدوات الجانبي (سطح المكتب) */}
-      <aside className="hidden lg:flex w-72 shrink-0 flex-col border-l border-slate-200 bg-white">
-        <div className="px-3 py-3 border-b border-slate-100">
-          <div className="flex items-center gap-2">
-            <div className="w-9 h-9 rounded-xl bg-teal-700 text-white flex items-center justify-center"><Bot className="w-5 h-5" /></div>
-            <div className="min-w-0">
-              <p className="text-[13px] font-black text-slate-900">SNV Smart Assistant</p>
-              <p className="text-[10px] text-slate-500 truncate">محادثة حرة · كل المستويات</p>
-            </div>
-          </div>
-        </div>
+  const handleUploadSpaceFiles = async (files: FileList | null) => {
+    if (!files?.length) return;
+    let targetSpace = activeSpace;
+    let currentSpaces = spaces;
+    if (!targetSpace) {
+      targetSpace = createKnowledgeSpace('ملفاتي التربوية', selectedLevel);
+      currentSpaces = [targetSpace, ...spaces];
+      setActiveSpaceId(targetSpace.id);
+    }
+    setUploadingSpaceFile(true);
+    try {
+      let updated = targetSpace;
+      for (const file of Array.from(files)) {
+        const parsed = await sourceFromFile(file);
+        updated = appendSource(updated, parsed);
+      }
+      const next = currentSpaces.map(s => (s.id === updated.id ? updated : s));
+      setSpaces(next);
+      await saveSpaces(next);
+    } finally {
+      setUploadingSpaceFile(false);
+    }
+  };
 
-        <div className="p-3 space-y-2">
-          <button
-            type="button"
-            onClick={resetConversation}
-            className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-teal-700 px-3 py-2 text-[12px] font-black text-white hover:bg-teal-800 transition"
-          >
-            <MessageSquarePlus className="w-4 h-4" /> محادثة جديدة
+  const handleRemoveSpaceSource = async (sourceId: string) => {
+    if (!activeSpace) return;
+    const updated = removeSource(activeSpace, sourceId);
+    const next = spaces.map(s => (s.id === updated.id ? updated : s));
+    setSpaces(next);
+    await saveSpaces(next);
+  };
+
+  if (!isOpen) return null;
+
+  const conversationStarted = entries.length > 0 || pending;
+
+  /* ───────────── حقل الكتابة الموحد (المحادثة هي الأساس) ───────────── */
+  const renderComposer = (centeredHero: boolean) => (
+    <div className={centeredHero ? 'w-full max-w-2xl mx-auto mt-7' : 'w-full max-w-3xl mx-auto'}>
+      {notice && (
+        <div
+          className="mb-2 flex items-center justify-between gap-2 rounded-xl border px-3.5 py-2 text-xs font-bold"
+          style={{
+            borderColor: 'var(--asst-line-strong)',
+            background: 'var(--asst-surface-soft)',
+            color: 'var(--asst-ink-secondary)',
+          }}
+        >
+          <span>{notice}</span>
+          <button type="button" onClick={() => setNotice(null)} aria-label="إغلاق التنبيه">
+            <X className="h-3.5 w-3.5" />
           </button>
         </div>
+      )}
 
-        <div className="px-3 pb-2">
-          <div className="flex items-center justify-between px-1 pb-1">
-            <p className="inline-flex items-center gap-1 text-[10px] font-black text-slate-400">
-              <FolderOpen className="w-3 h-3" /> مساحات المعرفة
-            </p>
-            <button
-              type="button"
-              onClick={createSpace}
-              aria-label="إنشاء مساحة معرفة"
-              title="مساحة معرفة جديدة"
-              className="rounded-lg border border-slate-200 p-1 text-slate-600 hover:bg-teal-50 hover:text-teal-800"
-            >
-              <Plus className="w-3.5 h-3.5" />
-            </button>
-          </div>
-          <div className="space-y-0.5">
-            {spaces.slice(0, 5).map(space => (
-              <button
-                key={space.id}
-                type="button"
-                onClick={() => {
-                  setActiveSpaceId(space.id);
-                  setShowSpacePanel(false);
-                  setShowKnowledge(false);
+      <div className="assistant-composer-box rounded-2xl p-2 sm:p-2.5">
+        {/* شرائح الملفات المرفقة داخل المحادثة */}
+        {attachments.length > 0 && (
+          <div className="mb-2 flex flex-wrap gap-1.5 px-1 pt-0.5">
+            {attachments.map((att, idx) => (
+              <span
+                key={`${att.name}-${idx}`}
+                className="inline-flex items-center gap-1.5 rounded-xl border px-2.5 py-1 text-xs font-bold"
+                style={{
+                  borderColor: 'var(--asst-line)',
+                  background: 'var(--asst-surface-soft)',
+                  color: 'var(--asst-ink)',
                 }}
-                className={`w-full rounded-xl border px-2 py-1.5 text-right transition ${space.id === activeSpaceId ? 'border-teal-200 bg-teal-50' : 'border-transparent hover:bg-slate-50'}`}
               >
-                <span className={`block truncate text-[11px] font-bold ${space.id === activeSpaceId ? 'text-teal-900' : 'text-slate-700'}`}>{space.title}</span>
-                <span className="block text-[9px] text-slate-400">{spaceSizeLabel(space)}</span>
-              </button>
+                <FileText className="h-3.5 w-3.5" style={{ color: 'var(--asst-brand)' }} />
+                <span className="max-w-[180px] truncate">{att.name}</span>
+                <button
+                  type="button"
+                  onClick={() => setAttachments(prev => prev.filter((_, i) => i !== idx))}
+                  aria-label={`إزالة المرفق ${att.name}`}
+                  className="opacity-70 hover:opacity-100"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              </span>
             ))}
-            {!spaces.length && (
-              <p className="rounded-lg border border-dashed border-slate-200 px-2 py-2 text-[9.5px] leading-relaxed text-slate-500">
-                أنشئ مساحة وأضف ملفاتك (PDF/Word/صور/روابط) لتسأل عنها.
-              </p>
-            )}
           </div>
-          {activeSpace && (
+        )}
+
+        <div className="flex items-end gap-2">
+          <input
+            ref={fileInputRef}
+            type="file"
+            multiple
+            accept=".pdf,.docx,.txt,.csv,image/png,image/jpeg,image/webp"
+            className="hidden"
+            onChange={event => {
+              void handleAttachFiles(event.target.files);
+              event.target.value = '';
+            }}
+          />
+
+          <button
+            type="button"
+            onClick={() => fileInputRef.current?.click()}
+            disabled={pending}
+            title="إرفاق ملف (PDF، Word، صورة، أو نص) لتحليله داخل المحادثة"
+            aria-label="إرفاق ملف"
+            className="grid h-10 w-10 shrink-0 place-items-center rounded-xl transition disabled:opacity-40"
+            style={{
+              color: 'var(--asst-muted)',
+              background: 'var(--asst-surface-soft)',
+            }}
+          >
+            <Paperclip className="h-4.5 w-4.5" />
+          </button>
+
+          <textarea
+            ref={textareaRef}
+            dir="rtl"
+            rows={1}
+            value={draft}
+            onChange={event => setDraft(event.target.value)}
+            onKeyDown={event => {
+              if (event.key === 'Enter' && !event.shiftKey) {
+                event.preventDefault();
+                void sendMessage();
+              }
+            }}
+            placeholder="اسأل المساعد عن المنهاج أو أي وثيقة..."
+            aria-label="حقل سؤال المساعد الذكي"
+            className="max-h-44 min-h-[40px] flex-1 resize-none bg-transparent px-2 py-2 text-[15px] leading-relaxed focus:outline-none"
+            style={{ color: 'var(--asst-ink)' }}
+          />
+
+          {pending ? (
             <button
               type="button"
-              onClick={() => { setShowSpacePanel(true); setShowKnowledge(false); }}
-              className="mt-1 w-full inline-flex items-center justify-center gap-1 rounded-lg border border-slate-200 px-2 py-1.5 text-[10px] font-black text-slate-700 hover:bg-slate-50"
+              onClick={stopGeneration}
+              aria-label="إيقاف الإجابة"
+              title="إيقاف"
+              className="grid h-10 w-10 shrink-0 place-items-center rounded-xl text-white transition"
+              style={{ background: '#dc2626' }}
             >
-              <FolderOpen className="w-3.5 h-3.5" /> إدارة «{activeSpace.title}»
+              <Square className="h-4 w-4 fill-current" />
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={() => void sendMessage()}
+              disabled={!draft.trim() && attachments.length === 0}
+              aria-label="إرسال السؤال"
+              title="إرسال (Enter)"
+              className="grid h-10 w-10 shrink-0 place-items-center rounded-xl text-white transition disabled:opacity-35"
+              style={{ background: 'var(--asst-brand)' }}
+            >
+              <ArrowUp className="h-5 w-5" />
             </button>
           )}
-          {spaceNotice && <p className="mt-1 px-1 text-[9.5px] font-bold text-amber-700">{spaceNotice}</p>}
+        </div>
+      </div>
+    </div>
+  );
+
+  const shellClass = mode === 'section'
+    ? 'assistant-shell relative flex h-[calc(100dvh-3.75rem)] w-full flex-col overflow-hidden'
+    : 'assistant-shell fixed inset-0 z-50 flex h-[100dvh] w-full flex-col overflow-hidden';
+
+  return (
+    <section
+      dir="rtl"
+      aria-label="محادثة المساعد التربوي"
+      data-assistant-theme={theme}
+      className={shellClass}
+    >
+      {/* ─────────────── الشريط العلوي النظيف والهادئ ─────────────── */}
+      <header
+        className="flex shrink-0 items-center justify-between gap-3 border-b px-3.5 py-2.5 sm:px-6"
+        style={{
+          borderColor: 'var(--asst-line)',
+          background: 'var(--asst-surface)',
+        }}
+      >
+        <div className="flex min-w-0 items-center gap-2.5">
+          <AssistantAvatar size="sm" state={avatarState} />
+          <div className="min-w-0">
+            <h1 className="truncate text-sm font-extrabold sm:text-[15px]">
+              المساعد الذكي
+            </h1>
+            <p className="truncate text-[11px]" style={{ color: 'var(--asst-muted)' }}>
+              {pending && stageText ? stageText : 'مساعدك التربوي في علوم الطبيعة والحياة'}
+            </p>
+          </div>
         </div>
 
-        <div className="flex-1 overflow-y-auto px-2 py-2 space-y-3">
-          <div>
-            <p className="px-2 pb-1 text-[10px] font-black text-slate-400 inline-flex items-center gap-1">
-              <History className="w-3 h-3" /> المحادثات السابقة
-            </p>
-            <div className="max-h-56 space-y-0.5 overflow-y-auto">
-              {threads.map(thread => (
-                <div
-                  key={thread.id}
-                  className={`group flex items-center gap-0.5 rounded-xl border px-2 py-1.5 transition ${thread.id === activeThreadId ? 'border-teal-200 bg-teal-50' : 'border-transparent hover:bg-slate-50'}`}
+        <div className="flex shrink-0 items-center gap-1.5" ref={menuRef}>
+          {conversationStarted && (
+            <button
+              type="button"
+              onClick={startNewConversation}
+              className="inline-flex items-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-xs font-bold transition"
+              style={{
+                borderColor: 'var(--asst-line)',
+                background: 'var(--asst-surface-soft)',
+                color: 'var(--asst-ink)',
+              }}
+              title="بدء محادثة جديدة"
+            >
+              <MessageSquarePlus className="h-4 w-4" style={{ color: 'var(--asst-brand)' }} />
+              <span className="hidden sm:inline">محادثة جديدة</span>
+            </button>
+          )}
+
+          <button
+            type="button"
+            onClick={() => setTheme(prev => (prev === 'dark' ? 'light' : 'dark'))}
+            aria-label={theme === 'dark' ? 'التبديل إلى الوضع النهاري' : 'التبديل إلى الوضع الليلي'}
+            title={theme === 'dark' ? 'الوضع النهاري' : 'الوضع الليلي'}
+            className="grid h-9 w-9 place-items-center rounded-xl border transition"
+            style={{
+              borderColor: 'var(--asst-line)',
+              background: 'var(--asst-surface)',
+              color: 'var(--asst-muted)',
+            }}
+          >
+            {theme === 'dark' ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+          </button>
+
+          {/* قائمة الخيارات الثانوية (⋯) */}
+          <div className="relative">
+            <button
+              type="button"
+              onClick={() => setMenuOpen(prev => !prev)}
+              aria-label="خيارات المساعد الثانوية"
+              title="المزيد من الخيارات"
+              className="grid h-9 w-9 place-items-center rounded-xl border transition"
+              style={{
+                borderColor: 'var(--asst-line)',
+                background: 'var(--asst-surface)',
+                color: 'var(--asst-muted)',
+              }}
+            >
+              <MoreHorizontal className="h-4 w-4" />
+            </button>
+
+            {menuOpen && (
+              <div
+                className="absolute left-0 top-11 z-40 w-60 rounded-2xl border p-1.5"
+                style={{
+                  borderColor: 'var(--asst-line)',
+                  background: 'var(--asst-surface-elevated)',
+                  boxShadow: 'var(--asst-shadow-menu)',
+                }}
+              >
+                <button
+                  type="button"
+                  onClick={() => {
+                    setHistoryOpen(true);
+                    setMenuOpen(false);
+                  }}
+                  className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-right text-xs font-bold transition hover:opacity-90"
+                  style={{ color: 'var(--asst-ink)' }}
                 >
-                  <button type="button" onClick={() => selectThread(thread.id)} className="min-w-0 flex-1 text-right">
-                    <span className={`block truncate text-[11px] font-bold ${thread.id === activeThreadId ? 'text-teal-900' : 'text-slate-700'}`}>{thread.title}</span>
-                    <span className="block text-[9px] text-slate-400 tabular-nums">
-                      {thread.messages.length} رسالة · {new Date(thread.updatedAt).toLocaleDateString('ar-DZ', { day: '2-digit', month: 'short' })}
-                    </span>
-                  </button>
+                  <History className="h-4 w-4" style={{ color: 'var(--asst-brand)' }} />
+                  <span>المحادثات السابقة ({threads.length})</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSpacesModalOpen(true);
+                    setMenuOpen(false);
+                  }}
+                  className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-right text-xs font-bold transition hover:opacity-90"
+                  style={{ color: 'var(--asst-ink)' }}
+                >
+                  <FolderOpen className="h-4 w-4" style={{ color: 'var(--asst-brand)' }} />
+                  <span>ملفاتي الخاصة{activeSpace ? ` (${activeSpace.sources.length})` : ''}</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setKbPanelOpen(true);
+                    setMenuOpen(false);
+                  }}
+                  className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-right text-xs font-bold transition hover:opacity-90"
+                  style={{ color: 'var(--asst-ink)' }}
+                >
+                  <BookOpen className="h-4 w-4" style={{ color: 'var(--asst-brand)' }} />
+                  <span>مكتبة الوثائق الرسمية</span>
+                </button>
+
+                {conversationStarted && (
                   <button
                     type="button"
-                    onClick={() => deleteThread(thread.id)}
-                    aria-label={`حذف ${thread.title}`}
-                    className="rounded p-0.5 text-slate-300 opacity-0 transition group-hover:opacity-100 hover:text-red-600"
+                    onClick={startNewConversation}
+                    className="mt-1 flex w-full items-center gap-2.5 rounded-xl border-t px-3 py-2 text-right text-xs font-bold text-rose-600 transition"
+                    style={{ borderColor: 'var(--asst-line)' }}
                   >
-                    <Trash2 className="w-3 h-3" />
+                    <Trash2 className="h-4 w-4" />
+                    <span>بدء محادثة نظيفة</span>
                   </button>
-                </div>
+                )}
+              </div>
+            )}
+          </div>
+
+          {mode === 'drawer' && onClose && (
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="إغلاق المساعد"
+              className="grid h-9 w-9 place-items-center rounded-xl border transition"
+              style={{
+                borderColor: 'var(--asst-line)',
+                background: 'var(--asst-surface)',
+                color: 'var(--asst-muted)',
+              }}
+            >
+              <X className="h-4 w-4" />
+            </button>
+          )}
+        </div>
+      </header>
+
+      {/* ─────────────── المحتوى: شاشة ترحيب نظيفة ← شاشة محادثة ─────────────── */}
+      {!conversationStarted ? (
+        <main className="flex flex-1 flex-col items-center justify-center overflow-y-auto px-4 py-8 sm:px-6">
+          <div className="flex w-full max-w-2xl flex-col items-center text-center">
+            <AssistantAvatar
+              size="xl"
+              variant="stage"
+              state={avatarState}
+              label="المساعد الذكي التربوي"
+              className="mb-5"
+            />
+
+            <h2 className="text-xl font-extrabold tracking-tight sm:text-2xl">
+              مرحباً، كيف يمكنني مساعدتك؟
+            </h2>
+            <p
+              className="mt-2 max-w-lg text-sm leading-relaxed sm:text-[15px]"
+              style={{ color: 'var(--asst-muted)' }}
+            >
+              ابحث في المنهاج والبرامج والتدرجات والوثائق التربوية بسهولة من خلال المحادثة
+            </p>
+
+            {renderComposer(true)}
+
+            <div className="mt-5 flex flex-wrap justify-center gap-2">
+              {STARTER_PROMPTS.map(prompt => (
+                <button
+                  key={prompt}
+                  type="button"
+                  onClick={() => void sendMessage(prompt)}
+                  className="rounded-full border px-3.5 py-1.5 text-xs font-bold transition"
+                  style={{
+                    borderColor: 'var(--asst-line)',
+                    background: 'var(--asst-surface)',
+                    color: 'var(--asst-ink-secondary)',
+                  }}
+                >
+                  {prompt}
+                </button>
               ))}
             </div>
           </div>
-          {recentSources.length > 0 && (
-            <div>
-              <p className="px-2 pb-1 text-[10px] font-black text-slate-400">الملفات الأخيرة</p>
-              <div className="space-y-0.5">
-                {recentSources.map(({ space, source }) => (
-                  <button
-                    key={source.id}
-                    type="button"
-                    onClick={() => { setActiveSpaceId(space.id); setShowSpacePanel(true); setShowKnowledge(false); }}
-                    className="w-full truncate rounded-lg px-2 py-1 text-right text-[10px] font-bold text-slate-600 hover:bg-slate-50"
-                    title={`${space.title} — ${source.name}`}
+        </main>
+      ) : (
+        <>
+          <main className="flex-1 overflow-y-auto px-3.5 py-6 sm:px-6">
+            <div className="mx-auto flex w-full max-w-3xl flex-col gap-6">
+              {entries.map(entry =>
+                entry.role === 'user' ? (
+                  /* رسالة الأستاذ */
+                  <article
+                    key={entry.id}
+                    className="assistant-message-enter flex flex-col items-start"
                   >
-                    📄 {source.name}
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
-        </div>
-
-        <div className="p-3 border-t border-slate-100 space-y-2">
-          <button
-            type="button"
-            onClick={() => { setShowKnowledge(true); setShowSpacePanel(false); }}
-            className="w-full rounded-lg px-2 py-1 text-right text-[10px] font-bold text-slate-500 hover:bg-slate-50 hover:text-teal-800"
-          >
-            تصفح قاعدة المعرفة
-          </button>
-          <button
-            type="button"
-            onClick={() => setKnowledgeSettings(saveKnowledgeSettings({ localFirst: !knowledgeSettings.localFirst }))}
-            aria-pressed={knowledgeSettings.localFirst}
-            className={`w-full inline-flex items-center justify-between gap-2 rounded-lg px-2 py-1 text-[10px] font-bold transition ${knowledgeSettings.localFirst ? 'text-teal-900' : 'text-slate-400 hover:text-slate-600'}`}
-          >
-            <span>إجابات من المصادر فقط</span>
-            <span className={`h-1.5 w-1.5 rounded-full ${knowledgeSettings.localFirst ? 'bg-teal-600' : 'bg-slate-300'}`} />
-          </button>
-        </div>
-      </aside>
-
-      {/* عمود المحادثة */}
-      <section className="flex-1 min-w-0 flex flex-col h-full bg-white lg:bg-transparent" aria-label="نافذة الدردشة">
-        <header className="shrink-0 px-2.5 sm:px-5 py-2 bg-white border-b border-slate-200 flex items-center gap-2">
-          <button type="button" onClick={() => onClose?.()} aria-label="إغلاق المحادثة" className={`${mode === 'section' ? 'hidden' : ''} p-2 rounded-lg text-slate-600 hover:bg-slate-100 transition shrink-0`}>
-            <X className="w-4 h-4" />
-          </button>
-          <div className="min-w-0 flex-1 text-center sm:text-right">
-            <h2 className="font-black text-[13px] leading-tight text-slate-900 truncate">{mode === 'section' ? 'SNV Smart Assistant' : 'المحادثة التربوية'}</h2>
-            <p className="text-[10px] text-slate-500 truncate">
-              {activeSpace ? `${activeSpace.title} · ${spaceSizeLabel(activeSpace)}` : 'محادثة حرة — أبحث في كل المستويات'}
-            </p>
-          </div>
-          <div className="flex items-center gap-1 shrink-0">
-            <button type="button" onClick={() => setShowTools(open => !open)}
-              title="أدوات المحادثة والمهام السريعة"
-              aria-label="أدوات المحادثة"
-              aria-expanded={showTools}
-              className="lg:hidden p-2 rounded-lg bg-slate-100 text-slate-700 hover:bg-slate-200 transition"
-            >
-              <Layers className="w-4 h-4" />
-            </button>
-            {activeSpace && (
-              <button
-                type="button"
-                onClick={() => { setShowSpacePanel(true); setShowKnowledge(false); }}
-                title={`إدارة مساحة المعرفة: ${activeSpace.title}`}
-                aria-label="إدارة مساحة المعرفة"
-                className={`inline-flex items-center gap-1 px-2 py-2 rounded-lg text-[10.5px] font-bold transition ${showSpacePanel ? 'bg-teal-700 text-white' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'}`}
-              >
-                <FolderOpen className="w-4 h-4" /> <span className="hidden sm:inline">المساحة</span>
-              </button>
-            )}
-            <button
-              type="button"
-              onClick={resetConversation}
-              title="محادثة جديدة"
-              aria-label="محادثة جديدة"
-              className="inline-flex items-center gap-1 px-2 py-2 rounded-lg text-[10.5px] font-bold bg-slate-100 text-slate-700 hover:bg-slate-200 transition"
-            >
-              <MessageSquarePlus className="w-4 h-4" /> <span className="hidden sm:inline">جديدة</span>
-            </button>
-          </div>
-        </header>
-
-        {context?.label && !showKnowledge && (
-          <div className="flex shrink-0 items-center gap-1.5 border-b border-teal-100 bg-teal-50/70 px-3 py-1.5 text-[10px] font-bold text-teal-900">
-            <Sparkles className="h-3 w-3 shrink-0" />
-            <span className="truncate">سياق من التقويم جاهز</span>
-            <span className="mr-auto shrink-0 text-[9px] font-normal text-teal-700/70">راجع الطلب ثم أرسله</span>
-          </div>
-        )}
-
-        {activeSpace && !showKnowledge && !showSpacePanel && (
-          <div className="flex shrink-0 flex-wrap items-center gap-1.5 border-b border-teal-100 bg-white px-3 py-1.5">
-            <FolderOpen className="h-3.5 w-3.5 shrink-0 text-teal-800" />
-            <div className="min-w-0 flex-1">
-              <p className="truncate text-[10.5px] font-black text-slate-800">{activeSpace.title}</p>
-              <p className="truncate text-[9px] text-slate-500">{activeSpace.description || spaceSizeLabel(activeSpace)}</p>
-            </div>
-            <button type="button" onClick={() => setShowSpacePanel(true)} className="rounded-lg border border-slate-200 px-2 py-1 text-[9.5px] font-black text-slate-700 hover:bg-slate-50">المصادر</button>
-            <button type="button" onClick={() => askInSpace(`لخص جميع مصادر مساحة المعرفة «${activeSpace.title}» مع اسم كل ملف وصفحته.`)} className="rounded-lg border border-teal-200 bg-teal-50 px-2 py-1 text-[9.5px] font-black text-teal-900 hover:bg-teal-100">تلخيص</button>
-            <button type="button" onClick={() => askInSpace(`قارن بين مصادر مساحة المعرفة «${activeSpace.title}» واستشهد باسم كل ملف وصفحته.`)} className="rounded-lg border border-teal-200 bg-teal-50 px-2 py-1 text-[9.5px] font-black text-teal-900 hover:bg-teal-100">مقارنة</button>
-          </div>
-        )}
-
-        {showTools && !showKnowledge && !showSpacePanel && (
-          <div className="lg:hidden shrink-0 border-b border-slate-200 bg-white px-3 py-2 space-y-2 max-h-[45vh] overflow-y-auto">
-            <div className="rounded-xl bg-slate-50 border border-slate-200 px-3 py-2">
-              <p className="text-[10px] font-black text-slate-400">المحادثات السابقة</p>
-              <select
-                value={activeThreadId}
-                onChange={event => selectThread(event.target.value)}
-                aria-label="اختيار محادثة سابقة"
-                className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-[11px] font-bold text-slate-800"
-              >
-                {threads.map(thread => <option key={thread.id} value={thread.id}>{thread.title}</option>)}
-              </select>
-            </div>
-            <div className="rounded-xl bg-slate-50 border border-slate-200 px-3 py-2">
-              <p className="text-[10px] font-black text-slate-400">مساحات المعرفة</p>
-              <select
-                value={activeSpaceId}
-                onChange={event => { setActiveSpaceId(event.target.value); setShowSpacePanel(false); }}
-                aria-label="اختيار مساحة معرفة"
-                className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-[11px] font-bold text-slate-800"
-              >
-                <option value="">بدون مساحة</option>
-                {spaces.map(space => <option key={space.id} value={space.id}>{space.title}</option>)}
-              </select>
-              <button type="button" onClick={createSpace} className="mt-1 w-full rounded-lg border border-teal-200 bg-teal-50 px-2 py-1.5 text-[10px] font-black text-teal-900">
-                + مساحة معرفة جديدة
-              </button>
-            </div>
-            <button
-              type="button"
-              onClick={() => { setShowKnowledge(true); setShowTools(false); }}
-              className="w-full rounded-xl border border-slate-200 px-2.5 py-2 text-[11px] font-black text-slate-700"
-            >
-              تصفح قاعدة المعرفة
-            </button>
-          </div>
-        )}
-
-        {showSpacePanel && activeSpace ? (
-          <KnowledgeSpacePanel
-            space={activeSpace}
-            onUpdate={updateSpace}
-            onDelete={deleteSpace}
-            onClose={() => setShowSpacePanel(false)}
-            onAsk={askInSpace}
-          />
-        ) : showKnowledge ? (
-          <div className="flex-1 min-h-0 overflow-y-auto">
-            <KnowledgeBasePanel
-              selectedLevel={selectedLevel || currentLesson?.level}
-              lessons={curriculumLessons}
-              extraDocs={ocrDocs}
-              settings={knowledgeSettings}
-              onSettingsChange={setKnowledgeSettings}
-              onUseQuery={text => {
-                setDraft(text);
-                setShowKnowledge(false);
-                inputRef.current?.focus();
-              }}
-              onClose={() => setShowKnowledge(false)}
-            />
-          </div>
-        ) : (
-          <div ref={threadRef} className="flex-1 min-h-0 overflow-y-auto">
-            <div className="mx-auto w-full max-w-3xl px-3 sm:px-5 py-4 space-y-4">
-              {!conversationStarted && (
-                <div className="flex flex-col items-center px-4 py-10 text-center">
-                  <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-teal-700 text-white">
-                    <Bot className="h-6 w-6" />
-                  </div>
-                  <h3 className="mt-3 text-[18px] font-black text-slate-900">كيف أساعدك اليوم؟</h3>
-                  <p className="mt-1 max-w-md text-[12px] leading-relaxed text-slate-500">
-                    اكتب سؤالك في الأسفل بحرية. أبحث تلقائيًا في جميع مستويات المنصة ومحتوياتها، ثم أجيبك مباشرة وأتابع الحوار معك.
-                    {activeSpace ? ` المساحة النشطة: «${activeSpace.title}».` : ''}
-                  </p>
-                  <div className="mt-4 flex flex-wrap justify-center gap-1.5">
-                    {['اقترح نشاطًا حول الهضم', 'كيف أشرح مقر الامتصاص؟', 'أعدّ تقويمًا قصيرًا'].map(prompt => (
-                      <button
-                        key={prompt}
-                        type="button"
-                        onClick={() => { setDraft(prompt); inputRef.current?.focus(); }}
-                        className="rounded-full border border-slate-200 bg-white px-3 py-1.5 text-[10.5px] font-bold text-slate-600 transition hover:border-teal-300 hover:text-teal-800"
+                    <div
+                      className="max-w-[90%] rounded-2xl border px-4 py-3 sm:max-w-[80%]"
+                      style={{
+                        background: 'var(--asst-user-bubble)',
+                        borderColor: 'var(--asst-user-border)',
+                        color: 'var(--asst-ink)',
+                      }}
+                    >
+                      <span
+                        className="mb-1 block text-[11px] font-extrabold"
+                        style={{ color: 'var(--asst-brand-strong)' }}
                       >
-                        {prompt}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              )}
-
-              {entries.filter(entry => conversationStarted || entry.id !== 'greeting').map(entry => (
-                <article key={entry.id} className={`flex gap-2 ${entry.sender === 'user' ? 'flex-row-reverse' : 'flex-row'}`}>
-                  <div className={`w-8 h-8 rounded-full flex items-center justify-center shrink-0 ${entry.sender === 'user' ? 'bg-slate-800 text-white' : 'bg-teal-700 text-white'}`}>
-                    {entry.sender === 'user' ? <User className="w-4 h-4" /> : <Bot className="w-4 h-4" />}
-                  </div>
-                  <div className={`min-w-0 max-w-[86%] ${entry.sender === 'user' ? 'items-end' : 'items-start'} flex flex-col gap-1`}>
-                    <div className={`w-full rounded-2xl px-3.5 py-2.5 text-[13px] shadow-2xs ${
-                      entry.sender === 'user'
-                        ? 'bg-slate-900 text-white rounded-tl-md'
-                        : entry.failed
-                          ? 'bg-amber-50 border border-amber-200 text-amber-900 rounded-tr-md'
-                          : 'bg-white border border-slate-200 text-slate-800 rounded-tr-md'
-                    }`}>
-                      {entry.notice && (
-                        <p className="mb-2 text-[10.5px] font-bold text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-2 py-1">{entry.notice}</p>
-                      )}
-                      {entry.sender === 'ai' && entry.id !== 'greeting'
-                        ? <ChatRichText text={entry.text} />
-                        : <p className="whitespace-pre-line leading-relaxed">{entry.text}</p>}
-                      {entry.revealLevel && entry.graph && entry.graph.length > 0 && (
-                        <details className="mt-1.5 rounded-lg border border-slate-200 bg-slate-50 px-2 py-1">
-                          <summary className="cursor-pointer text-[9.5px] font-black text-slate-600">السياق التربوي المستنتج</summary>
-                          <div className="mt-1 flex flex-wrap gap-1">
-                            {entry.graph.map((node, index) => (
-                              <span key={`${node.label}-${index}`} className="rounded-md bg-white px-1.5 py-0.5 text-[9px] text-slate-600 border border-slate-200">
-                                <span className="text-slate-400">{node.label}:</span> {node.value}
-                              </span>
-                            ))}
-                          </div>
-                        </details>
-                      )}
-                      {entry.revealSources && entry.knowledge && entry.knowledge.length > 0 && (
-                        <div className="mt-2 pt-2 border-t border-emerald-100 space-y-1">
-                          <p className="text-[10px] font-black text-emerald-800">المصادر المستخدمة ({entry.knowledge.length}):</p>
-                          {entry.knowledge.slice(0, 6).map(reference => (
-                            <SourceChip
-                              key={reference.id}
-                              reference={reference}
-                              onOpenSpace={activeSpace ? () => setShowSpacePanel(true) : undefined}
-                            />
+                        الأستاذ
+                      </span>
+                      <p className="whitespace-pre-line text-[15px] leading-relaxed">
+                        {entry.text}
+                      </p>
+                      {entry.attachments && entry.attachments.length > 0 && (
+                        <div className="mt-2 flex flex-wrap gap-1.5">
+                          {entry.attachments.map(fileName => (
+                            <span
+                              key={fileName}
+                              className="inline-flex items-center gap-1 rounded-lg px-2 py-0.5 text-[11px] font-bold"
+                              style={{
+                                background: 'var(--asst-surface)',
+                                color: 'var(--asst-ink-secondary)',
+                              }}
+                            >
+                              <Paperclip className="h-3 w-3" />
+                              {fileName}
+                            </span>
                           ))}
                         </div>
                       )}
-                      {entry.revealSources && entry.sources && entry.sources.length > 0 && (
-                        <div className="mt-2 pt-2 border-t border-slate-200 space-y-1">
-                          <p className="text-[10px] font-black text-teal-700">مصادر الويب:</p>
-                          {entry.webReason && <p className="text-[9px] text-slate-500">سبب البحث الخارجي: {entry.webReason}</p>}
-                          {entry.sources.map(source => (
-                            <a key={source.uri} href={source.uri} target="_blank" rel="noreferrer" className="block text-[10.5px] text-blue-700 hover:underline truncate" title={source.uri}>
-                              {source.title || source.uri}
+                    </div>
+                  </article>
+                ) : (
+                  /* رسالة المساعد التربوي */
+                  <article
+                    key={entry.id}
+                    className="assistant-message-enter flex items-start gap-3 sm:gap-3.5"
+                  >
+                    <AssistantAvatar
+                      size="sm"
+                      state={entry.error ? 'error' : 'idle'}
+                      className="mt-0.5"
+                    />
+
+                    <div className="min-w-0 flex-1 space-y-3">
+                      <div className="flex items-center gap-2">
+                        <span className="text-xs font-extrabold" style={{ color: 'var(--asst-ink)' }}>
+                          المساعد
+                        </span>
+                      </div>
+
+                      <ChatRichText text={entry.text} />
+
+                      {/* المصادر المدمجة القابلة للضغط وفتح الصفحة والمقطع */}
+                      {entry.revealSources && (
+                        (entry.references && entry.references.length > 0) ||
+                        (entry.spaceCitations && entry.spaceCitations.length > 0) ||
+                        (entry.webSources && entry.webSources.length > 0)
+                      ) && (
+                        <div className="flex flex-wrap items-center gap-2 pt-1">
+                          {(entry.references || []).slice(0, 4).map(reference => (
+                            <InlineSourceCitation
+                              key={reference.id}
+                              reference={reference}
+                              onOpen={target => setViewerTarget(target)}
+                            />
+                          ))}
+
+                          {(entry.spaceCitations || []).slice(0, 3).map((cit, idx) => (
+                            <button
+                              key={`${cit.sourceId}-${idx}`}
+                              type="button"
+                              onClick={() =>
+                                setViewerTarget({
+                                  title: cit.sourceName,
+                                  page: cit.page,
+                                  snippet: cit.snippet,
+                                  sourceId: cit.sourceId,
+                                  kindLabel: 'ملف الأستاذ',
+                                })
+                              }
+                              className="assistant-source-chip"
+                            >
+                              <FileText className="h-3.5 w-3.5 shrink-0" style={{ color: 'var(--asst-brand)' }} />
+                              <span>
+                                المصدر: {cit.sourceName}
+                                {cit.page ? ` — الصفحة ${cit.page}` : ''}
+                              </span>
+                            </button>
+                          ))}
+
+                          {(entry.webSources || []).slice(0, 3).map(src => (
+                            <a
+                              key={src.uri}
+                              href={src.uri}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="assistant-source-chip"
+                            >
+                              <Globe className="h-3.5 w-3.5 shrink-0" style={{ color: 'var(--asst-cyan)' }} />
+                              <span className="max-w-[220px] truncate">{src.title || src.uri}</span>
                             </a>
                           ))}
                         </div>
                       )}
-                      {entry.followUps && entry.followUps.length > 0 && (
-                        <div className="mt-2 pt-2 border-t border-slate-200">
-                          <p className="text-[9.5px] font-black text-slate-500">يمكنك أيضًا أن تسأل:</p>
-                          <div className="mt-1 flex flex-wrap gap-1">
-                            {entry.followUps.slice(0, 3).map(question => (
-                              <button
-                                key={question}
-                                type="button"
-                                onClick={() => { setDraft(question); inputRef.current?.focus(); }}
-                                className="rounded-full border border-teal-200 bg-teal-50 px-2 py-0.5 text-[9.5px] font-bold text-teal-900 hover:bg-teal-100"
-                              >
-                                {question}
-                              </button>
-                            ))}
-                          </div>
+
+                      {/* إجراءات هادئة أسفل الرد */}
+                      {!entry.error && (
+                        <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                          <button
+                            type="button"
+                            onClick={() => void copyMessage(entry.id, entry.text)}
+                            className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11.5px] font-bold transition"
+                            style={{ color: 'var(--asst-muted)' }}
+                          >
+                            {copiedId === entry.id ? (
+                              <>
+                                <Check className="h-3.5 w-3.5 text-emerald-500" />
+                                <span>تم النسخ</span>
+                              </>
+                            ) : (
+                              <>
+                                <Copy className="h-3.5 w-3.5" />
+                                <span>نسخ</span>
+                              </>
+                            )}
+                          </button>
+
+                          {onApplyText && (
+                            <button
+                              type="button"
+                              onClick={() => onApplyText(entry.text, 'activity')}
+                              className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11.5px] font-bold transition"
+                              style={{ color: 'var(--asst-brand)' }}
+                            >
+                              <Plus className="h-3.5 w-3.5" />
+                              <span>إدراج في المذكرة</span>
+                            </button>
+                          )}
                         </div>
                       )}
-                      {entry.failed && entry.retryQuestion && (
-                        <button
-                          type="button"
-                          onClick={() => void send(entry.retryQuestion)}
-                          className="mt-2 rounded-lg border border-amber-300 bg-amber-100 px-2 py-1 text-[10px] font-black text-amber-900 hover:bg-amber-200"
-                        >
-                          إعادة المحاولة
-                        </button>
-                      )}
                     </div>
-                    <div className="flex items-center gap-2 px-1 text-[9.5px] text-slate-400">
-                      <span>{entry.time}</span>
-                      {entry.sender === 'ai' && entry.id !== 'greeting' && (
-                        <button
-                          type="button"
-                          onClick={() => void copyEntry(entry)}
-                          title="نسخ الرد"
-                          aria-label="نسخ الرد"
-                          className="inline-flex items-center gap-1 text-slate-500 hover:text-slate-800 transition"
-                        >
-                          {copiedId === entry.id ? <Check className="w-3.5 h-3.5" /> : <Clipboard className="w-3.5 h-3.5" />}
-                        </button>
-                      )}
-                    </div>
-                  </div>
-                </article>
-              ))}
+                  </article>
+                ),
+              )}
 
+              {/* مؤشر التفكير والبحث الهادئ مع الـAvatar الرسمي */}
               {pending && (
-                <div className="rounded-xl border border-teal-100 bg-teal-50/50 px-3 py-2">
-                  <div className="flex items-center gap-2 text-[11px] font-bold text-teal-900">
-                    <Loader2 className="w-4 h-4 animate-spin" />
-                    <span>{readingFiles ? '📄 أقرأ الملف وأستخرج نصه…' : (stage || 'جارٍ البحث في المصادر…')}</span>
-                  </div>
-                  <div className="mt-1.5 flex gap-1" aria-hidden="true">
-                    <span className="h-1 flex-1 animate-pulse rounded-full bg-teal-500" />
-                    <span className="h-1 flex-1 animate-pulse rounded-full bg-teal-300" />
-                    <span className="h-1 flex-1 animate-pulse rounded-full bg-teal-200" />
+                <div
+                  className="assistant-message-enter flex items-center gap-3 py-1"
+                  role="status"
+                  aria-live="polite"
+                >
+                  <AssistantAvatar size="sm" state={avatarState} />
+                  <div
+                    className="inline-flex items-center gap-2 rounded-2xl border px-3.5 py-2 text-xs font-bold"
+                    style={{
+                      borderColor: 'var(--asst-line)',
+                      background: 'var(--asst-surface)',
+                      color: 'var(--asst-muted)',
+                    }}
+                  >
+                    <span>{stageText || 'أبحث في الوثائق...'}</span>
                   </div>
                 </div>
               )}
 
+              <div ref={messagesEndRef} />
             </div>
-          </div>
-        )}
+          </main>
 
-        {!showKnowledge && !showSpacePanel && (
-          <footer className="shrink-0 border-t border-slate-200 bg-white px-3 sm:px-5 py-2.5">
-            <div className="mx-auto w-full max-w-3xl space-y-2">
-              {fileError && <p className="text-[10.5px] font-bold text-red-700">{fileError}</p>}
-              {fileReading && (
-                <p className="inline-flex items-center gap-1 text-[10px] font-bold text-teal-800">
-                  <Loader2 className="w-3 h-3 animate-spin" /> جارٍ قراءة الملف…
-                </p>
-              )}
-              {attachments.length > 0 && (
-                <div className="flex flex-wrap gap-1.5">
-                  {attachments.map(file => (
-                    <span key={file.id} className="inline-flex items-center gap-1 max-w-full rounded-lg bg-teal-50 border border-teal-200 px-2 py-1 text-[10px] text-teal-900">
-                      <span className="truncate max-w-[170px]">{file.name}</span>
-                      <button type="button" onClick={() => setAttachments(previous => previous.filter(item => item.id !== file.id))} aria-label={`إزالة ${file.name}`}>
-                        <X className="w-3.5 h-3.5" />
-                      </button>
-                    </span>
-                  ))}
-                </div>
-              )}
-              <div className="flex items-end gap-1.5">
-                <button
-                  type="button"
-                  onClick={() => fileRef.current?.click()}
-                  disabled={pending || attachments.length >= MAX_ATTACHMENTS}
-                  title="إرفاق صورة أو PDF أو Word"
-                  aria-label="إرفاق ملف"
-                  className="p-2 rounded-xl text-slate-500 hover:text-teal-800 hover:bg-teal-50 disabled:opacity-40 transition"
-                >
-                  <Paperclip className="w-4 h-4" />
-                </button>
-                <input
-                  ref={fileRef}
-                  type="file"
-                  multiple
-                  className="hidden"
-                  accept=".pdf,.doc,.docx,.txt,image/jpeg,image/png,image/webp,image/gif"
-                  onChange={event => { void addFiles(event.target.files); event.target.value = ''; }}
-                />
-                <textarea
-                  ref={inputRef}
-                  value={draft}
-                  rows={1}
-                  onChange={event => setDraft(event.target.value)}
-                  onKeyDown={event => {
-                    if (event.key === 'Enter' && !event.shiftKey) {
-                      event.preventDefault();
-                      void send();
-                    }
-                  }}
-                  placeholder={activeSpace ? `اسأل عن مصادر «${activeSpace.title}»…` : 'اكتب سؤالك أو ارفع ملفًا…'}
-                  className="flex-1 resize-none max-h-32 rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 text-[13px] text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-teal-600 focus:bg-white"
-                />
-                <button
-                  type="button"
-                  onClick={() => void send()}
-                  disabled={!draft.trim() || pending}
-                  aria-label="إرسال"
-                  title="إرسال"
-                  className="p-2 rounded-xl bg-teal-700 text-white hover:bg-teal-800 disabled:opacity-40 transition"
-                >
-                  <Send className="w-4 h-4 rotate-180" />
-                </button>
-              </div>
-              <p className="text-center text-[9.5px] text-slate-400">
-                كل ما هو من قاعدة المنصة موثّق ومصادره معروضة، والاقتراحات الجديدة تبقى بوسم «يحتاج مراجعة الأستاذ».
-              </p>
-            </div>
+          <footer
+            className="shrink-0 border-t px-3 py-3 sm:px-6"
+            style={{
+              borderColor: 'var(--asst-line)',
+              background: 'var(--asst-bg)',
+              paddingBottom: 'max(0.75rem, env(safe-area-inset-bottom))',
+            }}
+          >
+            {renderComposer(false)}
           </footer>
-        )}
-      </section>
-    </div>
+        </>
+      )}
+
+      {/* ─────────────── درج المحادثات السابقة (ثانوي عند الطلب فقط) ─────────────── */}
+      {historyOpen && (
+        <div
+          className="fixed inset-0 z-[70] flex justify-end bg-slate-950/45 backdrop-blur-[1px]"
+          onClick={event => {
+            if (event.target === event.currentTarget) setHistoryOpen(false);
+          }}
+        >
+          <aside
+            className="flex h-full w-full max-w-sm flex-col border-r p-4 shadow-2xl"
+            style={{
+              borderColor: 'var(--asst-line)',
+              background: 'var(--asst-surface)',
+              color: 'var(--asst-ink)',
+            }}
+          >
+            <div className="mb-4 flex items-center justify-between">
+              <h3 className="text-sm font-extrabold">المحادثات السابقة</h3>
+              <button
+                type="button"
+                onClick={() => setHistoryOpen(false)}
+                aria-label="إغلاق سجل المحادثات"
+                className="grid h-8 w-8 place-items-center rounded-lg"
+                style={{ color: 'var(--asst-muted)' }}
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <button
+              type="button"
+              onClick={startNewConversation}
+              className="mb-3 flex items-center justify-center gap-2 rounded-xl py-2.5 text-xs font-extrabold text-white"
+              style={{ background: 'var(--asst-brand)' }}
+            >
+              <MessageSquarePlus className="h-4 w-4" />
+              <span>محادثة جديدة</span>
+            </button>
+
+            <div className="flex-1 space-y-1.5 overflow-y-auto">
+              {threads.length === 0 ? (
+                <p className="py-10 text-center text-xs" style={{ color: 'var(--asst-muted)' }}>
+                  لا توجد محادثات سابقة محفوظة بعد.
+                </p>
+              ) : (
+                threads.map(thread => (
+                  <div
+                    key={thread.id}
+                    className="flex items-center justify-between gap-2 rounded-xl border px-3 py-2.5"
+                    style={{
+                      borderColor: thread.id === activeThreadId ? 'var(--asst-brand)' : 'var(--asst-line)',
+                      background: thread.id === activeThreadId ? 'var(--asst-brand-tint)' : 'var(--asst-bg)',
+                    }}
+                  >
+                    <button
+                      type="button"
+                      onClick={() => openSavedThread(thread)}
+                      className="min-w-0 flex-1 text-right"
+                    >
+                      <p className="truncate text-xs font-bold">{thread.title}</p>
+                      <span className="text-[10.5px]" style={{ color: 'var(--asst-muted)' }}>
+                        {thread.messages.length} رسالة
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => deleteSavedThread(thread.id)}
+                      aria-label={`حذف المحادثة ${thread.title}`}
+                      className="p-1 text-rose-500 opacity-75 hover:opacity-100"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                ))
+              )}
+            </div>
+          </aside>
+        </div>
+      )}
+
+      {/* ─────────────── نافذة إدارة ملفات الأستاذ الخاصة (اختيارية من القائمة) ─────────────── */}
+      {spacesModalOpen && (
+        <div
+          className="fixed inset-0 z-[75] flex items-center justify-center bg-slate-950/50 p-4 backdrop-blur-[1px]"
+          onClick={event => {
+            if (event.target === event.currentTarget) setSpacesModalOpen(false);
+          }}
+        >
+          <div
+            className="w-full max-w-lg rounded-2xl border p-5 shadow-2xl"
+            style={{
+              borderColor: 'var(--asst-line)',
+              background: 'var(--asst-surface)',
+              color: 'var(--asst-ink)',
+            }}
+          >
+            <div className="mb-4 flex items-center justify-between">
+              <div>
+                <h3 className="text-sm font-extrabold">ملفاتي التربوية الخاصة</h3>
+                <p className="text-xs" style={{ color: 'var(--asst-muted)' }}>
+                  يبحث المساعد فيها تلقائياً بجانب وثائق المنصة الرسمية
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSpacesModalOpen(false)}
+                aria-label="إغلاق ملفاتي الخاصة"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="mb-3 flex gap-2">
+              <input
+                type="text"
+                value={newSpaceTitle}
+                onChange={event => setNewSpaceTitle(event.target.value)}
+                placeholder="اسم مجموعة ملفات جديدة..."
+                className="flex-1 rounded-xl border bg-transparent px-3 py-2 text-xs focus:outline-none"
+                style={{ borderColor: 'var(--asst-line)', color: 'var(--asst-ink)' }}
+              />
+              <button
+                type="button"
+                onClick={() => void handleCreateSpace()}
+                className="rounded-xl px-3.5 py-2 text-xs font-bold text-white"
+                style={{ background: 'var(--asst-brand)' }}
+              >
+                إنشاء
+              </button>
+            </div>
+
+            {spaces.length > 0 && (
+              <div className="mb-3 flex flex-wrap gap-1.5">
+                {spaces.map(sp => (
+                  <button
+                    key={sp.id}
+                    type="button"
+                    onClick={() => setActiveSpaceId(sp.id)}
+                    className="rounded-lg border px-2.5 py-1 text-xs font-bold"
+                    style={{
+                      borderColor: sp.id === activeSpaceId ? 'var(--asst-brand)' : 'var(--asst-line)',
+                      background: sp.id === activeSpaceId ? 'var(--asst-brand-tint)' : 'transparent',
+                    }}
+                  >
+                    {sp.title} ({sp.sources.length})
+                  </button>
+                ))}
+              </div>
+            )}
+
+            <input
+              ref={spaceFileInputRef}
+              type="file"
+              multiple
+              accept=".pdf,.docx,.txt,.md,.csv"
+              className="hidden"
+              onChange={event => {
+                void handleUploadSpaceFiles(event.target.files);
+                event.target.value = '';
+              }}
+            />
+
+            <button
+              type="button"
+              disabled={uploadingSpaceFile}
+              onClick={() => spaceFileInputRef.current?.click()}
+              className="mb-3 flex w-full items-center justify-center gap-2 rounded-xl border border-dashed py-3 text-xs font-bold"
+              style={{ borderColor: 'var(--asst-line-strong)', color: 'var(--asst-brand)' }}
+            >
+              <Upload className="h-4 w-4" />
+              <span>{uploadingSpaceFile ? 'جاري قراءة الملف...' : 'إضافة ملف PDF أو Word أو نص'}</span>
+            </button>
+
+            {activeSpace && activeSpace.sources.length > 0 && (
+              <div className="max-h-48 space-y-1.5 overflow-y-auto">
+                {activeSpace.sources.map(src => (
+                  <div
+                    key={src.id}
+                    className="flex items-center justify-between rounded-xl border px-3 py-2 text-xs"
+                    style={{ borderColor: 'var(--asst-line)' }}
+                  >
+                    <span className="truncate font-bold">{src.name}</span>
+                    <button
+                      type="button"
+                      onClick={() => void handleRemoveSpaceSource(src.id)}
+                      className="text-rose-500"
+                      aria-label={`حذف ${src.name}`}
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* ─────────────── لوحة استعراض مكتبة الوثائق الرسمية (اختيارية) ─────────────── */}
+      {kbPanelOpen && (
+        <div className="fixed inset-0 z-[80] overflow-y-auto bg-slate-950/55 p-3 sm:p-6">
+          <div className="mx-auto max-w-4xl">
+            <KnowledgeBasePanel
+              selectedLevel={selectedLevel}
+              lessons={curriculumLessons}
+              settings={knowledgeSettings}
+              onSettingsChange={next => {
+                setKnowledgeSettings(next);
+                saveKnowledgeSettings(next);
+              }}
+              onClose={() => setKbPanelOpen(false)}
+            />
+          </div>
+        </div>
+      )}
+
+      {/* ─────────────── عارض الوثيقة والصفحة وتحديد المقطع المستخرج ─────────────── */}
+      <AssistantSourceViewerModal
+        target={viewerTarget}
+        onClose={() => setViewerTarget(null)}
+        curriculumLessons={curriculumLessons}
+        activeSpace={activeSpace}
+        sessionDocs={sessionDocs}
+        theme={theme}
+      />
+    </section>
   );
 };
+
+export default AIAssistantDrawer;

@@ -2,6 +2,8 @@ import type { LessonMemo } from '../types';
 import type { TeacherKnowledgeDoc, KnowledgeLevel } from '../types/knowledge';
 import type { KnowledgeReference } from './knowledgeBase';
 import { prepareKnowledge } from './smartAi';
+import { preloadOfficialSources } from './knowledgeOfficialSources';
+import { loadOcrSupplement } from './knowledgeSupplements';
 import { loadKnowledgeSettings, type KnowledgeSettings } from './knowledgeLibraryStore';
 import {
   searchSpace,
@@ -106,6 +108,17 @@ export const platformConnector: AssistantConnector = {
   async search(context) {
     const settings = context.settings || loadKnowledgeSettings();
     try {
+      const [, ocr] = await Promise.all([
+        preloadOfficialSources().catch(() => []),
+        loadOcrSupplement().catch(() => null),
+      ]);
+      const extraDocs = [
+        ...(context.extraDocs || []),
+        ...(ocr && !(context.extraDocs || []).some(doc => doc.id === ocr.id) ? [ocr] : []),
+      ];
+      const explicitLevel = context.plan.explicitLevel && context.plan.level !== 'all'
+        ? (context.plan.level as KnowledgeLevel)
+        : undefined;
       const prepared = prepareKnowledge({
         question: context.question,
         lesson: context.lesson || null,
@@ -114,7 +127,10 @@ export const platformConnector: AssistantConnector = {
         knowledge: {
           enabled: true,
           settings,
-          extraDocs: context.extraDocs || [],
+          extraDocs,
+          kinds: context.plan.requestedKinds,
+          explicitLevel,
+          topK: 12,
         },
       });
       return {
