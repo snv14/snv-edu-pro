@@ -7,6 +7,7 @@ import {
   criterionTotal,
   exerciseTotal,
   formatPoints,
+  hasSituationSection,
   integrationTotal,
   part1Total,
   overallTotal,
@@ -160,7 +161,7 @@ export const CorrectionMemoSheet: React.FC<SheetProps> = ({ data, editable = tru
         </thead>
         <tbody>
           {data.resources
-            .filter(row => data.examType === 'اختبار' || !row.exerciseLabel.includes('الإدماجية'))
+            .filter(row => hasSituationSection(data) || !row.exerciseLabel.includes('الإدماجية'))
             .map(row => (
             <tr key={row.id}>
               <td className="border border-slate-600 px-1 py-0.5 align-middle">
@@ -235,6 +236,16 @@ export const CorrectionMemoSheet: React.FC<SheetProps> = ({ data, editable = tru
                           onChange={value => updateExercise(exercise.id, target => { const item = target.questions.find(entry => entry.id === question.id); if (item) { item.expected = value; item.source = 'teacher'; item.needsReview = false; } })}
                           placeholder={question.text ? `الإجابة المنتظرة عن: ${question.text.slice(0, 60)}` : '...........'}
                         />
+                        {question.rubric && question.rubric.some(r => r.element.trim() || r.points.trim()) && (
+                          <div className="mt-1 border-t border-dashed border-slate-300 pt-1 space-y-0.5 text-[10.5px] text-slate-700">
+                            {question.rubric.filter(r => r.element.trim() || r.points.trim()).map((r, rIdx) => (
+                              <div key={r.id || rIdx} className="flex items-baseline justify-between gap-2">
+                                <span>• {r.element || `العنصر ${rIdx + 1}`}</span>
+                                {r.points && <span className="font-bold whitespace-nowrap">{r.points} ن</span>}
+                              </div>
+                            ))}
+                          </div>
+                        )}
                         {question.needsReview && <span className="text-[9px] font-bold text-amber-700">يحتاج مراجعة الأستاذ</span>}
                       </td>
                       <td className="border border-slate-600 px-1 py-0.5 align-middle">
@@ -256,7 +267,7 @@ export const CorrectionMemoSheet: React.FC<SheetProps> = ({ data, editable = tru
         })}
       </div>
 
-      {data.examType === 'فرض' ? (
+      {!hasSituationSection(data) ? (
         <div className="mt-3 flex items-center justify-between text-[12.5px] font-black border-t-2 border-slate-700 pt-2">
           <span style={hwActive ? { color: hwStyle.palette.titleBlue } : undefined}>المجموع العام للفرض</span>
           <span>{formatPoints(part1Total(data))} ن</span>

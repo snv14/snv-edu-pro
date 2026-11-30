@@ -21,6 +21,22 @@ export const SOURCE_CONFIDENCE: Record<MemoFieldSource, MemoConfidence> = {
   template: 'منخفضة',
 };
 
+export type QuestionAnswerState = 'found' | 'partial' | 'missing' | 'suggested' | 'approved';
+
+export const ANSWER_STATE_LABEL: Record<QuestionAnswerState, string> = {
+  found: 'إجابة موجودة في قاعدة البيانات',
+  partial: 'إجابة جزئية — تحتاج استكمالاً',
+  missing: 'لا توجد إجابة محفوظة — إدخال يدوي',
+  suggested: 'اقتراح يحتاج إلى اعتماد الأستاذ',
+  approved: 'إجابة معتمدة من الأستاذ',
+};
+
+export interface GradingRubricItem {
+  id: string;
+  element: string;
+  points: string;
+}
+
 export interface CorrectionQuestion {
   id: string;
   number: string;
@@ -29,6 +45,15 @@ export interface CorrectionQuestion {
   expected: string;
   source: MemoFieldSource;
   needsReview: boolean;
+  /** حالة الإجابة النموذجية ومصدرها وموافقة الأستاذ عليها. */
+  answerState?: QuestionAnswerState;
+  answerSourceLabel?: string;
+  approved?: boolean;
+  teacherNote?: string;
+  /** المفهوم العلمي أو المهارة التي يقيسها السؤال (لخريطة التعثرات). */
+  concept?: string;
+  /** عناصر سلم التنقيط التفصيلي للسؤال. */
+  rubric?: GradingRubricItem[];
 }
 
 export interface CorrectionExercise {
@@ -96,6 +121,14 @@ export interface RemediationRow {
 export interface CorrectionMemoData {
   version: 1;
   examType: 'فرض' | 'اختبار';
+  /** هل يتضمن التقويم وضعية إدماجية/انطلاقية؟ اختياري في الفرض (نماذج A/B بدون وضعية، C/D بوضعية). */
+  hasSituation?: boolean;
+  /** هل تعرض الوضعية في بداية الفرض قبل التمارين (النموذجان C وD)؟ */
+  situationFirst?: boolean;
+  /** تاريخ إجراء الفرض أو الاختبار. */
+  examDate?: string;
+  /** العلامة الكلية المستهدفة (افتراضياً 20). */
+  targetTotal?: number;
   title: string;
   term: string;
   level: string;
@@ -360,7 +393,12 @@ export const criterionTotal = (criterion: IntegrationCriterion): number => {
   return Math.round(total * 100) / 100;
 };
 
+/** هل الوضعية مفعّلة في هذه الورقة؟ اختيارية في الفرض، ومفعّلة افتراضياً في الاختبار. */
+export const hasSituationSection = (data: Pick<CorrectionMemoData, 'examType' | 'hasSituation'>): boolean =>
+  typeof data.hasSituation === 'boolean' ? data.hasSituation : data.examType === 'اختبار';
+
 export const integrationTotal = (data: CorrectionMemoData): number => {
+  if (!hasSituationSection(data)) return 0;
   const total = data.integration.criteria.reduce((sum, criterion) => sum + criterionTotal(criterion), 0);
   return Math.round(total * 100) / 100;
 };
@@ -397,7 +435,7 @@ export function validateCorrectionMemo(data: CorrectionMemoData, expectedTotal =
     }
   });
 
-  const isExam = data.examType === 'اختبار';
+  const showSituation = hasSituationSection(data);
   const declaredPart1 = toNumber(data.part1DeclaredPoints);
   const computedPart1 = part1Total(data);
   if (declaredPart1 !== null && computedPart1 > 0 && declaredPart1 !== computedPart1) {
@@ -409,20 +447,53 @@ export function validateCorrectionMemo(data: CorrectionMemoData, expectedTotal =
 
   const declaredIntegration = toNumber(data.integration.declaredPoints);
   const computedIntegration = integrationTotal(data);
-  if (isExam && declaredIntegration !== null && computedIntegration > 0 && declaredIntegration !== computedIntegration) {
+  if (showSituation && declaredIntegration !== null && computedIntegration > 0 && declaredIntegration !== computedIntegration) {
     warnings.push({
       message: `الوضعية الإدماجية: مجموع المعايير ${formatPoints(computedIntegration)} ن لا يطابق النقطة المعلنة ${formatPoints(declaredIntegration)} ن.`,
       blocking: true,
     });
   }
 
+  const targetMax = data.targetTotal && data.targetTotal > 0 ? data.targetTotal : expectedTotal;
   const total = overallTotal(data);
-  if (total > 0 && Math.abs(total - expectedTotal) > 0.001) {
+  if (total > 0 && Math.abs(total - targetMax) > 0.001) {
     warnings.push({
-      message: `المجموع العام ${formatPoints(total)} ن يختلف عن ${formatPoints(expectedTotal)} ن. راجع سلّم التنقيط.`,
+      message: `المجموع العام ${formatPoints(total)} ن يختلف عن ${formatPoints(targetMax)} ن. راجع سلّم التنقيط.`,
       blocking: true,
     });
   }
+
+  // التحقق من وجود سؤال محرر بدون تنقيط عندما بدأ الأستاذ بالتنقيط
+  if (total > 0) {
+    const unscored = data.exercises
+      .flatMap(exercise => exercise.questions.map(question => ({ exercise, question })))
+      .filter(({ question }) => question.text.trim() && (toNumber(question.points) === null || (toNumber(question.points) ?? 0) <= 0));
+    if (unscored.length) {
+      warnings.push({
+        message: `يوجد ${unscored.length} سؤال بدون تنقيط: ${unscored.slice(0, 4).map(({ exercise, question }) => `${exercise.label}/${question.number}`).join('، ')}.`,
+        blocking: true,
+      });
+    }
+  }
+
+  // التحقق من أرقام الأسئلة المكررة داخل نفس التمرين
+  data.exercises.forEach(exercise => {
+    const seenNums = new Set<string>();
+    const dupNums = new Set<string>();
+    exercise.questions.forEach(q => {
+      if (!q.text.trim() && !q.points.trim()) return;
+      const key = q.number.trim();
+      if (!key) return;
+      if (seenNums.has(key)) dupNums.add(key);
+      seenNums.add(key);
+    });
+    if (dupNums.size > 0) {
+      warnings.push({
+        message: `${exercise.label}: يوجد تكرار في ترقيم/تنقيط الأسئلة (${Array.from(dupNums).join('، ')}).`,
+        blocking: true,
+      });
+    }
+  });
 
   const unanswered = data.exercises
     .flatMap(exercise => exercise.questions.map(question => ({ exercise, question })))
@@ -544,15 +615,35 @@ export function normalizeCorrectionMemo(raw: unknown): CorrectionMemoData {
         criteria: clampString((exercise as any)?.criteria),
         source: normalizeSource((exercise as any)?.source),
         questions: Array.isArray((exercise as any)?.questions) && (exercise as any).questions.length
-          ? (exercise as any).questions.slice(0, 40).map((question: any, qIndex: number) => ({
-              id: clampString(question?.id, 80) || uid('q'),
-              number: clampString(question?.number, 20) || String(qIndex + 1),
-              text: clampString(question?.text, 12000),
-              points: clampString(question?.points, 20),
-              expected: clampString(question?.expected, 16000),
-              source: normalizeSource(question?.source),
-              needsReview: Boolean(question?.needsReview),
-            }))
+          ? (exercise as any).questions.slice(0, 40).map((question: any, qIndex: number) => {
+              const rawState = question?.answerState;
+              const validState: QuestionAnswerState | undefined =
+                rawState === 'found' || rawState === 'partial' || rawState === 'missing' || rawState === 'suggested' || rawState === 'approved'
+                  ? rawState
+                  : undefined;
+              const rubric: GradingRubricItem[] | undefined = Array.isArray(question?.rubric)
+                ? question.rubric.slice(0, 20).map((item: any) => ({
+                    id: clampString(item?.id, 80) || uid('rub'),
+                    element: clampString(item?.element, 2000),
+                    points: clampString(item?.points, 20),
+                  }))
+                : undefined;
+              return {
+                id: clampString(question?.id, 80) || uid('q'),
+                number: clampString(question?.number, 20) || String(qIndex + 1),
+                text: clampString(question?.text, 12000),
+                points: clampString(question?.points, 20),
+                expected: clampString(question?.expected, 16000),
+                source: normalizeSource(question?.source),
+                needsReview: Boolean(question?.needsReview),
+                ...(validState ? { answerState: validState } : {}),
+                ...(question?.answerSourceLabel ? { answerSourceLabel: clampString(question.answerSourceLabel, 300) } : {}),
+                ...(typeof question?.approved === 'boolean' ? { approved: question.approved } : {}),
+                ...(question?.teacherNote ? { teacherNote: clampString(question.teacherNote, 2000) } : {}),
+                ...(question?.concept ? { concept: clampString(question.concept, 300) } : {}),
+                ...(rubric && rubric.length ? { rubric } : {}),
+              };
+            })
           : [emptyQuestion('1')],
       }))
     : base.exercises;
@@ -616,6 +707,10 @@ export function normalizeCorrectionMemo(raw: unknown): CorrectionMemoData {
   return {
     version: 1,
     examType: source.examType === 'اختبار' ? 'اختبار' : 'فرض',
+    ...(typeof source.hasSituation === 'boolean' ? { hasSituation: source.hasSituation } : {}),
+    ...(typeof source.situationFirst === 'boolean' ? { situationFirst: source.situationFirst } : {}),
+    ...(source.examDate ? { examDate: clampString(source.examDate, 40) } : {}),
+    ...(typeof source.targetTotal === 'number' && Number.isFinite(source.targetTotal) ? { targetTotal: source.targetTotal } : {}),
     title: clampString(source.title, 200) || base.title,
     term: clampString(source.term, 60) || base.term,
     level: clampString(source.level, 80),

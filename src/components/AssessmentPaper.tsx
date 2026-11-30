@@ -1,15 +1,31 @@
 import React from 'react';
 import { AssessmentExam, levelLabelOf, partOneExercises } from '../services/assessmentModel';
-import { formatPoints, toNumber } from '../services/correctionMemoModel';
+import { formatPoints, hasSituationSection, toNumber } from '../services/correctionMemoModel';
 
 /**
- * ورقة الاختبار كما ستُطبع: ترويسة رسمية، تمارين وأسئلة ونقاط، ووضعية إدماجية.
+ * ورقة الاختبار كما ستُطبع: ترويسة رسمية، تمارين وأسئلة ونقاط، ووضعية إدماجية (اختيارية في الفرض).
  * عرض فقط؛ كل تحرير يقع في لوحة المحرر ويظهر هنا فورًا (مصدر واحد للحقيقة).
  */
 export const AssessmentExamPaper: React.FC<{ exam: AssessmentExam }> = ({ exam }) => {
   const exercises = partOneExercises(exam);
   const level = exam.memo.level || levelLabelOf(exam.level);
-  const isExam = exam.examType === 'اختبار';
+  const showSituation = hasSituationSection(exam.memo);
+  const situationFirst = Boolean(exam.memo.situationFirst);
+  const examDate = exam.examDate || exam.memo.examDate || '';
+
+  const situationBlock = showSituation ? (
+    <section className="my-3 break-inside-avoid border-y border-slate-400 py-2">
+      <div className="flex items-baseline justify-between">
+        <h2 className="text-[12px] font-black">{exam.examType === 'فرض' ? 'الوضعية' : 'الوضعية الإدماجية'}</h2>
+        <span className="text-[10.5px] font-bold tabular-nums">
+          ({exam.memo.integration.declaredPoints || '8'} ن)
+        </span>
+      </div>
+      <p className={`mt-1 whitespace-pre-line text-[11px] leading-relaxed ${exam.integrationSituation.trim() ? '' : 'text-slate-300'}`}>
+        {exam.integrationSituation.trim() || 'اكتب نص الوضعية والسند من لوحة المحرر…'}
+      </p>
+    </section>
+  ) : null;
 
   return (
     <div
@@ -29,6 +45,7 @@ export const AssessmentExamPaper: React.FC<{ exam: AssessmentExam }> = ({ exam }
           <span>الأستاذ(ة): {exam.memo.teacherName || '................'}</span>
           <span>المستوى: {level || '................'}</span>
           <span>المادة: علوم الطبيعة والحياة</span>
+          {examDate.trim() ? <span>التاريخ: {examDate}</span> : null}
           <span>المدة: {exam.duration || exam.memo.duration || '.....'}</span>
         </div>
       </header>
@@ -43,6 +60,8 @@ export const AssessmentExamPaper: React.FC<{ exam: AssessmentExam }> = ({ exam }
           <span className="font-extrabold">تعليمات: </span>{exam.instructions}
         </p>
       )}
+
+      {situationFirst && situationBlock}
 
       <div className="space-y-3">
         {exercises.map((exercise, index) => {
@@ -79,19 +98,7 @@ export const AssessmentExamPaper: React.FC<{ exam: AssessmentExam }> = ({ exam }
         })}
       </div>
 
-      {isExam && (
-        <section className="mt-4 break-inside-avoid border-t border-slate-400 pt-2">
-          <div className="flex items-baseline justify-between">
-            <h2 className="text-[12px] font-black">الوضعية الإدماجية</h2>
-            <span className="text-[10.5px] font-bold tabular-nums">
-              ({exam.memo.integration.declaredPoints || '8'} ن)
-            </span>
-          </div>
-          <p className={`mt-1 whitespace-pre-line text-[11px] leading-relaxed ${exam.integrationSituation.trim() ? '' : 'text-slate-300'}`}>
-            {exam.integrationSituation.trim() || 'اكتب نص الوضعية الإدماجية والسند من لوحة المحرر…'}
-          </p>
-        </section>
-      )}
+      {!situationFirst && situationBlock}
 
       {exam.documents && (
         <section className="mt-3 rounded border border-dashed border-slate-300 px-2 py-1.5 text-[10px] leading-relaxed text-slate-600">
