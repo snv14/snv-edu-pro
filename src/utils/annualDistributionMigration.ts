@@ -4,7 +4,7 @@ import { ANNUAL_SCHEDULE_DATA_VERSION } from './annualDistributionDateUtils';
 export const FIRST_YEAR_REFERENCE_VERSION = '2026-2027-1am-supplied-reference-v1';
 export const FIRST_YEAR_BACKUP_KEY = 'backup1amBefore2026Reference';
 
-export const SECOND_YEAR_REFERENCE_VERSION = '2026-2027-2am-supplied-reference-v1';
+export const SECOND_YEAR_REFERENCE_VERSION = '2026-2027-2am-rebuilt-progression-v2';
 export const SECOND_YEAR_BACKUP_KEY = 'backup2amBefore2026Reference';
 
 export function annualDistributionVersion(level: string): string {
@@ -22,8 +22,13 @@ function migrateLevelDistribution(
 ): boolean {
   const old = stored[levelKey];
   if (!old || old.curriculumDataVersion === version) return false;
-  if (Array.isArray(old.items) && old.items.length && !stored[backupKey]) {
-    stored[backupKey] = old;
+  if (Array.isArray(old.items) && old.items.length) {
+    if (!stored[backupKey]) {
+      stored[backupKey] = old;
+    } else {
+      const extraKey = levelKey === '1am' ? 'firstYearAdditionalBackups' : 'secondYearAdditionalBackups';
+      stored[extraKey] = [...(stored[extraKey] || []), old];
+    }
   }
   stored[levelKey] = {
     ...old,

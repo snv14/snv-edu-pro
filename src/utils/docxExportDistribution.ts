@@ -311,21 +311,18 @@ export const generateDistributionDocx = async (
 
       // Content rows: same order, colors and repetition rules as the preview.
       page.forEach((item, rowIndex) => {
-        const previous = page[rowIndex - 1];
-        const sameMidan = !!previous && previous.midan === item.midan;
-        const sameMaqta = sameMidan && previous.maqta === item.maqta;
-        const displayWeek = item.weekInMonth ?? item.week;
+        const displayWeek = (item as any).referenceMonthlySchedule ? item.weekInMonth : (item.weekInMonth ?? item.week);
         const weekDisplay = displayWeek ? `${displayWeek}${item.dates ? ` (${item.dates})` : ''}` : (item.dates || '—');
 
         if (item.isHoliday) {
-          const isFull = item.session1 === 'عطلة الشتاء' || item.session1 === 'عطلة الربيع' || !item.session1 || item.session1 === item.session2;
+          const isFull = item.session1 === 'عطلة الخريف' || item.session1 === 'عطلة الشتاء' || item.session1 === 'عطلة الربيع' || !item.session1 || item.session1 === item.session2;
           if (isFull) {
             rows.push(new TableRow({
               children: [
-                createCell(item.month, true, "DCFCE7", undefined, undefined, 20, AlignmentType.CENTER, false, false, hwContext),
-                createCell(weekDisplay, true, "DCFCE7", undefined, undefined, 20, AlignmentType.CENTER, false, false, hwContext),
-                createCell(item.holidayLabel || item.session1 || 'عطلة', true, "DCFCE7", 5, undefined, 20, AlignmentType.CENTER, false, false, hwContext),
-                createCell((item as any).percent || '', true, "DCFCE7", undefined, undefined, 20, AlignmentType.CENTER, false, false, hwContext)
+                createCell(item.month, true, "FEF9C3", undefined, undefined, 20, AlignmentType.CENTER, false, false, hwContext),
+                createCell(weekDisplay, true, "FEF9C3", undefined, undefined, 20, AlignmentType.CENTER, false, false, hwContext),
+                createCell(item.holidayLabel || item.session1 || 'عطلة', true, "FEF3C7", 5, undefined, 20, AlignmentType.CENTER, false, false, hwContext),
+                createCell((item as any).percent || '', true, "FEF9C3", undefined, undefined, 20, AlignmentType.CENTER, false, false, hwContext)
               ]
             }));
           } else {
@@ -337,7 +334,7 @@ export const generateDistributionDocx = async (
                 createCell(item.maqta || '', true, "FFFBEB", undefined, undefined, 20, AlignmentType.CENTER, false, false, hwContext),
                 createCell(item.mawrid || '', true, "FFFFFF", undefined, undefined, 20, AlignmentType.CENTER, false, false, hwContext),
                 createCell(item.session1 || '', false, "FFFFFF", 1, 1, 20, AlignmentType.RIGHT, false, false, hwContext),
-                createCell(item.session2 || item.holidayLabel || 'عطلة', true, "DCFCE7", 1, 1, 20, AlignmentType.CENTER, false, false, hwContext),
+                createCell(item.session2 || item.holidayLabel || 'عطلة', true, "FEF3C7", 1, 1, 20, AlignmentType.CENTER, false, false, hwContext),
                 createCell((item as any).percent || '', true, "FFFFFF", undefined, undefined, 20, AlignmentType.CENTER, false, false, hwContext)
               ]
             }));
@@ -345,14 +342,20 @@ export const generateDistributionDocx = async (
         } else if (item.isExam) {
           rows.push(new TableRow({
             children: [
-              createCell(item.month, true, "FDF2F8", undefined, undefined, 20, AlignmentType.CENTER, false, false, hwContext),
-              createCell(weekDisplay, true, "FDF2F8", undefined, undefined, 20, AlignmentType.CENTER, false, false, hwContext),
+              createCell(item.month, true, "F0FDF4", undefined, undefined, 20, AlignmentType.CENTER, false, false, hwContext),
+              createCell(weekDisplay, true, "F0FDF4", undefined, undefined, 20, AlignmentType.CENTER, false, false, hwContext),
               createCell(item.session1 || item.mawrid || 'إختبارات الفصل', true, "DCFCE7", 5, undefined, 20, AlignmentType.CENTER, false, false, hwContext),
-              createCell((item as any).percent || '', true, "FDF2F8", undefined, undefined, 20, AlignmentType.CENTER, false, false, hwContext)
+              createCell((item as any).percent || '', true, "F0FDF4", undefined, undefined, 20, AlignmentType.CENTER, false, false, hwContext)
             ]
           }));
         } else {
           const rowBg = rowIndex % 2 === 0 ? "FFFFFF" : "F0FDF4";
+          const s1Text = (item.session1 || '').trim();
+          const s2Text = (item.session2 || '').trim();
+          const isS1Assessment = /^(?:الفرض المحروس|تصحيح الفرض|تصحيح الاختبار)/.test(s1Text);
+          const isS2Assessment = /^(?:الفرض المحروس|تصحيح الفرض|تصحيح الاختبار)/.test(s2Text);
+          const s1Bg = isS1Assessment ? "E0F2FE" : /^حصة إدماج كلي/.test(s1Text) ? "FEF3C7" : rowBg;
+          const s2Bg = isS2Assessment ? "E0F2FE" : /^حصة إدماج كلي/.test(s2Text) ? "FEF3C7" : rowBg;
           rows.push(new TableRow({
             children: [
               createCell(item.month, false, rowBg, undefined, undefined, 20, AlignmentType.CENTER, false, false, hwContext),
@@ -360,8 +363,8 @@ export const generateDistributionDocx = async (
               ...(!samePreviousMerged(page, rowIndex, "midan") ? [createCell(item.midan || '', true, "ECFDF5", undefined, mergedSpan(page, rowIndex, "midan"), 20, AlignmentType.CENTER, true, false, hwContext)] : []),
               ...(!samePreviousMerged(page, rowIndex, "maqta") ? [createCell(item.maqta || '', true, "FFFBEB", undefined, mergedSpan(page, rowIndex, "maqta"), 20, AlignmentType.CENTER, true, false, hwContext)] : []),
               ...(!samePreviousMerged(page, rowIndex, "mawrid") ? [createCell(item.mawrid || '', true, rowBg, undefined, mergedSpan(page, rowIndex, "mawrid"), 20, AlignmentType.CENTER, true, false, hwContext)] : []),
-              createCell(item.session1 || '', false, rowBg, 1, 1, 20, AlignmentType.RIGHT, false, true, hwContext),
-              createCell(item.session2 || '', false, rowBg, 1, 1, 20, AlignmentType.RIGHT, false, true, hwContext),
+              createCell(item.session1 || '', isS1Assessment, s1Bg, 1, 1, 20, isS1Assessment ? AlignmentType.CENTER : AlignmentType.RIGHT, false, true, hwContext),
+              createCell(item.session2 || '', isS2Assessment, s2Bg, 1, 1, 20, isS2Assessment ? AlignmentType.CENTER : AlignmentType.RIGHT, false, true, hwContext),
               createCell((item as any).percent || '', true, rowBg, 1, 1, 20, AlignmentType.CENTER, false, false, hwContext)
             ]
           }));
@@ -404,9 +407,9 @@ export const generateDistributionDocx = async (
             rows: [
               new TableRow({
                 children: [
-                  createCell(`المستوى: ${levelLabel}`, true, undefined, 1, 1, 24, AlignmentType.RIGHT, false, false, hwContext),
-                  createCell(`التدرج السنوي لبناء التعلمات`, true, undefined, 1, 1, 28, AlignmentType.CENTER, false, false, hwContext),
-                  createCell(`الأستاذ: ${config.teacherName}`, true, undefined, 1, 1, 24, AlignmentType.LEFT, false, false, hwContext),
+                  createCell(`المستوى: ${levelLabel}\nمتوسطة: ${config.schoolName || '—'}`, true, undefined, 1, 1, 22, AlignmentType.RIGHT, false, false, hwContext),
+                  createCell(`التدرج السنوي لبناء التعلمات\nالسنة الدراسية: ${config.schoolYear || '2026-2027'}`, true, undefined, 1, 1, 26, AlignmentType.CENTER, false, false, hwContext),
+                  createCell(`الأستاذ(ة): ${config.teacherName || '—'}`, true, undefined, 1, 1, 22, AlignmentType.LEFT, false, false, hwContext),
                 ]
               })
             ]
