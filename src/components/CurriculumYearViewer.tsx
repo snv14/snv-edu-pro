@@ -188,7 +188,7 @@ function CurriculumYearContent({ level }: { level: YearLevel }) {
             <table className="w-full border-collapse text-right">
               <thead><tr className="bg-emerald-50 text-emerald-950"><th className={cell}>{detailed ? 'المقطع التعلمي' : 'الوحدات / مركبات الكفاءة'}</th>{detailed && <><th className={`${cell} w-24 text-center`}>عدد المركبات</th><th className={`${cell} w-28 text-center`}>الموارد المعرفية</th><th className={`${cell} w-24 text-center`}>الإدماج</th></>}<th className={`${cell} w-36 text-center`}>{detailed ? 'الحجم الكلي' : 'الحجم الزمني (ساعات)'}</th></tr></thead>
               <tbody>
-                {rows.map(row => <tr key={row.unit}><td className={cell}>{row.unit}</td>{detailed && <><td className={`${cell} text-center tabular-nums`}>{row.components ?? '—'}</td><td className={`${cell} text-center tabular-nums`}>{row.learningHours ?? '—'} سا</td><td className={`${cell} text-center tabular-nums`}>{row.integrationHours ?? '—'} سا</td></>}<td className={`${cell} text-center tabular-nums font-bold`}>{row.hours} سا</td></tr>)}
+                {rows.map(row => <tr key={row.unit}><td className={cell}><span className="font-bold">{row.unit}</span>{row.description && <span className="block text-xs text-slate-600 font-normal leading-6 mt-1">{row.description}</span>}</td>{detailed && <><td className={`${cell} text-center tabular-nums`}>{row.components ?? '—'}</td><td className={`${cell} text-center tabular-nums`}>{row.learningHours ?? '—'} سا</td><td className={`${cell} text-center tabular-nums`}>{row.integrationHours ?? '—'} سا</td></>}<td className={`${cell} text-center tabular-nums font-bold`}>{row.hours} سا</td></tr>)}
                 {data.annualTotal && <tr className="font-black bg-slate-50"><td className={cell}>{data.annualTotal.label}</td>{detailed && <><td className={`${cell} text-center tabular-nums`}>{sum('components')}</td><td className={`${cell} text-center tabular-nums`}>{sum('learningHours')} سا</td><td className={`${cell} text-center tabular-nums`}>{sum('integrationHours')} سا</td></>}<td className={`${cell} text-center tabular-nums`}>{data.annualTotal.hours} ساعة</td></tr>}
               </tbody>
             </table>
@@ -206,6 +206,12 @@ function CurriculumYearContent({ level }: { level: YearLevel }) {
           <h2 className="font-black text-emerald-950 mb-3">التوصيات المنهجية لتطبيق البرنامج</h2>
           <ol className="list-decimal pr-5 space-y-2 leading-7">
             {data.recommendations.map(item => <li key={item.title}><b className="text-emerald-900">{item.title}:</b> {item.text}</li>)}
+          </ol>
+        </section>}
+        {data.assessmentCriteria && (tab === 'units' || tab === 'assessment') && <section data-curriculum-assessment-criteria className="bg-white border border-slate-200 rounded-xl p-4 text-sm">
+          <h2 className="font-black text-emerald-950 mb-3">الدليل المعياري لشبكة التقويم الكلي</h2>
+          <ol className="list-decimal pr-5 space-y-2 leading-7">
+            {data.assessmentCriteria.map(item => <li key={item.title}><b className="text-emerald-900">{item.title}:</b> {item.text}</li>)}
           </ol>
         </section>}
       </>}
