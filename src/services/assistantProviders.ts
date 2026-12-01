@@ -1,4 +1,5 @@
 import localforage from 'localforage';
+import { readWithLocalReader } from './localReader';
 
 /**
  * عقود المزودين: يمكن تغيير القارئ أو التخزين أو مزود AI دون إعادة بناء المساعد.
@@ -58,22 +59,13 @@ export const localDocumentProvider: DocumentProvider = {
   id: 'server-local-reader',
   label: 'قارئ الوثائق المحلي',
   async read(file) {
-    if (/\.(txt|md|csv)$/i.test(file.name) || /^text\//.test(file.type)) {
-      return { text: (await file.text()).slice(0, MAX_TEXT) };
-    }
-    const dataUrl = await fileToDataUrl(file);
-    const response = await fetch('/api/document/read', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ name: file.name, mimeType: file.type, dataUrl }),
-    });
-    const payload = await response.json().catch(() => ({}));
-    if (!response.ok) throw new Error(typeof payload?.error === 'string' ? payload.error : 'تعذر قراءة الملف.');
+    // القارئ الموحّد: نصوص في المتصفح، مستندات على خادم المنصة، وصور/PDF مصوّر بالقارئ البصري المحلي.
+    const read = await readWithLocalReader({ name: file.name, mimeType: file.type, blob: file });
     return {
-      text: String(payload?.text || '').slice(0, MAX_TEXT),
-      pages: Number(payload?.pages) || undefined,
-      needsVision: Boolean(payload?.needsVision),
-      note: Array.isArray(payload?.notes) ? payload.notes.join(' · ') : '',
+      text: read.text.slice(0, MAX_TEXT),
+      pages: read.pages,
+      needsVision: read.needsVision,
+      note: read.notes.join(' · '),
     };
   },
 };

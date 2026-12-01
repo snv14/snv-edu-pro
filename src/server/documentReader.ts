@@ -5,7 +5,7 @@ import { decodeTextBytes, detectCorrectionFormat, htmlToText, textFromLocalForma
 /**
  * قارئ المستندات المحلي للوكيل:
  * يستخرج نص PDF (بما فيه الخطوط ذات خرائط ToUnicode) وWord وTXT/HTML
- * دون أي مزوّد ذكاء اصطناعي. الصور لا تُقرأ محليًا لأن قراءتها تحتاج OCR،
+ * دون أي مزوّد ذكاء اصطناعي. الصور وPDF المصوّر يقرؤها القارئ البصري المحلي (OCR) في المتصفح،
  * ويُعلن ذلك صراحة بدل إرجاع نص مخترع.
  */
 
@@ -569,8 +569,8 @@ export function readDocument(input: { buffer: Buffer; name: string; mime?: strin
       quality: measureText(''),
       needsVision: true,
       notes: [
-        `صورة ${size ? `${size.width}×${size.height}` : ''}${mime ? ` (${mime})` : ''}: قراءتها تحتاج OCR أو مزوّد رؤية.`,
-        'يمكنك لصق النص في خانة «نص بديل» ليكمّل الوكيل التحليل محليًا.',
+        `صورة ${size ? `${size.width}×${size.height}` : ''}${mime ? ` (${mime})` : ''}: تُقرأ بالقارئ البصري المحلي (OCR) داخل المتصفح.`,
+        'إن لم تكن الصورة واضحة يمكنك لصق النص في خانة «نص بديل».',
       ],
       image: size ? { ...size, bytes: input.buffer.length } : { bytes: input.buffer.length },
     };

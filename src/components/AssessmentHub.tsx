@@ -510,7 +510,7 @@ export const AssessmentHub: React.FC<AssessmentHubProps> = ({
         setImportProgress('');
         setNotice({
           tone: 'warn',
-          text: outcome.notice || 'تنبيه: الوثيقة غير واضحة أو مصوّرة وتحتاج إلى OCR أو لصق النص يدوياً — لم يخترع النظام أي محتوى غير موجود.',
+          text: outcome.notice || 'تنبيه: لم يقرأ القارئ البصري المحلي الوثيقة بوضوح. أعد تصويرها بإضاءة جيدة أو الصق النص يدوياً — لم يخترع النظام أي محتوى غير موجود.',
         });
         setBusy(null);
         return;

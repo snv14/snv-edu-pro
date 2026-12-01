@@ -750,7 +750,7 @@ export async function importMultipleCorrectionFiles(args: {
       extractedPoints: 0,
       isUnclear: true,
       usedAI: false,
-      notice: `تنبيه: الوثائق أو الصور المرفوعة (${unclearFiles.join('، ')}) غير واضحة أو مصوّرة وتحتاج إلى OCR أو لصق النص يدوياً — لم يخترع النظام أي محتوى غير موجود.`,
+      notice: `تنبيه: الوثائق أو الصور المرفوعة (${unclearFiles.join('، ')}) لم يقرأها القارئ البصري المحلي بوضوح؛ أعد تصويرها أو الصق النص يدوياً — لم يخترع النظام أي محتوى غير موجود.`,
       missing: ['التمارين', 'الأسئلة', 'النقاط'],
     };
   }

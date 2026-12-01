@@ -431,6 +431,8 @@ export interface AgentStatusResponse {
   localFormats: string[];
   visionFormats: string[];
   visionConfigured: boolean;
+  /** القارئ البصري المحلي داخل المتصفح. */
+  localOcr?: boolean;
   platformDatabase: { lessons: number; officialDocuments: number; families: number };
   message: string;
 }

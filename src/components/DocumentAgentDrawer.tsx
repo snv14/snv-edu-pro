@@ -19,6 +19,7 @@ import {
 import type { AgentReadResponse, AgentStatusResponse } from '../services/documentAgent';
 import { AGENT_LEVEL_LABELS } from '../services/documentAgent';
 import { fetchAgentStatus, readWithAgent } from '../services/documentAgentClient';
+import { CORRECTION_ACCEPT, CORRECTION_FORMATS_LABEL } from '../services/correctionFileFormats';
 import {
   type AgentMemoryRecord,
   agentMemoryHints,
@@ -37,7 +38,7 @@ interface DocumentAgentDrawerProps {
   showToast?: (message: string) => void;
 }
 
-const ACCEPT = '.pdf,.docx,.txt,.md,.csv,.html,.htm,.png,.jpg,.jpeg,.webp,.gif';
+const ACCEPT = `${CORRECTION_ACCEPT},image/*`;
 const MAX_BYTES = 20 * 1024 * 1024;
 
 const STEPS = [
@@ -51,6 +52,15 @@ const STEPS = [
 const FORMAT_LABELS: Record<string, string> = {
   pdf: 'PDF',
   docx: 'Word',
+  doc: 'Word 97',
+  odt: 'ODT',
+  rtf: 'RTF',
+  pptx: 'PowerPoint',
+  xlsx: 'Excel',
+  txt: 'TXT',
+  md: 'Markdown',
+  csv: 'CSV',
+  office: 'مستند مكتبي',
   text: 'نص',
   html: 'HTML',
   image: 'صورة',
@@ -78,6 +88,7 @@ export const DocumentAgentDrawer: React.FC<DocumentAgentDrawerProps> = ({
   const [manualText, setManualText] = useState('');
   const [showManual, setShowManual] = useState(false);
   const [working, setWorking] = useState(false);
+  const [progress, setProgress] = useState('');
   const [stage, setStage] = useState(0);
   const [result, setResult] = useState<AgentReadResponse | null>(null);
   const [error, setError] = useState('');
@@ -153,6 +164,7 @@ export const DocumentAgentDrawer: React.FC<DocumentAgentDrawerProps> = ({
         examType,
         level,
         memory: agentMemoryHints(memory),
+        onProgress: setProgress,
       });
       setResult(response);
       setStage(STEPS.length - 1);
@@ -161,6 +173,7 @@ export const DocumentAgentDrawer: React.FC<DocumentAgentDrawerProps> = ({
       setError(reason instanceof Error ? reason.message : 'تعذر تحليل الملف.');
     } finally {
       setWorking(false);
+      setProgress('');
     }
   };
 
@@ -246,7 +259,7 @@ export const DocumentAgentDrawer: React.FC<DocumentAgentDrawerProps> = ({
               ))}
             </div>
             <p className="mt-1.5 text-[9.5px] leading-relaxed text-emerald-800/80">
-              {status?.visionConfigured ? 'مزوّد رؤية متاح للصور والوثائق المصوّرة.' : 'الصور والوثائق المصوّرة تقبل نصًا بديلًا يدويًا.'}
+              {status?.localOcr || status?.visionConfigured ? 'القارئ البصري المحلي يقرأ الصور والوثائق المصوّرة داخل المتصفح.' : 'الصور والوثائق المصوّرة تقبل نصًا بديلًا يدويًا.'}
             </p>
           </div>
 
@@ -387,7 +400,7 @@ export const DocumentAgentDrawer: React.FC<DocumentAgentDrawerProps> = ({
                 <Upload className="mx-auto h-7 w-7 text-emerald-700" />
                 <p className="mt-2 text-[12.5px] font-black text-slate-800">أفلت الملف هنا أو اختره من جهازك</p>
                 <p className="mt-1 text-[10px] leading-relaxed text-slate-500">
-                  PDF نصي · Word (.docx) · TXT · HTML · صور (تُقرأ بمزوّد رؤية أو بنص بديل)
+                  {CORRECTION_FORMATS_LABEL}
                 </p>
                 <input
                   ref={fileInputRef}
@@ -428,14 +441,14 @@ export const DocumentAgentDrawer: React.FC<DocumentAgentDrawerProps> = ({
                   className="inline-flex items-center gap-2 rounded-xl bg-[#152344] px-4 py-2 text-[12px] font-black text-white transition hover:bg-[#12253a] disabled:opacity-40"
                 >
                   {working ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4 text-[#f0d492]" />}
-                  {working ? 'الوكيل يعمل…' : 'اقرأ وحلّل'}
+                  {working ? (progress || 'الوكيل يعمل…') : 'اقرأ وحلّل'}
                 </button>
                 <button
                   type="button"
                   onClick={() => setShowManual(value => !value)}
                   className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 text-[11.5px] font-black text-slate-700 transition hover:bg-slate-50"
                 >
-                  <FileText className="h-4 w-4" /> نص بديل (لصورة أو وثيقة مصوّرة)
+                  <FileText className="h-4 w-4" /> لصق النص
                 </button>
                 {result && (
                   <button

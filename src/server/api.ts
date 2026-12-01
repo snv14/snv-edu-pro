@@ -925,15 +925,17 @@ apiApp.get('/api/agent/status', async (_req, res) => {
     ready: true,
     name: 'وكيل المستندات',
     localReader: true,
-    localFormats: ['pdf', 'docx', 'txt', 'md', 'csv', 'html'],
-    visionFormats: [],
-    visionConfigured: false,
+    localFormats: ['pdf', 'docx', 'doc', 'odt', 'rtf', 'pptx', 'xlsx', 'txt', 'md', 'csv', 'html', 'image'],
+    visionFormats: ['image', 'pdf-scan'],
+    // القارئ البصري المحلي (OCR) يعمل داخل المتصفح دون مزوّد خارجي.
+    visionConfigured: true,
+    localOcr: true,
     platformDatabase: {
       lessons,
       officialDocuments: getOfficialSourcesManifest().length,
       families: PLATFORM_DATABASE.families.length,
     },
-    message: 'الوكيل يقرأ PDF النصي وWord وTXT وHTML محليًا دون أي مفتاح أو مزوّد خارجي. الصور والوثائق المصوّرة تحتاج إدخال نصها يدويًا لأن الوكيل لا يستعمل قارئًا بصريًا خارجيًا.',
+    message: 'الوكيل يقرأ كل الصيغ محليًا دون أي مفتاح أو مزوّد خارجي: PDF وWord وODT وRTF وPowerPoint وExcel وHTML والنصوص، والصور وPDF المصوّر بالقارئ البصري المحلي داخل المتصفح.',
   });
 });
 
@@ -969,11 +971,15 @@ apiApp.post('/api/agent/read', async (req, res) => {
         chars: inlineText.length,
         quality: measureText(inlineText),
         needsVision: false,
-        notes: ['نص أُدخل يدويًا بدل القراءة البصرية؛ حلّله الوكيل محليًا.'],
+        notes: [String(req.body?.textSource || '') === 'ocr'
+          ? 'قُرئ الملف بالقارئ البصري المحلي داخل المتصفح؛ راجع الكلمات قبل الاعتماد.'
+          : String(req.body?.textSource || '') === 'reader'
+            ? 'قُرئ الملف بالقارئ المحلي للمنصة.'
+            : 'نص أُدخل يدويًا؛ حلّله الوكيل محليًا.'],
       }
       : readDocument({ buffer: Buffer.from(base64, 'base64'), name, mime: mimeType });
     if (read.needsVision) {
-      read.notes = [...read.notes, 'لا يوجد قارئ OCR محلي؛ الصور والوثائق المصوّرة تحتاج إدخال نصها يدويًا قبل التحليل.'];
+      read.notes = [...read.notes, 'تُقرأ الصور والوثائق المصوّرة بالقارئ البصري المحلي (OCR) داخل المتصفح.'];
     }
 
     const analysis = analyzeDocumentLocally(read.text, {
