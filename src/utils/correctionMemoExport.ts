@@ -1,6 +1,13 @@
 import { Document, Packer, Paragraph, TextRun, AlignmentType, PageOrientation, Table, TableRow, TableCell, WidthType, BorderStyle, ShadingType, LineRuleType } from 'docx';
 import type { CorrectionMemoData } from '../services/correctionMemoModel';
-import { criterionTotal, exerciseTotal, formatPoints, integrationTotal, part1Total, overallTotal } from '../services/correctionMemoModel';
+import { criterionTotal, exerciseTotal, formatPoints, hasSituationSection, integrationTotal, ITQAN_INDICATOR_TEXT, levelLabel, part1Total, toNumber } from '../services/correctionMemoModel';
+
+/** 6 → «06» كما في النموذج الرسمي. */
+const pad = (value: string | number | null): string => {
+  const text = typeof value === 'number' ? formatPoints(value) : String(value ?? '').trim();
+  return /^\d$/.test(text) ? `0${text}` : text;
+};
+const ORDINALS = ['الأول', 'الثاني', 'الثالث', 'الرابع', 'الخامس'];
 import jsPDF from 'jspdf';
 import { safeHtml2Canvas, sanitizeOklchForHtml2Canvas } from './html2canvasSanitizer';
 import { MemoConfig } from '../types';
@@ -179,7 +186,7 @@ const docCell = (
       spacing: { line: lineSpacing, lineRule: LineRuleType.AUTO },
       children: opts.semantic && hwActive
         ? buildDocxTextRuns(text || ' ', hwStyle, { size: 20, bold: opts.bold, defaultRole: opts.defaultRole || 'bodyBlack', fontName: wordFont, area: 'memos' })
-        : [new TextRun({ text: text || ' ', bold: opts.bold, boldComplexScript: opts.bold, font: fontAttrs, size: scaled20, sizeComplexScript: scaled20, rightToLeft: true })],
+        : (text || ' ').split('\n').map((part, index) => new TextRun({ text: part || ' ', break: index ? 1 : undefined, bold: opts.bold, boldComplexScript: opts.bold, font: fontAttrs, size: scaled20, sizeComplexScript: scaled20, rightToLeft: true })),
     })],
   });
 };
@@ -226,8 +233,27 @@ const docHeading = (
   });
 };
 
-const line = (label: string, value: string, fontAttrs: DocxFontAttrs, size: number, lineSpacing: number) =>
-  new Paragraph({ alignment: AlignmentType.RIGHT, bidirectional: true, spacing: { line: lineSpacing, lineRule: LineRuleType.AUTO }, children: [new TextRun({ text: `${label}: ${value || '................'}`, font: fontAttrs, size, sizeComplexScript: size, rightToLeft: true })] });
+const NO_BORDER = {
+  top: { style: BorderStyle.NONE, size: 0, color: 'FFFFFF' },
+  bottom: { style: BorderStyle.NONE, size: 0, color: 'FFFFFF' },
+  left: { style: BorderStyle.NONE, size: 0, color: 'FFFFFF' },
+  right: { style: BorderStyle.NONE, size: 0, color: 'FFFFFF' },
+};
+
+/** ترويسة بعمودين كما في النموذج: المديرية/المستوى/المادة يمينًا، والمتوسطة/السنة/الأستاذ والمدة يسارًا. */
+const headerGrid = (rows: string[][], fontAttrs: DocxFontAttrs, size: number, lineSpacing: number) =>
+  new Table({
+    visuallyRightToLeft: true,
+    width: { size: 100, type: WidthType.PERCENTAGE },
+    borders: { ...NO_BORDER, insideHorizontal: NO_BORDER.top, insideVertical: NO_BORDER.top },
+    rows: rows.map(row => new TableRow({
+      children: row.map(text => new TableCell({
+        width: { size: 50, type: WidthType.PERCENTAGE },
+        borders: NO_BORDER,
+        children: [new Paragraph({ alignment: AlignmentType.RIGHT, bidirectional: true, spacing: { line: lineSpacing, lineRule: LineRuleType.AUTO }, children: [new TextRun({ text, bold: true, boldComplexScript: true, font: fontAttrs, size, sizeComplexScript: size, rightToLeft: true })] })],
+      })),
+    })),
+  });
 
 /**
  * تصدير Word بجداول حقيقية مطابقة لشكل المذكرة، مع تضمين الخط المختار.
@@ -257,68 +283,67 @@ export async function exportCorrectionMemoDataToDocx(
   const children: any[] = [
     new Paragraph({ alignment: AlignmentType.CENTER, spacing: { line: lineSpacing, lineRule: LineRuleType.AUTO }, children: [new TextRun({ text: 'الجمهورية الجزائرية الديمقراطية الشعبية', bold: true, boldComplexScript: true, font: fontAttrs, size: sz(24), sizeComplexScript: sz(24), rightToLeft: true })] }),
     new Paragraph({ alignment: AlignmentType.CENTER, spacing: { after: 120, line: lineSpacing, lineRule: LineRuleType.AUTO }, children: [new TextRun({ text: 'وزارة التربية الوطنية', bold: true, boldComplexScript: true, font: fontAttrs, size: sz(24), sizeComplexScript: sz(24), rightToLeft: true })] }),
-    line('مديرية التربية لولاية', data.directorate, fontAttrs, sz(20), lineSpacing),
-    line('المتوسطة', data.schoolName, fontAttrs, sz(20), lineSpacing),
-    line('المستوى', data.level, fontAttrs, sz(20), lineSpacing),
-    line('السنة الدراسية', data.schoolYear, fontAttrs, sz(20), lineSpacing),
-    line('المادة', 'علوم الطبيعة والحياة', fontAttrs, sz(20), lineSpacing),
-    line('الأستاذ(ة)', data.teacherName, fontAttrs, sz(20), lineSpacing),
-    line('المدة', data.duration, fontAttrs, sz(20), lineSpacing),
-    line('الفصل', data.term, fontAttrs, sz(20), lineSpacing),
-    line('الميدان', data.midan, fontAttrs, sz(20), lineSpacing),
-    line('الكفاءة الختامية', data.competence, fontAttrs, sz(20), lineSpacing),
+    headerGrid([
+      [`مديرية التربية لولاية: ${data.directorate || '................'}`, `المتوسطة: ${data.schoolName || '................'}`],
+      [`المستوى: ${levelLabel(data.level) || '................'}`, `السنة الدراسية: ${data.schoolYear || '................'}`],
+      ['المادة: علوم الطبيعة والحياة', `الأستاذ(ة): ${data.teacherName || '................'}        المدة: ${data.duration || '........'}`],
+    ], fontAttrs, sz(21), lineSpacing),
     new Paragraph({ alignment: AlignmentType.CENTER, spacing: { before: 160, after: 40, line: lineSpacing, lineRule: LineRuleType.AUTO }, children: [new TextRun({ text: data.title, bold: true, boldComplexScript: true, color: titleColor, font: fontAttrs, size: sz(30), sizeComplexScript: sz(30), rightToLeft: true })] }),
     new Paragraph({ alignment: AlignmentType.CENTER, spacing: { after: 160, line: lineSpacing, lineRule: LineRuleType.AUTO }, children: [new TextRun({ text: `${data.examType} ${data.term} في مادة علوم الطبيعة والحياة`, bold: true, boldComplexScript: true, color: subColor, font: fontAttrs, size: sz(22), sizeComplexScript: sz(22), rightToLeft: true })] }),
   ];
 
-  children.push(docHeading(`الموارد المعرفية المستهدفة في ${data.examType}`, 22, 120, 'titleBlue', ctx));
+  children.push(docHeading(`الموارد المعرفية المستهدفة في ال${data.examType}`, 22, 120, 'titleBlue', ctx));
   children.push(docTable(
     ['التمرين', 'المقطع التعلمي', 'الموارد المعرفية', 'معايير ومؤشرات التقويم'],
     data.resources
-      .filter(row => data.examType === 'اختبار' || !row.exerciseLabel.includes('الإدماجية'))
+      .filter(row => hasSituationSection(data) || !row.exerciseLabel.includes('الإدماجية'))
       .map(row => [row.exerciseLabel, row.maqta, row.knowledge, row.criteria]),
     [16, 22, 32, 30],
     ctx
   ));
 
-  children.push(docHeading(`الجزء الأول: ${data.part1DeclaredPoints || '…'} نقطة (المجموع المحسوب: ${formatPoints(part1Total(data))} ن)`, 22, 120, 'titleBlue', ctx));
+  if (hasSituationSection(data)) children.push(docHeading(`الجزء الأول: (${pad(data.part1DeclaredPoints) || '…'} نقطة)`, 22, 120, 'titleBlue', ctx));
   data.exercises.filter(exercise => exercise.part === 1).forEach((exercise, index) => {
-    children.push(docHeading(`التمرين ${index === 0 ? 'الأول' : index === 1 ? 'الثاني' : index + 1}: ${exercise.declaredPoints || '…'} نقطة`, 22, 80, 'subRed', ctx));
+    children.push(docHeading(`التمرين ${ORDINALS[index] || index + 1}: (${pad(exercise.declaredPoints) || '…'} نقطة)`, 22, 80, 'subRed', ctx));
     children.push(docTable(
       ['السؤال', 'عناصر الإجابة', 'ت. الجزئي', 'المجموع'],
       [
-        ...exercise.questions.map(question => [question.number, question.expected, question.points ? `${question.points} ن` : '', question.points ? `${question.points} ن` : '']),
-        ['مجموع النقاط', '', '', `${formatPoints(exerciseTotal(exercise))} ن`],
+        ...exercise.questions.map(question => [
+          question.number,
+          [question.expected, ...(question.rubric || []).filter(item => item.element.trim()).map(item => `• ${item.element}${item.points ? ` (${item.points} ن)` : ''}`)].filter(Boolean).join('\n'),
+          question.points ? `${question.points} ن` : '… ن',
+          question.points ? pad(question.points) : '',
+        ]),
+        ['', 'مجموع النقاط', '', `${pad(toNumber(exercise.declaredPoints) ?? exerciseTotal(exercise))} ن`],
       ],
-      [14, 62, 12, 12],
+      [8, 72, 11, 9],
       ctx
     ));
   });
 
-  if (data.examType === 'اختبار') {
-    children.push(docHeading(`الجزء الثاني: الوضعية الإدماجية (${data.integration.declaredPoints || '…'} نقطة)`, 22, 120, 'titleBlue', ctx));
+  if (hasSituationSection(data)) {
+    children.push(docHeading(`الجزء الثاني: الوضعية الإدماجية (${pad(data.integration.declaredPoints) || '…'} نقطة)`, 22, 120, 'titleBlue', ctx));
     children.push(docTable(
       ['المعيار', 'مؤشرات التصحيح (عناصر الإجابة المنتظرة)', 'ت. الجزئي', 'المجموع'],
       [
         ...data.integration.criteria.flatMap(criterion => criterion.indicators.map((indicator, index) => [
           index === 0 ? criterion.label : '',
-          indicator.text,
-          indicator.points ? `${indicator.points} ن` : '',
-          index === 0 ? formatPoints(criterionTotal(criterion)) : '',
+          criterion.key === 'itqan' ? (indicator.text.trim() || ITQAN_INDICATOR_TEXT) : `ت${index + 1} – ${indicator.text}`,
+          indicator.points ? `${pad(indicator.points)} ن` : '… ن',
+          index === 0 && criterionTotal(criterion) ? pad(criterionTotal(criterion)) : '',
         ])),
-        ['مجموع نقاط الوضعية الإدماجية', '', '', `${formatPoints(integrationTotal(data))} ن`],
-        ['المجموع العام للمذكرة', '', '', `${formatPoints(overallTotal(data))} ن`],
+        ['', 'مجموع نقاط الوضعية الإدماجية', '', `${pad(toNumber(data.integration.declaredPoints) ?? integrationTotal(data))} ن`],
       ],
-      [22, 54, 12, 12],
+      [14, 66, 11, 9],
       ctx
     ));
   } else {
-    children.push(docHeading(`المجموع العام للفرض: ${formatPoints(part1Total(data))} ن`, 22, 120, 'titleBlue', ctx));
+    children.push(docHeading(`المجموع العام للفرض: ${pad(part1Total(data))} ن`, 22, 120, 'titleBlue', ctx));
   }
 
   children.push(docHeading('التصحيح البعدي وتحليل النتائج', 22, 120, 'defGreen', ctx));
   children.push(docTable(
-    ['عدد المتعلمين', 'المتحصلون على 10/20 فأكثر', 'نسبة النجاح', 'معدل القسم'],
+    ['عدد المتعلمين', 'المتحصلون على 20/10 فأكثر', 'نسبة النجاح', 'معدل القسم'],
     [[data.results.learners, data.results.above10, data.results.passRate, data.results.average]],
     [25, 25, 25, 25],
     ctx
@@ -350,7 +375,7 @@ export async function exportCorrectionMemoDataToDocx(
     }));
   });
 
-  children.push(new Paragraph({ spacing: { before: 240, line: lineSpacing, lineRule: LineRuleType.AUTO }, alignment: AlignmentType.CENTER, children: [new TextRun({ text: `الأستاذ(ة) المصحح(ة): ${data.teacherName || '................'}    السيد(ة) المفتش(ة): ................    السيد(ة) المدير(ة): ................`, font: fontAttrs, size: sz(20), sizeComplexScript: sz(20), rightToLeft: true })] }));
+  children.push(new Paragraph({ spacing: { before: 240, line: lineSpacing, lineRule: LineRuleType.AUTO }, alignment: AlignmentType.CENTER, children: [new TextRun({ text: `الأستاذ(ة) المصحح(ة): ${data.teacherName || ''}            السيد(ة) المفتش(ة)            السيد(ة) المدير(ة)`, font: fontAttrs, size: sz(20), sizeComplexScript: sz(20), rightToLeft: true })] }));
 
   const doc = new Document({
     fonts: embeddedFonts.fonts,

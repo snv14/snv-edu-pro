@@ -9,8 +9,10 @@ import {
   formatPoints,
   hasSituationSection,
   integrationTotal,
+  ITQAN_INDICATOR_TEXT,
+  ITQAN_POINTS,
+  levelLabel,
   part1Total,
-  overallTotal,
   toNumber,
 } from '../services/correctionMemoModel';
 import { useHandwritingStyle } from '../hooks/useHandwritingStyle';
@@ -32,7 +34,7 @@ interface SheetProps {
 }
 
 const cellInputClass =
-  'w-full bg-transparent text-[12px] leading-6 outline-none focus:bg-emerald-50/70 px-1 py-0.5 print:bg-transparent';
+  'w-full bg-transparent text-[12px] leading-6 outline-none focus:bg-blue-50/70 px-1 py-0.5 print:bg-transparent';
 
 const Cell: React.FC<{
   value: string;
@@ -80,14 +82,34 @@ const Cell: React.FC<{
   );
 };
 
-const HeaderLine = ({ label, value, onChange, editable, wide }: { label: string; value: string; onChange?: (value: string) => void; editable?: boolean; wide?: boolean }) => (
-  <div className={`flex items-baseline gap-1 ${wide ? 'sm:col-span-2' : ''}`}>
-    <span className="font-bold text-[12px] whitespace-nowrap">{label}:</span>
-    <span className="flex-1 border-b border-dotted border-slate-500 min-w-[60px]">
-      <Cell value={value} onChange={onChange} editable={editable} source="teacher" align="center" />
+const HeaderLine = ({ label, value, onChange, editable, className = '' }: { label: string; value: string; onChange?: (value: string) => void; editable?: boolean; className?: string }) => (
+  <div className={`flex items-baseline gap-1 ${className}`}>
+    <span className="font-bold text-[12.5px] whitespace-nowrap">{label}:</span>
+    <span className="flex-1 min-w-[60px] font-bold">
+      <Cell value={value} onChange={onChange} editable={editable} source="template" placeholder="................" bold />
     </span>
   </div>
 );
+
+/** 6 → «06» كما في النموذج الرسمي. */
+const pad = (value: string | number | null): string => {
+  const text = typeof value === 'number' ? formatPoints(value) : String(value ?? '').trim();
+  return /^\d$/.test(text) ? `0${text}` : text;
+};
+
+const ORDINALS = ['الأول', 'الثاني', 'الثالث', 'الرابع', 'الخامس'];
+const HEADING_COLOR = '#1f3a68';
+const Rule = () => <hr className="my-3 border-0 border-t border-slate-700" />;
+
+/** أدوات تحرير صغيرة داخل الورقة؛ لا تظهر في الطباعة. */
+const RowTools = ({ onAdd, onRemove, addLabel }: { onAdd: () => void; onRemove?: () => void; addLabel: string }) => (
+  <div className="cm-editor-only print:hidden flex items-center gap-3 mt-1 text-[10.5px] font-black">
+    <button type="button" onClick={onAdd} className="text-[#1f6fc9] hover:underline">+ {addLabel}</button>
+    {onRemove && <button type="button" onClick={onRemove} className="text-slate-400 hover:text-red-600">حذف آخر سطر</button>}
+  </div>
+);
+
+const newRowId = (prefix: string) => `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
 
 export const CorrectionMemoSheet: React.FC<SheetProps> = ({ data, editable = true, onChange }) => {
   const update = (mutate: (draft: CorrectionMemoData) => void) => {
@@ -106,8 +128,6 @@ export const CorrectionMemoSheet: React.FC<SheetProps> = ({ data, editable = tru
   const hwActive = isHandwritingActiveFor('memos', hwStyle);
   const sheetFont = getEffectiveExportFontFamily('pdf', hwStyle, 'memos');
 
-  const total = overallTotal(data);
-
   return (
     <div
       dir="rtl"
@@ -119,36 +139,38 @@ export const CorrectionMemoSheet: React.FC<SheetProps> = ({ data, editable = tru
         <div className="font-bold text-[13px]">وزارة التربية الوطنية</div>
       </div>
 
-      <div className="mt-3 grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-1 text-[12px]">
+      <div className="mt-3 grid grid-cols-2 gap-x-8 gap-y-1 text-[12.5px]">
         <HeaderLine label="مديرية التربية لولاية" value={data.directorate} editable={editable} onChange={value => update(draft => { draft.directorate = value; })} />
         <HeaderLine label="المتوسطة" value={data.schoolName} editable={editable} onChange={value => update(draft => { draft.schoolName = value; })} />
-        <HeaderLine label="المستوى" value={data.level} editable={editable} onChange={value => update(draft => { draft.level = value; })} />
+        <HeaderLine label="المستوى" value={levelLabel(data.level)} editable={editable} onChange={value => update(draft => { draft.level = value; })} />
         <HeaderLine label="السنة الدراسية" value={data.schoolYear} editable={editable} onChange={value => update(draft => { draft.schoolYear = value; })} />
         <HeaderLine label="المادة" value="علوم الطبيعة والحياة" editable={false} />
-        <HeaderLine label="الأستاذ(ة)" value={data.teacherName} editable={editable} onChange={value => update(draft => { draft.teacherName = value; })} />
-        <HeaderLine label="المدة" value={data.duration} editable={editable} onChange={value => update(draft => { draft.duration = value; })} />
-        <HeaderLine label="الفصل" value={data.term} editable={editable} onChange={value => update(draft => { draft.term = value; })} />
-        <HeaderLine label="الميدان" value={data.midan} editable={editable} onChange={value => update(draft => { draft.midan = value; draft.midanSource = 'teacher'; })} wide />
-        <HeaderLine label="الكفاءة الختامية" value={data.competence} editable={editable} onChange={value => update(draft => { draft.competence = value; draft.competenceSource = 'teacher'; })} wide />
+        <div className="flex items-baseline gap-4">
+          <HeaderLine className="flex-[3]" label="الأستاذ(ة)" value={data.teacherName} editable={editable} onChange={value => update(draft => { draft.teacherName = value; })} />
+          <HeaderLine className="flex-[2]" label="المدة" value={data.duration} editable={editable} onChange={value => update(draft => { draft.duration = value; })} />
+        </div>
       </div>
 
-      <div className="mt-3 text-center">
+      <Rule />
+
+      <div className="text-center">
         <div
-          className={`text-[16px] font-black ${hwActive ? 'hw-title-accent' : ''}`}
-          style={hwActive ? { color: hwStyle.palette.titleBlue, textDecorationColor: hwStyle.palette.subRed } : undefined}
+          className={`text-[17px] font-black ${hwActive ? 'hw-title-accent' : ''}`}
+          style={{ color: hwActive ? hwStyle.palette.titleBlue : HEADING_COLOR, textDecorationColor: hwActive ? hwStyle.palette.subRed : undefined }}
         >
           {data.title}
         </div>
-        <div className="text-[12.5px] font-bold" style={hwActive ? { color: hwStyle.palette.subRed } : undefined}>
-          {data.examType} {data.term} في مادة علوم الطبيعة والحياة
+        <div className="text-[13px] font-bold flex items-baseline justify-center gap-1" style={hwActive ? { color: hwStyle.palette.subRed } : undefined}>
+          <span>{data.examType}</span>
+          {editable ? (
+            <span className="inline-block w-28"><Cell value={data.term} editable onChange={value => update(draft => { draft.term = value; })} align="center" bold /></span>
+          ) : <span>{data.term}</span>}
+          <span>في مادة علوم الطبيعة والحياة</span>
         </div>
       </div>
 
-      <h3
-        className="mt-4 mb-1 text-[12.5px] font-black"
-        style={hwActive ? { color: hwStyle.palette.titleBlue } : undefined}
-      >
-        الموارد المعرفية المستهدفة في {data.examType}
+      <h3 className="mt-4 mb-1 text-[13px] font-black" style={{ color: hwActive ? hwStyle.palette.titleBlue : HEADING_COLOR }}>
+        الموارد المعرفية المستهدفة في ال{data.examType}
       </h3>
       <table className="w-full border-collapse text-[12px]" style={{ tableLayout: 'fixed' }}>
         <thead>
@@ -181,16 +203,20 @@ export const CorrectionMemoSheet: React.FC<SheetProps> = ({ data, editable = tru
         </tbody>
       </table>
 
-      <div className="mt-4 flex items-center justify-between text-[12.5px] font-black">
-        <div className="flex items-baseline gap-1" style={hwActive ? { color: hwStyle.palette.titleBlue } : undefined}>
-          <span>الجزء الأول:</span>
-          <span className="w-16 inline-block">
-            <Cell value={data.part1DeclaredPoints} editable={editable} onChange={value => update(draft => { draft.part1DeclaredPoints = value; })} align="center" source="teacher" />
+      <Rule />
+
+      {hasSituationSection(data) && (
+        <div className="mt-1 flex items-baseline gap-1 text-[13px] font-black" style={{ color: hwActive ? hwStyle.palette.titleBlue : HEADING_COLOR }}>
+          <span>الجزء الأول: (</span>
+          <span className="w-10 inline-block">
+            <Cell value={pad(data.part1DeclaredPoints)} editable={editable} onChange={value => update(draft => { draft.part1DeclaredPoints = value; })} align="center" bold />
           </span>
-          <span>نقطة</span>
+          <span>نقطة)</span>
+          {editable && toNumber(data.part1DeclaredPoints) !== null && part1Total(data) > 0 && toNumber(data.part1DeclaredPoints) !== part1Total(data) && (
+            <span className="cm-editor-only print:hidden text-[10.5px] font-bold text-red-700 ms-2">مجموع التمارين {formatPoints(part1Total(data))} ن</span>
+          )}
         </div>
-        <div className="text-[11.5px] font-bold text-slate-600">مجموع محسوب: {formatPoints(part1Total(data))} ن</div>
-      </div>
+      )}
 
       <div className="mt-2 space-y-3">
         {data.exercises.filter(exercise => exercise.part === 1).map((exercise, index) => {
@@ -199,26 +225,24 @@ export const CorrectionMemoSheet: React.FC<SheetProps> = ({ data, editable = tru
           const mismatch = declared !== null && computed > 0 && declared !== computed;
           return (
             <section key={exercise.id} className="break-inside-avoid">
-              <div className="flex flex-wrap items-center justify-between gap-2 mb-1">
-                <div className="flex items-center gap-1">
-                  <span className="text-[12.5px] font-black">التمرين {index === 0 ? 'الأول' : index === 1 ? 'الثاني' : index === 2 ? 'الثالث' : `رقم ${index + 1}`}:</span>
-                  <span className="w-14 inline-block">
-                    <Cell value={exercise.declaredPoints} editable={editable} onChange={value => updateExercise(exercise.id, target => { target.declaredPoints = value; })} align="center" source="teacher" placeholder="06" />
-                  </span>
-                  <span className="text-[12px] font-bold">نقطة</span>
-                </div>
-                <span className={`text-[10.5px] font-bold ${mismatch ? 'text-red-700' : 'text-slate-500'}`}>
-                  مجموع الأسئلة: {formatPoints(computed)} ن{mismatch ? ' — لا يطابق المعلن' : ''}
+              <div className="flex flex-wrap items-baseline gap-1 mb-1 text-[13px] font-black">
+                <span>التمرين {ORDINALS[index] || `رقم ${index + 1}`}: (</span>
+                <span className="w-10 inline-block">
+                  <Cell value={pad(exercise.declaredPoints)} editable={editable} onChange={value => updateExercise(exercise.id, target => { target.declaredPoints = value; })} align="center" placeholder="06" bold />
                 </span>
+                <span>نقطة)</span>
+                {editable && mismatch && (
+                  <span className="cm-editor-only print:hidden text-[10.5px] font-bold text-red-700 ms-2">مجموع الأسئلة {formatPoints(computed)} ن — لا يطابق المعلن</span>
+                )}
               </div>
 
               <table className="w-full border-collapse text-[12px]" style={{ tableLayout: 'fixed' }}>
                 <thead>
                   <tr className="bg-[#dbe4f2]">
-                    <th className="border border-slate-600 px-1 py-1 w-[14%]">السؤال</th>
+                    <th className="border border-slate-600 px-1 py-1 w-[8%]">السؤال</th>
                     <th className="border border-slate-600 px-1 py-1">عناصر الإجابة</th>
-                    <th className="border border-slate-600 px-1 py-1 w-[12%]">ت. الجزئي</th>
-                    <th className="border border-slate-600 px-1 py-1 w-[12%]">المجموع</th>
+                    <th className="border border-slate-600 px-1 py-1 w-[11%]">ت. الجزئي</th>
+                    <th className="border border-slate-600 px-1 py-1 w-[9%]">المجموع</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -249,51 +273,61 @@ export const CorrectionMemoSheet: React.FC<SheetProps> = ({ data, editable = tru
                         {question.needsReview && <span className="text-[9px] font-bold text-amber-700">يحتاج مراجعة الأستاذ</span>}
                       </td>
                       <td className="border border-slate-600 px-1 py-0.5 align-middle">
-                        <Cell value={question.points} editable={editable} onChange={value => updateExercise(exercise.id, target => { const item = target.questions.find(entry => entry.id === question.id); if (item) item.points = value; })} align="center" placeholder="… ن" />
+                        {!editable && !question.points ? <div className="text-center">… ن</div> : (
+                          <Cell value={question.points} editable={editable} onChange={value => updateExercise(exercise.id, target => { const item = target.questions.find(entry => entry.id === question.id); if (item) item.points = value; })} align="center" placeholder="… ن" />
+                        )}
                       </td>
-                      <td className="border border-slate-600 px-1 py-0.5 align-middle text-center">
-                        {question.points ? `${question.points} ن` : ''}
+                      <td className="border border-slate-600 px-1 py-0.5 align-middle text-center font-bold">
+                        {question.points ? pad(question.points) : ''}
                       </td>
                     </tr>
                   ))}
                   <tr className="bg-slate-100">
-                    <td className="border border-slate-600 px-1 py-0.5 text-center font-black" colSpan={2}>مجموع النقاط</td>
-                    <td className="border border-slate-600 px-1 py-0.5 text-center font-bold" colSpan={2}>{formatPoints(computed)} ن</td>
+                    <td className="border border-slate-600 px-1 py-0.5 text-center font-black" colSpan={3}>مجموع النقاط</td>
+                    <td className="border border-slate-600 px-1 py-0.5 text-center font-black">{pad(declared ?? computed)} ن</td>
                   </tr>
                 </tbody>
               </table>
+              {editable && (
+                <RowTools
+                  addLabel="سؤال"
+                  onAdd={() => updateExercise(exercise.id, target => { target.questions.push({ id: newRowId('q'), number: String(target.questions.length + 1), text: '', points: '', expected: '', source: 'template', needsReview: false }); })}
+                  onRemove={exercise.questions.length > 1 ? () => updateExercise(exercise.id, target => { target.questions.pop(); }) : undefined}
+                />
+              )}
             </section>
           );
         })}
       </div>
 
       {!hasSituationSection(data) ? (
-        <div className="mt-3 flex items-center justify-between text-[12.5px] font-black border-t-2 border-slate-700 pt-2">
-          <span style={hwActive ? { color: hwStyle.palette.titleBlue } : undefined}>المجموع العام للفرض</span>
-          <span>{formatPoints(part1Total(data))} ن</span>
+        <div className="mt-3 flex items-center justify-between text-[13px] font-black border border-slate-600 bg-slate-100 px-2 py-1">
+          <span style={{ color: hwActive ? hwStyle.palette.titleBlue : HEADING_COLOR }}>المجموع العام للفرض</span>
+          <span>{pad(part1Total(data))} ن</span>
         </div>
       ) : (
         <>
       <div className="cm-page-break" />
 
-      <div className="mt-3 flex items-center justify-between text-[12.5px] font-black">
-        <div className="flex items-baseline gap-1" style={hwActive ? { color: hwStyle.palette.titleBlue } : undefined}>
-          <span>الجزء الثاني: الوضعية الإدماجية (</span>
-          <span className="w-14 inline-block">
-            <Cell value={data.integration.declaredPoints} editable={editable} onChange={value => update(draft => { draft.integration.declaredPoints = value; })} align="center" source="teacher" />
-          </span>
-          <span>نقطة)</span>
-        </div>
-        <div className="text-[11.5px] font-bold text-slate-600">مجموع محسوب: {formatPoints(integrationTotal(data))} ن</div>
+      <Rule />
+      <div className="flex items-baseline gap-1 text-[13px] font-black" style={{ color: hwActive ? hwStyle.palette.titleBlue : HEADING_COLOR }}>
+        <span>الجزء الثاني: الوضعية الإدماجية (</span>
+        <span className="w-10 inline-block">
+          <Cell value={pad(data.integration.declaredPoints)} editable={editable} onChange={value => update(draft => { draft.integration.declaredPoints = value; })} align="center" bold />
+        </span>
+        <span>نقطة)</span>
+        {editable && toNumber(data.integration.declaredPoints) !== null && integrationTotal(data) > 0 && toNumber(data.integration.declaredPoints) !== integrationTotal(data) && (
+          <span className="cm-editor-only print:hidden text-[10.5px] font-bold text-red-700 ms-2">مجموع المؤشرات {formatPoints(integrationTotal(data))} ن</span>
+        )}
       </div>
 
       <table className="mt-1 w-full border-collapse text-[12px]" style={{ tableLayout: 'fixed' }}>
         <thead>
           <tr className="bg-[#dbe4f2]">
-            <th className="border border-slate-600 px-1 py-1 w-[22%]">المعيار</th>
+            <th className="border border-slate-600 px-1 py-1 w-[14%]">المعيار</th>
             <th className="border border-slate-600 px-1 py-1">مؤشرات التصحيح (عناصر الإجابة المنتظرة)</th>
-            <th className="border border-slate-600 px-1 py-1 w-[14%]">ت. الجزئي</th>
-            <th className="border border-slate-600 px-1 py-1 w-[12%]">المجموع</th>
+            <th className="border border-slate-600 px-1 py-1 w-[11%]">ت. الجزئي</th>
+            <th className="border border-slate-600 px-1 py-1 w-[9%]">المجموع</th>
           </tr>
         </thead>
         <tbody>
@@ -309,16 +343,20 @@ export const CorrectionMemoSheet: React.FC<SheetProps> = ({ data, editable = tru
                       </td>
                     )}
                     <td className="border border-slate-600 px-1 py-0.5 align-middle">
+                      <div className="flex items-baseline gap-1">
+                      {criterion.key !== 'itqan' && <span className="font-bold whitespace-nowrap text-[12px]">ت{index + 1} –</span>}
                       <Cell
-                        value={indicator.text}
+                        value={!editable && criterion.key === 'itqan' && !indicator.text.trim() ? ITQAN_INDICATOR_TEXT : indicator.text}
                         editable={editable}
                         onChange={value => update(draft => {
                           const target = draft.integration.criteria.find(item => item.id === criterion.id)?.indicators.find(item => item.id === indicator.id);
                           if (target) target.text = value;
                         })}
-                        placeholder="..................................."
+                        placeholder={criterion.key === 'itqan' ? ITQAN_INDICATOR_TEXT : '...................................'}
                         multiline
+                        bold={criterion.key === 'itqan'}
                       />
+                      </div>
                     </td>
                     <td className="border border-slate-600 px-1 py-0.5 align-middle">
                       <Cell
@@ -329,12 +367,13 @@ export const CorrectionMemoSheet: React.FC<SheetProps> = ({ data, editable = tru
                           if (target) target.points = value;
                         })}
                         align="center"
-                        placeholder="… ن"
+                        placeholder={criterion.key === 'itqan' ? `0${ITQAN_POINTS} ن` : '… ن'}
+                        bold
                       />
                     </td>
                     {index === 0 && (
                       <td className="border border-slate-600 px-1 py-0.5 text-center align-middle font-bold" rowSpan={criterion.indicators.length}>
-                        {criterionPoints ? `${formatPoints(criterionPoints)} ن` : ''}
+                        {criterionPoints ? pad(criterionPoints) : ''}
                       </td>
                     )}
                   </tr>
@@ -343,26 +382,23 @@ export const CorrectionMemoSheet: React.FC<SheetProps> = ({ data, editable = tru
             );
           })}
           <tr className="bg-slate-100">
-            <td className="border border-slate-600 px-1 py-0.5 text-center font-black" colSpan={2}>مجموع نقاط الوضعية الإدماجية</td>
-            <td className="border border-slate-600 px-1 py-0.5 text-center font-black" colSpan={2}>{formatPoints(integrationTotal(data))} ن</td>
-          </tr>
-          <tr className="bg-[#eef2f8]">
-            <td className="border border-slate-600 px-1 py-0.5 text-center font-black" colSpan={2}>المجموع العام للمذكرة</td>
-            <td className="border border-slate-600 px-1 py-0.5 text-center font-black" colSpan={2}>{formatPoints(total)} ن</td>
+            <td className="border border-slate-600 px-1 py-0.5 text-center font-black" colSpan={3}>مجموع نقاط الوضعية الإدماجية</td>
+            <td className="border border-slate-600 px-1 py-0.5 text-center font-black">{pad(toNumber(data.integration.declaredPoints) ?? integrationTotal(data))} ن</td>
           </tr>
         </tbody>
       </table>
         </>
       )}
 
-      <div className="mt-4">
-        <h3 className="text-[12.5px] font-black mb-1" style={hwActive ? { color: hwStyle.palette.defGreen } : undefined}>التصحيح البعدي وتحليل النتائج</h3>
+      <Rule />
+      <div>
+        <h3 className="text-[13px] font-black mb-1" style={{ color: hwActive ? hwStyle.palette.defGreen : HEADING_COLOR }}>التصحيح البعدي وتحليل النتائج</h3>
         <div className="text-[12px] font-bold mb-1" style={hwActive ? { color: hwStyle.palette.subRed } : undefined}>1) نتائج القسم:</div>
         <table className="w-full border-collapse text-[12px]" style={{ tableLayout: 'fixed' }}>
           <thead>
             <tr className="bg-[#dbe4f2]">
               <th className="border border-slate-600 px-1 py-1 w-[25%]">عدد المتعلمين</th>
-              <th className="border border-slate-600 px-1 py-1 w-[25%]">المتحصلون على 10/20 فأكثر</th>
+              <th className="border border-slate-600 px-1 py-1 w-[25%]">المتحصلون على 20/10 فأكثر</th>
               <th className="border border-slate-600 px-1 py-1 w-[25%]">نسبة النجاح</th>
               <th className="border border-slate-600 px-1 py-1 w-[25%]">معدل القسم</th>
             </tr>
@@ -401,6 +437,13 @@ export const CorrectionMemoSheet: React.FC<SheetProps> = ({ data, editable = tru
             ))}
           </tbody>
         </table>
+        {editable && (
+          <RowTools
+            addLabel="خطأ متكرر"
+            onAdd={() => update(draft => { draft.errors.push({ id: newRowId('err'), exercise: '', error: '', kind: '', learners: '', cause: '' }); })}
+            onRemove={data.errors.length > 1 ? () => update(draft => { draft.errors.pop(); }) : undefined}
+          />
+        )}
 
         <div className="text-[12px] font-bold mt-3 mb-1">3) خطة المعالجة (حلول المعالجة البيداغوجية):</div>
         <table className="w-full border-collapse text-[12px]" style={{ tableLayout: 'fixed' }}>
@@ -424,10 +467,18 @@ export const CorrectionMemoSheet: React.FC<SheetProps> = ({ data, editable = tru
             ))}
           </tbody>
         </table>
+        {editable && (
+          <RowTools
+            addLabel="سطر معالجة"
+            onAdd={() => update(draft => { draft.remediation.push({ id: newRowId('rem'), objective: '', activity: '', support: '', learners: '' }); })}
+            onRemove={data.remediation.length > 1 ? () => update(draft => { draft.remediation.pop(); }) : undefined}
+          />
+        )}
       </div>
 
-      <div className="mt-4 border-t-2 border-slate-700 pt-2">
-        <div className="text-[12.5px] font-black mb-1" style={hwActive ? { color: hwStyle.palette.noteOrange } : undefined}>ملاحظات خاصة بالتصحيح</div>
+      <Rule />
+      <div>
+        <div className="text-[13px] font-black mb-1" style={{ color: hwActive ? hwStyle.palette.noteOrange : HEADING_COLOR }}>ملاحظات خاصة بالتصحيح</div>
         {data.notes.map((note, index) => (
           <div key={index} className="flex items-baseline gap-1 text-[12px]">
             <span className="font-bold" style={hwActive ? { color: hwStyle.palette.noteOrange } : undefined}>–</span>
@@ -442,19 +493,13 @@ export const CorrectionMemoSheet: React.FC<SheetProps> = ({ data, editable = tru
         ))}
       </div>
 
-      <div className="mt-6 grid grid-cols-3 gap-2 text-center text-[12px] font-bold">
-        <div>
+      <div className="mt-5 grid grid-cols-3 gap-2 text-[12.5px] font-bold" style={{ color: HEADING_COLOR }}>
+        <div className="text-right">
           <div>الأستاذ(ة) المصحح(ة)</div>
-          <div className="mt-3 text-[11.5px]">{data.teacherName || '................'}</div>
+          <div className="mt-2 text-[12px] font-black text-slate-900">{data.teacherName}</div>
         </div>
-        <div>
-          <div>السيد(ة) المفتش(ة)</div>
-          <div className="mt-3 text-[11.5px]">................</div>
-        </div>
-        <div>
-          <div>السيد(ة) المدير(ة)</div>
-          <div className="mt-3 text-[11.5px]">................</div>
-        </div>
+        <div className="text-center">السيد(ة) المفتش(ة)</div>
+        <div className="text-left">السيد(ة) المدير(ة)</div>
       </div>
     </div>
   );
