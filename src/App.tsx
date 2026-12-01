@@ -549,7 +549,7 @@ export const App: React.FC = () => {
     return items.filter((item) => !dismissedNotifications.includes(item.id));
   }, [config.teacherName, config.schoolName, config.teacherStamp, curriculumLessons.length, user, firebaseStatus.isValid, dismissedNotifications]);
 
-  // The desktop sidebar and mobile drawer share exactly the same routing.
+  // The desktop blue icon rail and mobile drawer share the exact same routing.
   const handlePlatformNavigate = (section: string) => {
     setLogbookInitialTimetable(false);
     if (section === 'assessment') {
@@ -560,12 +560,17 @@ export const App: React.FC = () => {
     setYearSubTab('memos');
   };
   const handlePlatformTimetable = () => {
-    setLogbookInitialTimetable(true);
-    setActiveSection('logbook');
+    if (activeSection === 'logbook' && logbookInitialTimetable) {
+      setLogbookInitialTimetable(false);
+      setTimeout(() => setLogbookInitialTimetable(true), 0);
+    } else {
+      setLogbookInitialTimetable(true);
+      setActiveSection('logbook');
+    }
   };
 
   return (
-    <div className={`min-h-screen flex flex-col font-sans app-shell overflow-x-clip ${activeSection === 'home' ? 'is-overview' : ''}`} dir="rtl">
+    <div className={`min-h-screen flex flex-col font-sans app-shell has-blue-rail overflow-x-clip ${activeSection === 'home' ? 'is-overview' : ''}`} dir="rtl">
       {/* Toast Notification */}
       {toastMessage && (
         <div
@@ -1238,25 +1243,25 @@ export const App: React.FC = () => {
         </Suspense>
       )}
 
-      {activeSection === 'home' && (
-        <PlatformNavigationDrawer
-          variant="sidebar"
-          isOpen
-          onClose={() => setIsNavDrawerOpen(false)}
-          activeSection={activeSection}
-          config={config}
-          onNavigate={handlePlatformNavigate}
-          onOpenTimetable={handlePlatformTimetable}
-          onOpenInfoModal={(tab) => setInfoModalTab(tab)}
-        />
-      )}
-      {/* Global Navigation Drawer */}
+      <PlatformNavigationDrawer
+        variant="sidebar"
+        isOpen
+        onClose={() => setIsNavDrawerOpen(false)}
+        activeSection={activeSection}
+        config={config}
+        onNavigate={handlePlatformNavigate}
+        onOpenTimetable={handlePlatformTimetable}
+        isTimetableActive={activeSection === 'logbook' && logbookInitialTimetable}
+        onOpenInfoModal={(tab) => setInfoModalTab(tab)}
+      />
+      {/* Global Navigation Drawer (Mobile / Tablet < 1200px) */}
       <PlatformNavigationDrawer
         isOpen={isNavDrawerOpen}
         onClose={() => setIsNavDrawerOpen(false)}
         activeSection={activeSection}
         onNavigate={handlePlatformNavigate}
         onOpenTimetable={handlePlatformTimetable}
+        isTimetableActive={activeSection === 'logbook' && logbookInitialTimetable}
         onOpenInfoModal={(tab) => setInfoModalTab(tab)}
         config={config}
       />

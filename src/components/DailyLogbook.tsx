@@ -41,7 +41,14 @@ import {
 } from '../utils/dailyLogbookGenerator';
 import { collectPreservedRows, preservedRowsInPeriod, logbookRowKey, mergeAnnualSynchronizedRows } from '../utils/logbookPreservation';
 import { getGeneratedThrough } from '../utils/logbookWeekly';
-import { generateAnnualLogbookWeek, readAnnualPlan, ANNUAL_LEVELS } from '../utils/annualLogbook';
+import {
+  generateAnnualLogbookWeek,
+  readAnnualPlan,
+  ANNUAL_LEVELS,
+  orderLogbookRowsByProgression,
+  resolveProgressionAlignedStartDate,
+  type LogbookSessionSortMode,
+} from '../utils/annualLogbook';
 import { DailyLogSheetTemplate, ScienceHeaderLeft, ScienceHeaderRight, CornerLeaves } from './DailyLogSheetTemplate';
 import { TealLogSheetTemplate } from './TealLogSheetTemplate';
 import { paginateLogbookEntries, type LogbookA4Page } from '../utils/logbookA4Pagination';
@@ -211,10 +218,10 @@ const EMPTY_TIMETABLE_ROWS: TimetableGridRow[] = Array.from({ length: 8 }, (_, i
 
 // Default rows used by the automatic timetable-fill action (15-hour standard Algerian middle school science schedule: 5 classes × 3h = 15h)
 export const AUTO_FILLED_TIMETABLE_ROWS: TimetableGridRow[] = [
-  { id: 'r1', time: '08:00 - 09:00', cells: { الأحد: '1م1', الإثنين: '1م1 ف1', الثلاثاء: '1م2 ف1', الأربعاء: '1م3 ف1', الخميس: '1م4 ف1' } },
-  { id: 'r2', time: '09:00 - 10:00', cells: { الأحد: '1م2', الإثنين: '1م1 ف2', الثلاثاء: '1م2 ف2', الأربعاء: '1م3 ف2', الخميس: '1م4 ف2' } },
-  { id: 'r3', time: '10:00 - 11:00', cells: { الأحد: '1م5 ف1', الإثنين: '1م3', الثلاثاء: '1م4', الأربعاء: '1م5', الخميس: '' } },
-  { id: 'r4', time: '11:00 - 12:00', cells: { الأحد: '1م5 ف2', الإثنين: '', الثلاثاء: '', الأربعاء: '', الخميس: '' } },
+  { id: 'r1', time: '08:00 - 09:00', cells: { الأحد: '1م1', الإثنين: '1م5', الثلاثاء: '1م2 ف1', الأربعاء: '1م4 ف1', الخميس: '1م5 ف1' } },
+  { id: 'r2', time: '09:00 - 10:00', cells: { الأحد: '1م2', الإثنين: '1م1 ف1', الثلاثاء: '1م2 ف2', الأربعاء: '1م4 ف2', الخميس: '1م5 ف2' } },
+  { id: 'r3', time: '10:00 - 11:00', cells: { الأحد: '1م3', الإثنين: '1م1 ف2', الثلاثاء: '1م3 ف1', الأربعاء: '', الخميس: '' } },
+  { id: 'r4', time: '11:00 - 12:00', cells: { الأحد: '1م4', الإثنين: '', الثلاثاء: '1م3 ف2', الأربعاء: '', الخميس: '' } },
   { id: 'r5', time: '13:30 - 14:30', cells: createEmptyDayCells() },
   { id: 'r6', time: '14:30 - 15:30', cells: createEmptyDayCells() },
   { id: 'r7', time: '15:30 - 16:30', cells: createEmptyDayCells() },
@@ -368,13 +375,13 @@ function formatDateToIsoString(d: Date): string {
   return d.toISOString().split('T')[0];
 }
 
-/** تاريخ افتراضي محلي للدفتر؛ لا يقرأ إعدادات التدرج السنوي ولا يكتب إليها. */
+/** تاريخ افتراضي محلي للدفتر (أحد الأسبوع الأول للدخول المدرسي)؛ لا يكتب إلى إعدادات التدرج السنوي. */
 function getDefaultNotebookStartDate(schoolYear: string): string {
   const match = String(schoolYear || '').match(/(20\d{2})/);
   const year = match ? Number(match[1]) : new Date().getFullYear();
   if (year === 2024) return '2024-09-22';
   if (year === 2025) return '2025-09-21';
-  if (year === 2026) return '2026-09-21';
+  if (year === 2026) return '2026-09-20';
   const date = new Date(year, 8, 20, 12, 0, 0);
   while (date.getDay() !== 0) date.setDate(date.getDate() + 1);
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
@@ -624,11 +631,27 @@ function buildHierarchicalContent(
     addLine('المشكلة المطروحة', row.moshkila);
   }
 
-  // 5. الأنشطة والتعلمات المنجزة
-  if (activities.length) {
-    addLine('الأنشطة', activities.join(' + '));
+  // 5. الأنشطة والتعلمات المنجزة (مع تنقية الأسطر التي تكرر الميدان أو المقطع أو المورد حرفياً)
+  const stripRepeatedHierarchy = (text: string) =>
+    text
+      .split('\n')
+      .map((line) => line.trim())
+      .filter((line) => {
+        if (!line) return false;
+        if (currentMawrid && line === currentMawrid) return false;
+        if (currentMaqta && line === currentMaqta) return false;
+        if (currentMidan && (line === currentMidan || line === `الميدان الأول: ${currentMidan}` || line === `الميدان الثاني: ${currentMidan}`)) {
+          return false;
+        }
+        return true;
+      })
+      .join('\n');
+
+  const cleanedActivities = activities.map(stripRepeatedHierarchy).filter(Boolean);
+  if (cleanedActivities.length) {
+    addLine('الأنشطة', cleanedActivities.join(' + '));
   } else if (row.content) {
-    addLine('النشاط المنجز', row.content);
+    addLine('النشاط المنجز', stripRepeatedHierarchy(row.content) || row.content);
   }
 
   // 6. إرساء المورد والتقويم (إن وجدا لهذه الحصة)
@@ -700,19 +723,12 @@ const mergeGeneratedWithPreservedRows = (
     merged.set(rowKey(row), row);
   });
 
-  return Array.from(merged.values())
-    .filter((row) => {
+  return orderLogbookRowsByProgression(
+    Array.from(merged.values()).filter((row) => {
       return !startDate || isLogbookRowOnOrAfter(row.dateStr || '', startDate);
-    })
-    .sort((a, b) => {
-      const dateA = (a.dateStr || '').split(' ')[0] || (a.dateStr || '');
-      const dateB = (b.dateStr || '').split(' ')[0] || (b.dateStr || '');
-      return (
-        dateA.localeCompare(dateB) ||
-        (a.time || '').localeCompare(b.time || '') ||
-        (a.section || '').localeCompare(b.section || '')
-      );
-    });
+    }),
+    'progression'
+  );
 };
 
 interface DailyLogbookAudit {
@@ -894,9 +910,7 @@ export const DailyLogbook: React.FC<DailyLogbookProps> = ({
   const [recalled1amBundle, setRecalled1amBundle] = useState<ActivityRecallBundle | null>(null);
 
   useEffect(() => {
-    if (initialOpenTimetable) {
-      setIsTimetableModalOpen(true);
-    }
+    setIsTimetableModalOpen(Boolean(initialOpenTimetable));
   }, [initialOpenTimetable]);
 
   // Holidays with date ranges (من تاريخ إلى تاريخ)
@@ -933,6 +947,15 @@ export const DailyLogbook: React.FC<DailyLogbookProps> = ({
     return {};
   });
   const [orientation, setOrientation] = useState<'portrait' | 'landscape'>('portrait');
+  const [sessionSortMode, setSessionSortMode] = useState<LogbookSessionSortMode>(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem('daftar_table_v2027') || '{}');
+      return saved.sessionSortMode === 'chronological' ? 'chronological' : 'progression';
+    } catch {
+      return 'progression';
+    }
+  });
+  const [isSetupPanelOpen, setIsSetupPanelOpen] = useState<boolean>(false);
   const [pageTemplate, setPageTemplate] = useState<'standard' | 'teal'>(() => {
     try { return localStorage.getItem('logbook_page_template') === 'teal' ? 'teal' : 'standard'; } catch { return 'standard'; }
   });
@@ -940,25 +963,32 @@ export const DailyLogbook: React.FC<DailyLogbookProps> = ({
   useEffect(() => { try { localStorage.setItem('logbook_page_template', pageTemplate); } catch {} }, [pageTemplate]);
   const pageDimensions = getPageDimensions(orientation);
 
-  // تاريخ بداية الدفتر: يقرأ من بيانات الدفتر المحفوظة فقط، أو من تاريخ الدخول الافتراضي للسنة الدراسية.
-  // لا يقع أبداً في خطأ تاريخ تسجيل الدخول (new Date) ولا يعتمد على التدرج السنوي.
+  // تاريخ بداية الدفتر: يقرأ من بيانات الدفتر المولّدة صراحةً، أو من أحد أول أسبوع فعلي في التدرج للمستويات المسندة.
   const [startDate, setStartDate] = useState<string>(() => {
     try {
       const item = localStorage.getItem('daftar_table_v2027');
       if (item) {
         const parsed = JSON.parse(item);
-        if (typeof parsed.startDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(parsed.startDate)) {
+        if (
+          parsed.explicitlyGeneratedByUser_v2 === true &&
+          typeof parsed.startDate === 'string' &&
+          /^\d{4}-\d{2}-\d{2}$/.test(parsed.startDate)
+        ) {
           return parsed.startDate;
         }
       }
     } catch {}
-    return getDefaultNotebookStartDate(config.schoolYear || '2026-2027');
+    return resolveProgressionAlignedStartDate({
+      schoolYear: config.schoolYear || '2026-2027',
+      gridRows,
+    });
   });
 
   const [sequenceStartDate, setSequenceStartDate] = useState<string>(() => {
     try {
       const saved = JSON.parse(localStorage.getItem('daftar_table_v2027') || '{}');
       if (
+        saved.explicitlyGeneratedByUser_v2 === true &&
         typeof saved.sequenceStartDate === 'string' &&
         /^\d{4}-\d{2}-\d{2}$/.test(saved.sequenceStartDate) &&
         typeof saved.startDate === 'string' &&
@@ -966,17 +996,33 @@ export const DailyLogbook: React.FC<DailyLogbookProps> = ({
       ) {
         return saved.sequenceStartDate;
       }
-      if (typeof saved.startDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(saved.startDate)) {
+      if (
+        saved.explicitlyGeneratedByUser_v2 === true &&
+        typeof saved.startDate === 'string' &&
+        /^\d{4}-\d{2}-\d{2}$/.test(saved.startDate)
+      ) {
         return saved.startDate;
       }
     } catch {}
-    return getDefaultNotebookStartDate(config.schoolYear || '2026-2027');
+    return startDate;
   });
   const [archivedRows, setArchivedRows] = useState<LogEntry[]>(() => {
     try {
       const saved = JSON.parse(localStorage.getItem('daftar_table_v2027') || '{}');
-      return Array.isArray(saved.archivedRows) ? saved.archivedRows : [];
+      const prevArchived = Array.isArray(saved.archivedRows) ? saved.archivedRows : [];
+      const prevRows = Array.isArray(saved.rows) ? saved.rows : [];
+      return collectPreservedRows(prevArchived, prevRows);
     } catch { return []; }
+  });
+
+  // لا تظهر صفحات الحصص اليومية إلا بعد ضغط الأستاذ صراحةً على زر التوليد.
+  const [hasGeneratedPages, setHasGeneratedPages] = useState<boolean>(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem('daftar_table_v2027') || '{}');
+      return Boolean(saved.explicitlyGeneratedByUser_v2 === true && Array.isArray(saved.rows) && saved.rows.length > 0);
+    } catch {
+      return false;
+    }
   });
 
   // Exclusive end of the generated range, persisted even for a holiday-only week.
@@ -986,13 +1032,14 @@ export const DailyLogbook: React.FC<DailyLogbookProps> = ({
     } catch { return getGeneratedThrough(startDate, {}); }
   });
 
-  // Generated Daily Log Entries
+  // Generated Daily Log Entries — تبقى فارغة قبل التوليد اليدوي؛ تظهر الصفحتان 1 و2 فقط.
   const [rows, setRows] = useState<LogEntry[]>(() => {
     try {
       const item = localStorage.getItem('daftar_table_v2027');
       if (item) {
         const parsed = JSON.parse(item);
         if (
+          parsed.explicitlyGeneratedByUser_v2 === true &&
           parsed.logbookDataVersion === LOGBOOK_DATA_VERSION &&
           Array.isArray(parsed.rows)
         ) {
@@ -1008,13 +1055,7 @@ export const DailyLogbook: React.FC<DailyLogbookProps> = ({
         }
       }
     } catch {}
-    return generateAnnualLogbookWeek({
-      startDate: startDate || getDefaultNotebookStartDate(config.schoolYear || '2026-2027'),
-      gridRows,
-      holidays: [],
-      plan: readAnnualPlan(config.schoolYear || '2026-2027'),
-      schoolYear: config.schoolYear || '2026-2027',
-    }).rows;
+    return [];
   });
 
   const handleUpdateLogbookRow = (rowId: string, updates: Partial<LogEntry>) => {
@@ -1097,10 +1138,11 @@ export const DailyLogbook: React.FC<DailyLogbookProps> = ({
           attendance: entry.attendance,
           note: [statusLabels[manualLessonStatus], manualLessonNote.trim()].filter(Boolean).join(' — '),
         };
-        return updated.sort((a, b) => a.dateStr.localeCompare(b.dateStr) || getTimeRank(a.time) - getTimeRank(b.time) || a.time.localeCompare(b.time));
+        return orderLogbookRowsByProgression(updated, sessionSortMode);
       }
-      return [...current, entry].sort((a, b) => a.dateStr.localeCompare(b.dateStr) || getTimeRank(a.time) - getTimeRank(b.time) || a.time.localeCompare(b.time));
+      return orderLogbookRowsByProgression([...current, entry], sessionSortMode);
     });
+    setHasGeneratedPages(true);
     setIsAddLessonModalOpen(false);
     setManualLessonContent('');
     setManualLessonNote('');
@@ -1189,24 +1231,6 @@ export const DailyLogbook: React.FC<DailyLogbookProps> = ({
           setUnitSessionsMap(parsed.unitSessionsMap);
         }
 
-        const restoredStartDate =
-          typeof parsed.startDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(parsed.startDate)
-            ? parsed.startDate
-            : startDate;
-        // تاريخ بداية الدفتر يحكم تسلسل الحصص: أي مرجع تسلسل محفوظ يخالفه
-        // يُصحَّح إليه، فلا تُولَّد الصفحات من تاريخ الدخول المدرسي بعد اختيار تاريخ آخر.
-        const restoredSequenceStartDate =
-          typeof parsed.sequenceStartDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(parsed.sequenceStartDate)
-            ? parsed.sequenceStartDate
-            : restoredStartDate;
-        const alignedSequenceStartDate = restoredSequenceStartDate === restoredStartDate ? restoredSequenceStartDate : restoredStartDate;
-
-        setStartDate(restoredStartDate);
-        setSequenceStartDate(alignedSequenceStartDate);
-        if (Array.isArray(parsed.archivedRows)) setArchivedRows(parsed.archivedRows);
-        setGeneratedThrough(getGeneratedThrough(restoredStartDate, parsed));
-        if (parsed.orientation === 'portrait' || parsed.orientation === 'landscape') setOrientation(parsed.orientation);
-
         let effectiveGrid = gridRows;
         if (parsed.gridRows && Array.isArray(parsed.gridRows)) {
           const valid: TimetableGridRow[] = [];
@@ -1226,54 +1250,63 @@ export const DailyLogbook: React.FC<DailyLogbookProps> = ({
           }
         }
 
-        let hasValidRows = false;
-        if (
-          parsed.logbookDataVersion === LOGBOOK_DATA_VERSION &&
-          parsed.rows &&
-          Array.isArray(parsed.rows)
-        ) {
-          const normalized = normalizeDailyLogbookRows(
-            restoredStartDate ? parsed.rows.filter((r: LogEntry) => isLogbookRowOnOrAfter(r.dateStr || '', restoredStartDate)) : parsed.rows,
-            CURRICULUM_DATABASE
-          );
-          setRows(restoredStartDate ? normalized.filter((r) => isLogbookRowOnOrAfter(r.dateStr || '', restoredStartDate)) : normalized);
-          hasValidRows = true;
+        const wasExplicitlyGenerated = Boolean(parsed.explicitlyGeneratedByUser_v2 === true);
+        const alignedDefaultStart = resolveProgressionAlignedStartDate({
+          schoolYear: config.schoolYear || '2026-2027',
+          gridRows: effectiveGrid,
+        });
+        const restoredStartDate =
+          wasExplicitlyGenerated &&
+          typeof parsed.startDate === 'string' &&
+          /^\d{4}-\d{2}-\d{2}$/.test(parsed.startDate)
+            ? parsed.startDate
+            : alignedDefaultStart;
+        const restoredSequenceStartDate =
+          wasExplicitlyGenerated &&
+          typeof parsed.sequenceStartDate === 'string' &&
+          /^\d{4}-\d{2}-\d{2}$/.test(parsed.sequenceStartDate)
+            ? parsed.sequenceStartDate
+            : restoredStartDate;
+        const alignedSequenceStartDate = restoredSequenceStartDate === restoredStartDate ? restoredSequenceStartDate : restoredStartDate;
+
+        setStartDate(restoredStartDate);
+        setSequenceStartDate(alignedSequenceStartDate);
+        const preservedManual = collectPreservedRows(
+          Array.isArray(parsed.archivedRows) ? parsed.archivedRows : [],
+          Array.isArray(parsed.rows) ? parsed.rows : []
+        );
+        setArchivedRows(preservedManual);
+        setGeneratedThrough(getGeneratedThrough(restoredStartDate, wasExplicitlyGenerated ? parsed : {}));
+        if (parsed.orientation === 'portrait' || parsed.orientation === 'landscape') setOrientation(parsed.orientation);
+        if (parsed.sessionSortMode === 'progression' || parsed.sessionSortMode === 'chronological') {
+          setSessionSortMode(parsed.sessionSortMode);
         }
 
-        if (!hasValidRows) {
-          const targetGrid = effectiveGrid;
-
-          const generatedRows = generateAnnualLogbookWeek({
-            startDate: restoredStartDate,
-            gridRows: targetGrid,
-            holidays: parsed.holidays || holidays,
-            plan: readAnnualPlan(config.schoolYear || '2026-2027'),
-            schoolYear: config.schoolYear || '2026-2027',
-          }).rows;
-          const fresh = mergeGeneratedWithPreservedRows(generatedRows, parsed.rows, restoredStartDate);
-          setRows(fresh);
-          const dataToSave = {
-            logbookDataVersion: LOGBOOK_DATA_VERSION,
-            wilaya: parsed.wilaya || wilaya,
-            school: parsed.school || school,
-            teacher: parsed.teacher || teacher,
-            subject: parsed.subject ?? subject,
-            showSubjectInHeader: parsed.showSubjectInHeader ?? showSubjectInHeader,
-            showYearInHeader: parsed.showYearInHeader ?? showYearInHeader,
-            gridRows: targetGrid,
-            holidays: parsed.holidays || holidays,
-            rows: fresh,
-            archivedRows: parsed.archivedRows || [],
-            sequenceStartDate: restoredSequenceStartDate,
-            startDate: restoredStartDate,
-            period: 'أسبوع',
-            sessionsPerActivity: restoredSessionsPerActivity,
-            unitSessionsMap: restoredUnitSessionsMap,
-            orientation: parsed.orientation || orientation,
-          };
-          try {
-            localStorage.setItem('daftar_table_v2027', JSON.stringify(dataToSave));
-          } catch {}
+        if (wasExplicitlyGenerated && Array.isArray(parsed.rows) && parsed.rows.length > 0) {
+          if (parsed.logbookDataVersion === LOGBOOK_DATA_VERSION) {
+            const normalized = normalizeDailyLogbookRows(
+              restoredStartDate ? parsed.rows.filter((r: LogEntry) => isLogbookRowOnOrAfter(r.dateStr || '', restoredStartDate)) : parsed.rows,
+              CURRICULUM_DATABASE
+            );
+            const filtered = restoredStartDate ? normalized.filter((r) => isLogbookRowOnOrAfter(r.dateStr || '', restoredStartDate)) : normalized;
+            setRows(orderLogbookRowsByProgression(filtered, parsed.sessionSortMode === 'chronological' ? 'chronological' : 'progression'));
+            setHasGeneratedPages(filtered.length > 0);
+          } else {
+            const generatedRows = generateAnnualLogbookWeek({
+              startDate: restoredStartDate,
+              gridRows: effectiveGrid,
+              holidays: parsed.holidays || holidays,
+              plan: readAnnualPlan(config.schoolYear || '2026-2027'),
+              schoolYear: config.schoolYear || '2026-2027',
+            }).rows;
+            const fresh = mergeGeneratedWithPreservedRows(generatedRows, parsed.rows, restoredStartDate);
+            setRows(fresh);
+            setHasGeneratedPages(fresh.length > 0);
+          }
+        } else {
+          // قبل ضغط الأستاذ على التوليد لا تُعرض صفحات الحصص؛ تبقى الصفحتان 1 و2 فقط.
+          setRows([]);
+          setHasGeneratedPages(false);
         }
       } catch {
         // ignore malformed storage
@@ -1285,22 +1318,6 @@ export const DailyLogbook: React.FC<DailyLogbookProps> = ({
           JSON.stringify({ backedUpAt: new Date().toISOString(), keys: backupBundle })
         );
       } catch {}
-    }
-
-    if (!localStorage.getItem('daftar_table_v2027')) {
-      const effectiveStart = startDate || getDefaultNotebookStartDate(config.schoolYear || '2026-2027');
-      const result = generateAnnualLogbookWeek({
-        startDate: effectiveStart,
-        gridRows,
-        holidays,
-        plan: readAnnualPlan(config.schoolYear || '2026-2027'),
-        schoolYear: config.schoolYear || '2026-2027',
-      });
-      const fresh = result.rows;
-      setAnnualWarnings(result.warnings);
-      if (fresh.length > 0) {
-        setRows(fresh);
-      }
     }
   };
 
@@ -1317,9 +1334,12 @@ export const DailyLogbook: React.FC<DailyLogbookProps> = ({
   // Save to localStorage on change
   useEffect(() => {
     if (!storageLoaded) return;
-    const filteredRows = startDate ? rows.filter((r) => isLogbookRowOnOrAfter(r.dateStr || '', startDate)) : rows;
+    const filteredRows = hasGeneratedPages
+      ? (startDate ? rows.filter((r) => isLogbookRowOnOrAfter(r.dateStr || '', startDate)) : rows)
+      : [];
     const dataToSave = {
       logbookDataVersion: LOGBOOK_DATA_VERSION,
+      explicitlyGeneratedByUser_v2: hasGeneratedPages && filteredRows.length > 0,
       wilaya,
       school,
       teacher,
@@ -1337,12 +1357,13 @@ export const DailyLogbook: React.FC<DailyLogbookProps> = ({
       sessionsPerActivity,
       unitSessionsMap,
       orientation,
+      sessionSortMode,
     };
     localStorage.setItem('daftar_table_v2027', JSON.stringify(dataToSave));
     if ((window as any).syncToCloud) {
       (window as any).syncToCloud('logbook', dataToSave);
     }
-  }, [wilaya, school, teacher, subject, config.schoolYear, showSubjectInHeader, showYearInHeader, gridRows, holidays, rows, startDate, period, sessionsPerActivity, unitSessionsMap, orientation, storageLoaded, archivedRows, sequenceStartDate, generatedThrough]);
+  }, [wilaya, school, teacher, subject, config.schoolYear, showSubjectInHeader, showYearInHeader, gridRows, holidays, rows, hasGeneratedPages, startDate, period, sessionsPerActivity, unitSessionsMap, orientation, sessionSortMode, storageLoaded, archivedRows, sequenceStartDate, generatedThrough]);
 
   // Keyboard navigation for preview modal
   useEffect(() => {
@@ -1574,21 +1595,35 @@ export const DailyLogbook: React.FC<DailyLogbookProps> = ({
     showToast(options.newStatus === 'postponed' ? 'تم تأشير الحصة مؤجلة؛ لا تُرحّل تلقائياً لأن توزيعها مرتبط بأسبوع التدرج السنوي.' : 'تم تحديث حالة الحصة');
   };
 
-  // توليد نافذة أسبوعية من التدرج السنوي لكل مستوى
+  // توليد نافذة أسبوعية من التدرج السنوي لكل مستوى (عند الضغط الصريح على زر التوليد فقط)
   const handleGenerateSmartLogbook = () => {
     if (!startDate) {
       displayUserAlert('يرجى تحديد تاريخ بداية الدفتر أولاً.');
       return;
     }
-    const effectiveStart = startDate;
-    const fresh = generateAndApplyLogbook(effectiveStart, period, sessionsPerActivity);
+    let effectiveStart = startDate;
+    let fresh = generateAndApplyLogbook(effectiveStart, period, sessionsPerActivity, gridRows, effectiveStart, unitSessionsMap, true);
+    if (fresh.length === 0) {
+      const alignedFirstWeek = resolveProgressionAlignedStartDate({
+        schoolYear: config.schoolYear || '2026-2027',
+        gridRows,
+      });
+      // إذا كان تاريخ الدخول المختار قبل أول أسبوع فعلي في تدرج المستويات المسندة (مثلاً 1م يبدأ 2026-09-27)، نضبط البداية لأول أسبوع فعلي في التدرج.
+      if (alignedFirstWeek && effectiveStart < alignedFirstWeek) {
+        effectiveStart = alignedFirstWeek;
+        setStartDate(alignedFirstWeek);
+        setSequenceStartDate(alignedFirstWeek);
+        fresh = generateAndApplyLogbook(alignedFirstWeek, period, sessionsPerActivity, gridRows, alignedFirstWeek, unitSessionsMap, true);
+      }
+    }
     if (fresh.length > 0) {
-      showToast(`تم توليد الدفتر انطلاقاً من ${effectiveStart} (${fresh.length} حصة) بنجاح 🇩🇿`);
+      setHasGeneratedPages(true);
+      showToast(`تم توليد الدفتر حسب التدرجات انطلاقاً من ${effectiveStart} (${fresh.length} حصة) بنجاح 🇩🇿`);
       setTimeout(() => {
         document.getElementById('pages-start')?.scrollIntoView({ behavior: 'smooth' });
       }, 100);
     } else {
-      showToast('لا توجد حصص في هذا الأسبوع. تحقق من استعمال الزمن أو العطل، أو ولّد الأسبوع التالي.');
+      showToast('لا توجد حصص في هذا الأسبوع. تحقق من استعمال الزمن أو العطل، أو اختر أسبوعاً آخر.');
     }
   };
 
@@ -1600,14 +1635,19 @@ export const DailyLogbook: React.FC<DailyLogbookProps> = ({
     }
     const next = generatedThrough;
     const fresh = generateAndApplyLogbook(next, period, sessionsPerActivity, gridRows, sequenceStartDate || startDate);
+    setHasGeneratedPages(true);
     showToast(fresh.length
-      ? `تمت إضافة الأسبوع من ${next} (${fresh.length} حصة) مع الحفاظ على الأسابيع السابقة.`
+      ? `تمت إضافة الأسبوع من ${next} (${fresh.length} حصة) مرتبة حسب التدرج مع الحفاظ على الأسابيع السابقة.`
       : `لا توجد حصص في الأسبوع من ${next}؛ تم حفظ الأسبوع ويمكن متابعة الأسبوع التالي.`);
   };
 
   // Explicitly refresh generated slots without discarding manual edits or unmatched old data.
   const handleSyncAnnualPlan = () => {
     if (!startDate || !generatedThrough) return;
+    if (!hasGeneratedPages) {
+      showToast('قم بتوليد الدفتر أولاً ثم استخدم المزامنة عند تعديل التدرج السنوي.');
+      return;
+    }
     if (!window.confirm('تحديث الحصص المولّدة من التدرج السنوي؟ ستبقى التعديلات اليدوية والحصص غير المطابقة كما هي.')) return;
     const plan = readAnnualPlan(config.schoolYear || '2026-2027');
     const updated: LogEntry[] = [];
@@ -1622,56 +1662,14 @@ export const DailyLogbook: React.FC<DailyLogbookProps> = ({
     if (cursor < generatedThrough) warnings.add('تم تحديث أول 104 أسابيع فقط؛ تحقق من نطاق الدفتر المحفوظ.');
     const archive = collectPreservedRows(archivedRows, rows);
     setArchivedRows(archive);
-    setRows(mergeAnnualSynchronizedRows(rows, updated));
+    setRows(orderLogbookRowsByProgression(mergeAnnualSynchronizedRows(rows, updated), sessionSortMode));
     setAnnualWarnings([...warnings]);
     showToast(`تمت مزامنة ${updated.length} خانة مطابقة مع التدرج السنوي، مع الاحتفاظ بالتعديلات اليدوية.`);
   };
 
-  // ضمان وجود حصص لتفعيل التصدير دائماً دون تعطيل أو رسائل خطأ
+  // لا نولّد صفحات الحصص تلقائياً عند التصدير؛ قبل التوليد تُصدَّر الصفحة الأولى والثانية فقط.
   const ensureRowsForExport = (): LogEntry[] => {
-    if (!startDate) {
-      displayUserAlert('يرجى تحديد تاريخ بداية الدفتر أولاً.');
-      return [];
-    }
-    if (rows.length > 0) return rows;
-    showToast('جاري تجهيز حصص الدفتر تلقائياً للتصدير...');
-    const effectiveStart = startDate;
-    const result = generateAnnualLogbookWeek({
-      startDate: effectiveStart,
-      gridRows,
-      holidays,
-      plan: readAnnualPlan(config.schoolYear || '2026-2027'),
-      schoolYear: config.schoolYear || '2026-2027',
-    });
-    const fresh = result.rows;
-    setAnnualWarnings(result.warnings);
-    if (fresh.length > 0) {
-      setRows(fresh);
-      try {
-        const dataToSave = {
-          logbookDataVersion: LOGBOOK_DATA_VERSION,
-          wilaya,
-          school,
-          teacher,
-          subject,
-          showSubjectInHeader,
-          showYearInHeader,
-          gridRows,
-          holidays,
-          rows: fresh,
-          archivedRows,
-          sequenceStartDate: sequenceStartDate || effectiveStart,
-          startDate: effectiveStart,
-          period: period || 'سنة',
-          sessionsPerActivity,
-          unitSessionsMap,
-          orientation,
-        };
-        localStorage.setItem('daftar_table_v2027', JSON.stringify(dataToSave));
-      } catch {}
-      return fresh;
-    }
-    return [];
+    return hasGeneratedPages ? orderedRows : [];
   };
 
   // حفظ استعمال الزمن في التخزين المحلي وتحديث الأقسام المسندة في إعدادات الأستاذ
@@ -1819,18 +1817,14 @@ export const DailyLogbook: React.FC<DailyLogbookProps> = ({
     }, 400);
   };
 
-  // تفعيل تصدير Word للدفتر اليومي دون أي تعطل
+  // تفعيل تصدير Word للدفتر اليومي (يصدّر الصفحتين 1 و2 قبل التوليد، وكامل الدفتر بعد التوليد)
   const handleExportWord = async () => {
     const activeRows = ensureRowsForExport();
-    if (activeRows.length === 0) {
-      showToast('يرجى التأكد من برمجة حصة واحدة على الأقل في استعمال الزمن لتصدير Word');
-      return;
-    }
 
     const runExport = async (allowFallback: boolean) => {
       showToast('جاري تصدير الدفتر كملف Word قابل للتعديل...');
-      const exportRows = orderedRows.length > 0 ? orderedRows : activeRows;
-      const exportPages = paginatedA4Pages.length > 0 ? paginatedA4Pages : undefined;
+      const exportRows = activeRows;
+      const exportPages = visiblePaginatedA4Pages.length > 0 ? visiblePaginatedA4Pages : undefined;
       const blob = await generateLogbookDocx(
         exportRows,
         config,
@@ -1884,11 +1878,6 @@ export const DailyLogbook: React.FC<DailyLogbookProps> = ({
   // تفعيل طباعة الدفتر اليومي
   const handlePrintLogbook = async () => {
     try {
-      const activeRows = ensureRowsForExport();
-      if (activeRows.length === 0) {
-        showToast('يرجى التأكد من برمجة حصة واحدة على الأقل في استعمال الزمن');
-        return;
-      }
       setShowEmptyWarning(false);
       if (!isPreviewModalOpen || previewMode !== 'all') {
         setPreviewMode('all');
@@ -1941,12 +1930,7 @@ export const DailyLogbook: React.FC<DailyLogbookProps> = ({
   // تفعيل تصدير PDF للدفتر اليومي
   const handleExportPdf = async () => {
     try {
-      const activeRows = ensureRowsForExport();
-      if (activeRows.length === 0) {
-        showToast('يرجى التأكد من برمجة حصة واحدة على الأقل في استعمال الزمن لتصدير PDF');
-        return;
-      }
-      showToast('جاري تحضير كافة صفحات الدفتر اليومي للتصدير...');
+      showToast('جاري تحضير صفحات الدفتر اليومي للتصدير...');
       if (!isPreviewModalOpen || previewMode !== 'all') {
         setPreviewMode('all');
         setIsPreviewModalOpen(true);
@@ -1998,17 +1982,12 @@ export const DailyLogbook: React.FC<DailyLogbookProps> = ({
   };
 
   const orderedRows = useMemo(
-    () =>
-      [...rows].sort(
-        (a, b) =>
-          (a.dateStr || '').localeCompare(b.dateStr || '') ||
-          getTimeMinutes(a.time || '') - getTimeMinutes(b.time || '') ||
-          (a.section || '').localeCompare(b.section || '')
-      ),
-    [rows]
+    () => (hasGeneratedPages ? orderLogbookRowsByProgression(rows, sessionSortMode) : []),
+    [rows, hasGeneratedPages, sessionSortMode]
   );
 
   const paginatedA4Pages = useMemo<LogbookA4Page<LogEntry>[]>(() => {
+    if (!hasGeneratedPages || orderedRows.length === 0) return [];
     return paginateLogbookEntries({
       rows: orderedRows,
       orientation,
@@ -2017,9 +1996,10 @@ export const DailyLogbook: React.FC<DailyLogbookProps> = ({
       findPreviousComparable: findPreviousComparableCurriculumRow,
       getWeekKey: getSchoolWeekKey,
     });
-  }, [orderedRows, orientation, pageTemplate]);
+  }, [hasGeneratedPages, orderedRows, orientation, pageTemplate]);
 
-  const paginatedPages = useMemo(() => paginatedA4Pages.map((p) => p.rows), [paginatedA4Pages]);
+  const visiblePaginatedA4Pages = paginatedA4Pages;
+  const paginatedPages = useMemo(() => visiblePaginatedA4Pages.map((p) => p.rows), [visiblePaginatedA4Pages]);
 
   const levelDistributionSummary = useMemo(() => {
     const counts: Record<string, number> = {};
@@ -2852,794 +2832,589 @@ export const DailyLogbook: React.FC<DailyLogbookProps> = ({
         }
       `}</style>
 
-      {/* Algerian Flag Ribbon at Top */}
-      <FlagRibbon />
-
-      {/* Header Banner */}
-      <header className="bg-white border-b border-zinc-200">
-        <div className="max-w-[1600px] mx-auto px-4 md:px-8 py-4 md:py-6">
-          <div className="flex flex-col md:flex-row md:items-start md:justify-between gap-4">
-            <div className="space-y-1">
-              <div className="flex items-center gap-2 text-[13px] md:text-[15px] font-bold text-zinc-700">
-                <span className="text-[18px]">🇩🇿</span> الجمهورية الجزائرية الديمقراطية الشعبية
-              </div>
-              <div className="text-[13px] font-medium text-zinc-600 pr-7">وزارة التربية الوطنية</div>
-              <div className="flex flex-wrap gap-2 mt-3 text-[12px] md:text-[13px] leading-6">
-                <span className="inline-flex items-center gap-1 bg-zinc-50 border border-zinc-200 px-2 py-1 rounded">
-                  مديرية التربية لولاية:{' '}
-                  <input
-                    value={wilaya}
-                    onChange={(e) => setWilaya(e.target.value)}
-                    className="bg-transparent border-b border-dashed border-zinc-400 outline-none min-w-[90px] font-bold text-zinc-800"
-                    placeholder="الولاية"
-                  />
+      {/* Modern Unified Logbook Workspace (No Legacy Duplicate Header or Sidebar) */}
+      <div className="max-w-7xl mx-auto px-3 sm:px-6 py-4 md:py-6 space-y-4">
+        {/* Top Streamlined Control Bar */}
+        <section className="no-print bg-white rounded-2xl border border-[#dce7e2] p-4 shadow-xs space-y-3.5">
+          <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-4">
+            {/* Right: Title & Assigned Levels Summary */}
+            <div className="space-y-1 min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <h1 className="text-lg sm:text-xl font-black text-[#0b1f1c] tracking-tight">
+                  الدفتر اليومي للأستاذ
+                </h1>
+                <span className="inline-flex items-center gap-1 bg-[#eef5f2] border border-[#cfe3dc] text-[#0a5f51] px-2.5 py-0.5 rounded-full text-[11px] font-extrabold">
+                  {totalFilledTimetableSlots} حصة/أسبوع
                 </span>
-                <span className="inline-flex items-center gap-1 bg-zinc-50 border border-zinc-200 px-2 py-1 rounded">
-                  المتوسطة:{' '}
-                  <input
-                    value={school}
-                    onChange={(e) => setSchool(e.target.value)}
-                    className="bg-transparent border-b border-dashed border-zinc-400 outline-none min-w-[120px] font-bold text-zinc-800"
-                    placeholder="المتوسطة"
-                  />
-                </span>
-                <span className="inline-flex items-center gap-1 bg-zinc-50 border border-zinc-200 px-2 py-1 rounded">
-                  الأستاذ(ة):{' '}
-                  <input
-                    value={teacher}
-                    onChange={(e) => setTeacher(e.target.value)}
-                    className="bg-transparent border-b border-dashed border-zinc-400 outline-none min-w-[110px] font-bold text-zinc-800"
-                    placeholder="الاسم"
-                  />
-                </span>
-                <span className="inline-flex items-center gap-1 bg-[#064e3b] text-white px-2 py-1 rounded font-bold">
-                  المادة: العلوم الطبيعية
-                </span>
-                <span className="inline-flex items-center gap-1 bg-zinc-900 text-white px-2 py-1 rounded font-bold">
-                  السنة: {config.schoolYear || ''}
-                </span>
-              </div>
-            </div>
-
-            <div className="text-right">
-              <h1 className="text-[22px] md:text-[28px] font-[800] tracking-tight leading-none text-zinc-900">
-                الدفتر الرقمي للأستاذ - استعمال زمن جدولي
-              </h1>
-              <p className="text-[13px] font-bold text-[#159a8c] mt-1">
-                مرتبط بصفوف التدرج السنوي المحفوظ لكل مستوى وأسبوع دراسي
-              </p>
-              <p className="text-[11px] text-zinc-500 mt-1">
-                A4 • توزيع ذكي حسب الحجم الساعي • احترام تام للتسلسل البيداغوجي • تاريخ انطلاق ثابت ومحفوظ
-              </p>
-            </div>
-          </div>
-        </div>
-        <div className="w-full h-1 flex">
-          <div className="flex-1 bg-[#006233]" />
-          <div className="flex-1 bg-[#D21034]" />
-        </div>
-      </header>
-
-      {/* Main Grid: Sidebar + Printable Pages */}
-      <div className="max-w-[1600px] mx-auto grid grid-cols-1 lg:grid-cols-[380px_1fr] xl:grid-cols-[420px_1fr] gap-0">
-        {/* Sidebar Controls */}
-        <aside className="no-print bg-white lg:border-l border-zinc-200 lg:min-h-[calc(100vh-120px)]">
-          <div className="p-4 md:p-5 space-y-6">
-            
-            {/* Dynamic Assigned Levels Detection Banner */}
-            <div className="rounded-xl border-2 border-[#064e3b]/20 bg-gradient-to-br from-[#f0fdf4] to-[#e8f5e9] p-4 shadow-sm">
-              <div className="flex items-center justify-between gap-2 mb-2 pb-2 border-b border-emerald-200">
-                <div className="flex items-center gap-2 text-[13px] font-extrabold text-[#064e3b]">
-                  <GraduationCap className="w-4 h-4 text-[#16a34a]" />
-                  <span>المستويات المسندة للأستاذ (مكتشفة تلقائياً):</span>
-                </div>
-                <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-300">
-                  {assignedLevels.length} مستويات
-                </span>
-              </div>
-
-              {assignedLevels.length === 0 ? (
-                <div className="text-[12px] text-amber-800 bg-amber-50 border border-amber-200 rounded-lg p-2.5 leading-relaxed font-medium">
-                  ⚠️ لم يتم إسناد أي قسم بعد في استعمال الزمن أدناه. أدخل قسماً (مثل 1م1 أو 4م2) لتفعيله آلياً في الدفتر.
-                </div>
-              ) : (
-                <div className="space-y-2">
-                  <div className="flex flex-wrap gap-1.5">
-                    {assignedLevels.map((lvl) => (
-                      <span
-                        key={lvl}
-                        className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[12px] font-extrabold border shadow-2xs ${
-                          lvl === '4م'
-                            ? 'bg-red-50 border-red-300 text-red-800'
-                            : lvl === '3م'
-                            ? 'bg-amber-50 border-amber-300 text-amber-800'
-                            : lvl === '2م'
-                            ? 'bg-blue-50 border-blue-300 text-blue-800'
-                            : 'bg-emerald-50 border-emerald-300 text-emerald-800'
-                        }`}
-                      >
-                        <CheckCircle2 className="w-3.5 h-3.5" />
-                        <span>{LEVEL_NAMES_MAP[lvl]}</span>
-                        <span className="text-[10px] font-normal opacity-80">
-                          (تدرج سنوي)
-                        </span>
-                      </span>
-                    ))}
-                  </div>
-
-                  {/* Hidden / Unassigned Levels Notice */}
-                  {(['1م', '2م', '3م', '4م'] as const).some((lvl) => !assignedLevels.includes(lvl)) && (
-                    <div className="text-[11px] text-zinc-600 bg-white/70 rounded-lg p-2 border border-emerald-200 flex items-center justify-between">
-                      <span>
-                        المستويات غير المسندة (محجوبة تلقائياً من الدفتر):{' '}
-                        <b>
-                          {(['1م', '2م', '3م', '4م'] as const)
-                            .filter((lvl) => !assignedLevels.includes(lvl))
-                            .join('، ')}
-                        </b>
-                      </span>
-                    </div>
-                  )}
-                </div>
-              )}
-
-              <div className="mt-3 pt-2 border-t border-emerald-200/60 flex items-center justify-between text-[11px]">
-                <span className="text-zinc-600 font-medium">الأقسام الفعلية:</span>
-                <span className="font-bold text-zinc-800 font-mono">
-                  {assignedSectionsList.length > 0 ? assignedSectionsList.join(' • ') : '—'}
-                </span>
-              </div>
-            </div>
-
-            {/* Timetable Grid Card with Real-time Binding */}
-            <div className="rounded-xl border-2 border-[#064e3b]/15 overflow-hidden shadow-sm">
-              <div className="bg-[#064e3b] text-white px-4 py-2.5 flex items-center justify-between flex-wrap gap-2">
-                <div className="flex items-center gap-2 text-[13px] font-extrabold">
-                  <TableIcon className="w-4 h-4 text-emerald-300" />
-                  <span>استعمال الزمن - فترتين ثابتتين</span>
-                  <span className="text-[10px] bg-white/20 px-2 py-0.5 rounded-full font-bold">
-                    {totalFilledTimetableSlots} حصة أسبوعياً
+                {assignedLevels.map((lvl) => (
+                  <span
+                    key={lvl}
+                    className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-extrabold border ${
+                      lvl === '4م'
+                        ? 'bg-red-50 border-red-200 text-red-800'
+                        : lvl === '3م'
+                        ? 'bg-amber-50 border-amber-200 text-amber-800'
+                        : lvl === '2م'
+                        ? 'bg-blue-50 border-blue-200 text-blue-800'
+                        : 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                    }`}
+                  >
+                    {lvl}
                   </span>
-                </div>
-                <div className="flex items-center gap-1.5 flex-wrap">
-                  <button
-                    type="button"
-                    onClick={handleSaveTimetable}
-                    className="inline-flex items-center gap-1.5 bg-emerald-500 hover:bg-emerald-400 text-white px-3 py-1 rounded-full text-[11px] font-black shadow-sm transition cursor-pointer"
-                    title="حفظ جدول استعمال الزمن في المتصفح وتثبيت الأقسام المسندة"
-                  >
-                    <Save className="w-3.5 h-3.5" />
-                    <span>حفظ استعمال الزمن</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setIsTimetableModalOpen(true)}
-                    className="inline-flex items-center gap-1 text-[11px] bg-white text-[#064e3b] hover:bg-emerald-50 px-2.5 py-1 rounded-full font-bold shadow-sm transition cursor-pointer"
-                    title="معاينة وتصدير جدول استعمال الزمن كملف رسمي مستقل"
-                  >
-                    <FileText className="w-3.5 h-3.5" />
-                    <span>تصدير / طباعة</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setIsElementsModalOpen(true)}
-                    className="text-[10px] bg-emerald-800/80 text-emerald-100 border border-emerald-700 px-2.5 py-1 rounded-full font-bold hover:bg-emerald-800 cursor-pointer"
-                  >
-                    التدرج السنوي ({assignedLevels.length})
-                  </button>
-                </div>
-              </div>
-
-              <div className="p-0 bg-[#fcfcf9]">
-
-
-                {userAlert && (
-                  <div className="m-2 bg-red-50 border border-red-200 text-red-800 text-[11px] font-bold rounded-lg px-3 py-2 flex items-center gap-2 animate-pulse">
-                    <AlertCircle className="w-4 h-4 shrink-0" />
-                    <span>{userAlert}</span>
-                  </div>
-                )}
-
-                {/* Morning Shift */}
-                <div className="border-b-2 border-amber-200">
-                  <div className="bg-gradient-to-l from-amber-50 to-orange-50 border-b border-amber-200 px-3 py-2 flex items-center justify-between">
-                    <div className="flex items-center gap-2 font-extrabold text-[12px] text-amber-900">
-                      <Sun className="w-4 h-4 text-amber-600" />
-                      <span>☀️ الفترة الصباحية (08:00-12:00)</span>
-                    </div>
-                    {isPeriodsEditable && (
-                      <button
-                        type="button"
-                        onClick={handleAddMorningRow}
-                        className="inline-flex items-center gap-1 bg-amber-600 hover:bg-amber-700 text-white px-3 py-1 rounded-full text-[10px] font-bold shadow-sm cursor-pointer"
-                      >
-                        <Plus className="w-3.5 h-3.5" />
-                        <span>إضافة صباح</span>
-                      </button>
-                    )}
-                  </div>
-
-                  <div className="overflow-auto">
-                    <table className="w-full border-collapse text-[11px]">
-                      <thead>
-                        <tr className="bg-[#c7832e] text-white">
-                          <th className="border border-[#a86b24] px-2 py-1.5 font-bold w-[115px] sticky right-0 bg-[#92400e] z-10">
-                            <Clock className="w-3.5 h-3.5 inline ml-1" /> التوقيت
-                          </th>
-                          {WEEK_DAYS.map((day) => (
-                            <th
-                              key={day}
-                              className="border border-[#78350f] px-1 py-1.5 font-bold min-w-[68px] text-center text-[10px]"
-                            >
-                              {day}
-                            </th>
-                          ))}
-                          {isPeriodsEditable && <th className="border border-[#78350f] w-[28px]" />}
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {morningRows.length === 0 && (
-                          <tr>
-                            <td colSpan={isPeriodsEditable ? 8 : 7} className="text-center py-3 text-[11px] text-zinc-400">
-                              لا توجد حصص صباحية - اضغط إضافة صباح
-                            </td>
-                          </tr>
-                        )}
-                        {morningRows.map((row) => (
-                          <tr key={row.id} className="bg-white hover:bg-amber-50/60 transition-colors">
-                            <td className="border border-zinc-200 p-0.5 sticky right-0 bg-inherit z-10">
-                              <select
-                                value={row.time}
-                                onChange={(e) => handleTimeChange(row.id, e.target.value, 'morning')}
-                                className="w-full bg-white border border-amber-200 rounded-md px-1 py-1.5 text-[11px] font-mono font-bold text-center outline-none focus:ring-2 focus:ring-amber-400"
-                              >
-                                {MORNING_PERIODS.map((t) => (
-                                  <option key={t} value={t}>
-                                    {t.replace(/\s*-\s*/, ' ➔ ')}
-                                  </option>
-                                ))}
-                              </select>
-                            </td>
-                            {WEEK_DAYS.map((day) => {
-                              const cellVal = row.cells[day] || '';
-                              const lvl = detectLevelFromSection(cellVal);
-                              let colorCls = 'bg-white border-zinc-200 text-zinc-700 placeholder:text-zinc-300';
-                              if (cellVal) {
-                                if (lvl === '4م') colorCls = 'bg-red-50 border-red-200 text-red-800';
-                                else if (lvl === '3م') colorCls = 'bg-amber-50 border-amber-200 text-amber-800';
-                                else if (lvl === '2م') colorCls = 'bg-blue-50 border-blue-200 text-blue-800';
-                                else colorCls = 'bg-emerald-50 border-emerald-200 text-emerald-800';
-                              }
-                              return (
-                                <td key={day} className="border border-zinc-200 p-0.5">
-                                  <input
-                                    list="sections-list"
-                                    value={cellVal}
-                                    onChange={(e) => handleCellChange(row.id, day, e.target.value)}
-                                    placeholder="—"
-                                    className={`w-full rounded-md px-1 py-1.5 text-[11px] font-bold text-center outline-none border focus:ring-2 focus:ring-amber-200 transition ${colorCls}`}
-                                  />
-                                </td>
-                              );
-                            })}
-                            {isPeriodsEditable && (
-                              <td className="border border-zinc-200 p-0.5 text-center">
-                                <button
-                                  type="button"
-                                  onClick={() => handleDeleteGridRow(row.id)}
-                                  className="w-6 h-6 grid place-items-center rounded hover:bg-white text-zinc-400 hover:text-red-600 transition cursor-pointer"
-                                >
-                                  <X className="w-3.5 h-3.5" />
-                                </button>
-                              </td>
-                            )}
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                </div>
-
-                {/* Lunch Break Banner */}
-                <div className="bg-[#fffbeb] border-y-2 border-amber-300 border-dashed py-1.5 px-3 flex items-center justify-center gap-2 text-[11px] font-extrabold text-amber-800">
-                  <span>🍽️</span>
-                  <span>استراحة الغداء 12:00 - 13:30 - الفترة محجوزة للراحة</span>
-                  <span className="text-[9px] bg-white border border-amber-300 px-2 py-0.5 rounded-full font-bold">
-                    لا يمكن إضافة 12:30 أو 13:00
-                  </span>
-                </div>
-
-                {/* Afternoon Shift */}
-                <div>
-                  <div className="bg-gradient-to-l from-indigo-50 to-violet-50 border-b border-indigo-200 px-3 py-2 flex items-center justify-between">
-                    <div className="flex items-center gap-2 font-extrabold text-[12px] text-indigo-900">
-                      <Moon className="w-4 h-4 text-indigo-600" />
-                      <span>🌙 الفترة المسائية (13:30-17:30)</span>
-                    </div>
-                    {isPeriodsEditable && (
-                      <button
-                        type="button"
-                        onClick={handleAddAfternoonRow}
-                        className="inline-flex items-center gap-1 bg-indigo-600 hover:bg-indigo-700 text-white px-3 py-1 rounded-full text-[10px] font-bold shadow-sm cursor-pointer"
-                      >
-                        <Plus className="w-3.5 h-3.5" />
-                        <span>إضافة مساء</span>
-                      </button>
-                    )}
-                  </div>
-
-                  <div className="overflow-auto">
-                    <table className="w-full border-collapse text-[11px]">
-                      <thead>
-                        <tr className="bg-[#5b6fb5] text-white">
-                          <th className="border border-[#465995] px-2 py-1.5 font-bold w-[115px] sticky right-0 bg-[#312e81] z-10">
-                            <Clock className="w-3.5 h-3.5 inline ml-1" /> التوقيت
-                          </th>
-                          {WEEK_DAYS.map((day) => (
-                            <th
-                              key={day}
-                              className="border border-[#1e1b4b] px-1 py-1.5 font-bold min-w-[68px] text-center text-[10px]"
-                            >
-                              {day}
-                            </th>
-                          ))}
-                          {isPeriodsEditable && <th className="border border-[#1e1b4b] w-[28px]" />}
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {afternoonRows.length === 0 && (
-                          <tr>
-                            <td colSpan={isPeriodsEditable ? 8 : 7} className="text-center py-3 text-[11px] text-zinc-400">
-                              لا توجد حصص مسائية - اضغط إضافة مساء
-                            </td>
-                          </tr>
-                        )}
-                        {afternoonRows.map((row) => (
-                          <tr key={row.id} className="bg-white hover:bg-[#eef2ff] transition-colors">
-                            <td className="border border-zinc-200 p-0.5 sticky right-0 bg-inherit z-10">
-                              <select
-                                value={row.time}
-                                onChange={(e) => handleTimeChange(row.id, e.target.value, 'afternoon')}
-                                className="w-full bg-white border border-indigo-200 rounded-md px-1 py-1.5 text-[11px] font-mono font-bold text-center outline-none focus:ring-2 focus:ring-indigo-300"
-                              >
-                                {AFTERNOON_PERIODS.map((t) => (
-                                  <option key={t} value={t}>
-                                    {t.replace(/\s*-\s*/, ' ➔ ')}
-                                  </option>
-                                ))}
-                              </select>
-                            </td>
-                            {WEEK_DAYS.map((day) => {
-                              const cellVal = row.cells[day] || '';
-                              const lvl = detectLevelFromSection(cellVal);
-                              let colorCls = 'bg-white border-zinc-200 text-zinc-700 placeholder:text-zinc-300';
-                              if (cellVal) {
-                                if (lvl === '4م') colorCls = 'bg-red-50 border-red-200 text-red-800';
-                                else if (lvl === '3م') colorCls = 'bg-amber-50 border-amber-200 text-amber-800';
-                                else if (lvl === '2م') colorCls = 'bg-blue-50 border-blue-200 text-blue-800';
-                                else colorCls = 'bg-emerald-50 border-emerald-200 text-emerald-800';
-                              }
-                              return (
-                                <td key={day} className="border border-zinc-200 p-0.5">
-                                  <input
-                                    list="sections-list"
-                                    value={cellVal}
-                                    onChange={(e) => handleCellChange(row.id, day, e.target.value)}
-                                    placeholder="—"
-                                    className={`w-full rounded-md px-1 py-1.5 text-[11px] font-bold text-center outline-none border focus:ring-2 focus:ring-indigo-200 transition ${colorCls}`}
-                                  />
-                                </td>
-                              );
-                            })}
-                            {isPeriodsEditable && (
-                              <td className="border border-zinc-200 p-0.5 text-center">
-                                <button
-                                  type="button"
-                                  onClick={() => handleDeleteGridRow(row.id)}
-                                  className="w-6 h-6 grid place-items-center rounded hover:bg-white text-zinc-400 hover:text-red-600 transition cursor-pointer"
-                                >
-                                  <X className="w-3.5 h-3.5" />
-                                </button>
-                              </td>
-                            )}
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                </div>
-
-                {/* Streamlined Quick Level Presets & Timetable Utilities */}
-                <div className="p-2.5 bg-emerald-50/70 border-t border-emerald-100 flex flex-wrap items-center justify-between gap-2 text-[11px]">
-                  <div className="flex items-center gap-1.5 flex-1 min-w-[210px]">
-                    <ListFilter className="w-3.5 h-3.5 text-emerald-800 shrink-0" />
-                    <span className="font-bold text-emerald-900 shrink-0">نماذج إسناد:</span>
-                    <select
-                      onChange={(e) => {
-                        const val = e.target.value;
-                        if (val === 'auto15') handleAutoFillGrid();
-                        else if (val === '1-4') handleQuickAssignPreset(['1م', '4م']);
-                        else if (val === '2-3') handleQuickAssignPreset(['2م', '3م']);
-                        else if (val === '4') handleQuickAssignPreset(['4م']);
-                        else if (val === 'all') handleQuickAssignPreset(['1م', '2م', '3م', '4م']);
-                        e.target.value = '';
-                      }}
-                      defaultValue=""
-                      className="bg-white border border-emerald-300 rounded-lg px-2 py-1 text-[11px] font-bold text-emerald-900 outline-none w-full cursor-pointer focus:ring-1 focus:ring-emerald-500"
-                    >
-                      <option value="" disabled>⚡ اختر نموذج إسناد لتعبئة سريعة...</option>
-                      <option value="auto15">⭐ نموذج 15 ساعة رسمي (جماعي + أفواج)</option>
-                      <option value="1-4">1م + 4م فقط</option>
-                      <option value="2-3">2م + 3م فقط</option>
-                      <option value="4">4م (شهادة التعليم المتوسط) فقط</option>
-                      <option value="all">كافة المستويات (1م إلى 4م)</option>
-                    </select>
-                  </div>
-
-                  <div className="flex items-center gap-1.5">
-                    <button
-                      type="button"
-                      onClick={handleClearGrid}
-                      className="inline-flex items-center gap-1 bg-white border border-zinc-200 hover:bg-zinc-50 text-zinc-700 px-2.5 py-1 rounded-lg text-[10.5px] font-bold transition cursor-pointer"
-                      title="مسح جدول استعمال الزمن"
-                    >
-                      <Eraser className="w-3.5 h-3.5 text-zinc-400" />
-                      <span>مسح</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={handleResetDefaultGrid}
-                      className="inline-flex items-center gap-1 bg-white border border-zinc-200 hover:bg-zinc-50 text-zinc-600 px-2.5 py-1 rounded-lg text-[10.5px] font-bold transition cursor-pointer"
-                      title="استعادة الجدول الافتراضي"
-                    >
-                      <RotateCcw className="w-3.5 h-3.5 text-zinc-400" />
-                      <span>افتراضي</span>
-                    </button>
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            {/* Official Holidays Card */}
-            <div className="rounded-xl border border-zinc-200 overflow-hidden">
-              <div className="bg-zinc-50 px-4 py-2.5 flex items-center justify-between text-[13px] font-bold border-b border-zinc-200">
-                <div className="flex items-center gap-2">
-                  <Calendar className="w-4 h-4 text-zinc-700" />
-                  <span>الرزنامة الرسمية (العطل والفروض والاختبارات)</span>
-                </div>
-                <button
-                  type="button"
-                  onClick={handleLoadOfficialCalendar}
-                  className="text-[10px] bg-emerald-50 hover:bg-emerald-100 text-[#064e3b] border border-emerald-300 font-bold px-2 py-0.5 rounded cursor-pointer"
-                  title="تحميل العطل والفروض والاختبارات الرسمية بنقرة واحدة"
-                >
-                  تحميل الرزنامة الرسمية
-                </button>
-              </div>
-              <div className="p-3 space-y-2 max-h-[220px] overflow-auto">
-                <div className="text-[11px] bg-amber-50 border border-amber-200 text-amber-800 rounded-lg px-2.5 py-1.5 leading-relaxed">
-                  الجمعة عطلة تلقائية. الفروض والاختبارات تُدرج في الدفتر كتقويم، والعطل تُستثنى دون تقديم المنهاج.
-                </div>
-                {holidays.length === 0 && (
-                  <div className="text-[11px] text-zinc-500 text-center py-2">
-                    لا توجد مناسبات مضافة. انقر «تحميل الرزنامة الرسمية» لإضافتها فوراً.
-                  </div>
-                )}
-                {holidays.map((h, idx) => (
-                  <div
-                    key={idx}
-                    className="flex items-center gap-2 text-[11px] border border-zinc-200 rounded-lg px-2.5 py-1.5 bg-white"
-                  >
-                    <span className="font-mono text-[10px] bg-zinc-900 text-white px-1.5 py-0.5 rounded">
-                      {h.startDate} {h.endDate && h.endDate !== h.startDate ? ' - ' + h.endDate : ''}
-                    </span>
-                    <span className="flex-1 font-medium text-zinc-800">{h.label}</span>
-                    {h.type === 'test' ? (
-                      <span className="text-[9.5px] font-bold bg-amber-100 text-amber-800 border border-amber-200 px-1.5 py-0.5 rounded">فرض</span>
-                    ) : h.type === 'exam' ? (
-                      <span className="text-[9.5px] font-bold bg-purple-100 text-purple-800 border border-purple-200 px-1.5 py-0.5 rounded">اختبار</span>
-                    ) : h.type === 'official_exam' ? (
-                      <span className="text-[9.5px] font-bold bg-rose-100 text-rose-800 border border-rose-200 px-1.5 py-0.5 rounded">امتحان رسمي</span>
-                    ) : (
-                      <span className="text-[9.5px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-200 px-1.5 py-0.5 rounded">عطلة</span>
-                    )}
-                    <button
-                      type="button"
-                      onClick={() => setHolidays((prev) => prev.filter((_, i) => i !== idx))}
-                      className="p-1 text-zinc-400 hover:text-red-600 cursor-pointer"
-                    >
-                      <X className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
                 ))}
               </div>
-              <div className="p-2 border-t border-zinc-200 bg-zinc-50 flex flex-col gap-2">
-                <div className="grid grid-cols-2 gap-2">
-                  <input
-                    type="date"
-                    value={newHolidayStartDate}
-                    onChange={(e) => setNewHolidayStartDate(e.target.value)}
-                    className="border border-zinc-200 rounded-lg px-2 py-1.5 text-[12px] bg-white outline-none"
-                    title="تاريخ البداية"
-                  />
-                  <input
-                    type="date"
-                    value={newHolidayEndDate}
-                    onChange={(e) => setNewHolidayEndDate(e.target.value)}
-                    className="border border-zinc-200 rounded-lg px-2 py-1.5 text-[12px] bg-white outline-none"
-                    title="تاريخ النهاية (اختياري)"
-                  />
-                </div>
-                <div className="grid grid-cols-[110px_1fr_auto] gap-2">
-                  <select
-                    value={newHolidayType}
-                    onChange={(e) => setNewHolidayType(e.target.value as CalendarEventType)}
-                    className="border border-zinc-200 rounded-lg px-2 py-1.5 text-[11px] font-bold bg-white outline-none"
-                  >
-                    <option value="holiday">عطلة مدرسية</option>
-                    <option value="test">فرض محروس</option>
-                    <option value="exam">اختبار فصلي</option>
-                    <option value="official_exam">امتحان رسمي</option>
-                  </select>
-                  <input
-                    value={newHolidayLabel}
-                    onChange={(e) => setNewHolidayLabel(e.target.value)}
-                    placeholder="اسم المناسبة..."
-                    className="border border-zinc-200 rounded-lg px-2 py-1.5 text-[12px] bg-white outline-none"
-                  />
-                  <button
-                    type="button"
-                    onClick={handleAddHoliday}
-                    className="bg-white border border-zinc-300 rounded-lg px-3 text-[11px] font-bold hover:bg-zinc-50 cursor-pointer"
-                  >
-                    إضافة
-                  </button>
-                </div>
-              </div>
+              <p className="text-xs text-slate-500 font-medium">
+                {hasGeneratedPages && visiblePaginatedA4Pages.length > 0
+                  ? `تم التوليد حسب التدرجات السنوية: ${orderedRows.length} حصة موزعة على ${visiblePaginatedA4Pages.length} صفحة حصص (+ الصفحتان الأولى والثانية)`
+                  : 'الصفحة الأولى (التعريفية) والثانية (الغلاف واستعمال الزمن) جاهزتان — اضغط «توليد الدفتر» لإظهار صفحات الحصص مرتبة حسب التدرجات.'}
+              </p>
             </div>
 
-            {/* Smart Generator Card */}
-            <div className="rounded-xl border-2 border-[#064e3b]/20 bg-[#f0fdf4] overflow-hidden">
-              <div className="px-4 py-2.5 flex items-center gap-2 text-[13px] font-extrabold border-b border-emerald-100 text-[#064e3b]">
-                <Sparkles className="w-4 h-4" />
-                <span>مولّد الدفتر المرتبط بالتدرج السنوي</span>
-              </div>
-              <div className="p-3 space-y-3">
-                <div className="grid grid-cols-2 gap-2">
-                  <div>
-                    <label className="block text-[10px] font-bold text-zinc-600 mb-1">المدة المطلوبة</label>
-                    <div className="w-full border border-zinc-200 rounded-lg px-2 py-2 text-[12px] font-bold bg-white">أسبوع واحد</div>
-                    <p className="text-[10px] text-zinc-500 mt-1">7 أيام تقويمية من تاريخ البداية</p>
-                  </div>
-                  <div className="rounded-lg bg-white border border-emerald-100 p-2 text-[10px] text-zinc-600 leading-relaxed">
-                    المصدر: التدرج السنوي المحفوظ لكل مستوى. تُطابق الحصص أسبوعها الدراسي، وتبقى الخانات الزائدة فارغة.
-                  </div>
-                </div>
+            {/* Left: Primary Actions */}
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <button
+                type="button"
+                id="btn-generate-logbook"
+                onClick={handleGenerateSmartLogbook}
+                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-[#064e3b] via-[#0a5f51] to-emerald-700 hover:from-[#042f24] hover:to-emerald-800 text-white text-xs sm:text-[13px] font-black shadow-sm transition cursor-pointer"
+              >
+                <Sparkles className="w-4 h-4 text-emerald-200" />
+                <span>{hasGeneratedPages ? 'إعادة توليد الدفتر' : 'توليد الدفتر'}</span>
+              </button>
 
-                <div className="grid grid-cols-2 gap-2">
-                  <div>
-                    <label className="block text-[10px] font-bold text-zinc-700 mb-1">
-                      📅 تاريخ بداية الدفتر (تاريخ الانطلاق الفعلي)
-                    </label>
-                    <input
-                      type="date"
-                      value={startDate}
-                      onChange={(e) => {
-                        const selectedDate = e.target.value;
-                        if (!selectedDate) return;
-                        if (selectedDate !== startDate && rows.length > 0 && !window.confirm('تغيير تاريخ البداية سيستبدل الصفوف المعروضة بأسبوع جديد. هل تريد المتابعة؟')) return;
-                        setStartDate(selectedDate);
-                        // التاريخ المختار هو مرجع التسلسل أيضاً، فلا تبدأ الصفحات
-                        // من تاريخ الدخول المدرسي ولا تُستهلك دروس من أسابيع سابقة.
-                        setSequenceStartDate(selectedDate);
-                        if (selectedDate) {
-                          const fresh = generateAndApplyLogbook(
-                            selectedDate,
-                            period,
-                            sessionsPerActivity,
-                            gridRows,
-                            selectedDate,
-                            unitSessionsMap,
-                            true
-                          );
-                          if (fresh.length > 0) {
-                            showToast(`تم توليد الدفتر انطلاقاً من: ${selectedDate} (${fresh.length} حصة) بنجاح 🇩🇿`);
-                          } else {
-                            showToast('لم تُولّد حصص لهذا التاريخ. تحقق من استعمال الزمن أو الرزنامة.');
-                          }
-                        }
-                      }}
-                      className="w-full border border-emerald-300 rounded-lg px-2 py-2 text-[12px] bg-white outline-none font-bold text-[#064e3b] focus:ring-2 focus:ring-emerald-400"
-                    />
-                    <p className="text-[10px] text-zinc-500 mt-1">
-                      يبدأ الدفتر من التاريخ المحدد ويحتفظ به عند إعادة فتح الصفحة ({startDate || 'غير محدد'})
-                    </p>
-                  </div>
-                  <div>
-                    <label htmlFor="logbook-page-template" className="block text-[10px] font-bold text-zinc-600 mb-1">نموذج صفحات الدفتر</label>
-                    <select id="logbook-page-template" value={pageTemplate} onChange={e => setPageTemplate(e.target.value as 'standard' | 'teal')}
-                      className="w-full border border-zinc-200 rounded-lg px-2 py-2 text-[12px] bg-white outline-none font-bold">
-                      <option value="standard">النموذج الحالي</option>
-                      <option value="teal">النموذج المخطط الفيروزي (الصورة المرفقة)</option>
-                    </select>
-                    <p className="text-[10px] text-zinc-500 mt-1">يغيّر شكل صفحات الحصص فقط، دون تعديل محتوى الدفتر. الوضع الأفقي أقرب للصورة.</p>
-                  </div>
-                  <div>
-                    <label className="block text-[10px] font-bold text-zinc-600 mb-1">وضعية الصفحة</label>
-                    <select
-                      value={orientation}
-                      onChange={(e) => setOrientation(e.target.value as 'portrait' | 'landscape')}
-                      className="w-full border border-zinc-200 rounded-lg px-2 py-2 text-[12px] bg-white outline-none font-bold"
-                    >
-                      <option value="portrait">عمودي</option>
-                      <option value="landscape">أفقي</option>
-                    </select>
-                  </div>
-                </div>
+              {hasGeneratedPages && (
+                <button
+                  type="button"
+                  onClick={handleGenerateNextWeek}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-[#064e3b] border border-emerald-300 text-xs font-extrabold transition cursor-pointer"
+                  title={`إضافة الأسبوع الموالي انطلاقاً من ${generatedThrough}`}
+                >
+                  <Plus className="w-4 h-4" />
+                  <span>الأسبوع التالي ({generatedThrough})</span>
+                </button>
+              )}
 
-                <div className="rounded-xl border border-emerald-200 bg-white p-3 space-y-2.5">
-                  <div className="flex items-center justify-between px-1">
-                    <div className="text-[12px] font-extrabold text-[#064e3b] flex items-center gap-1.5">
-                      <FileStack className="w-3.5 h-3.5" />
-                      <span>إجراءات الدفتر</span>
-                    </div>
-                    {rows.length > 0 && (
-                      <span className="text-[10px] bg-emerald-50 text-emerald-800 border border-emerald-200 px-2 py-0.5 rounded-full font-bold">
-                        {rows.length} حصة • {paginatedPages.length} صفحة
-                      </span>
-                    )}
-                  </div>
+              <button
+                type="button"
+                onClick={() => setIsSetupPanelOpen((v) => !v)}
+                aria-expanded={isSetupPanelOpen}
+                className={`inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl border text-xs font-extrabold transition cursor-pointer ${
+                  isSetupPanelOpen
+                    ? 'bg-[#0b1f1c] text-white border-[#0b1f1c]'
+                    : 'bg-white hover:bg-slate-50 text-slate-800 border-slate-300'
+                }`}
+              >
+                <TableIcon className="w-4 h-4 text-emerald-600" />
+                <span>استعمال الزمن والرزنامة</span>
+              </button>
 
-                  {/* Primary Generation & Preview Buttons */}
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                    <button
-                      type="button"
-                      onClick={handleGenerateSmartLogbook}
-                      className="bg-gradient-to-r from-[#064e3b] to-emerald-800 hover:from-[#042f24] hover:to-emerald-900 text-white rounded-xl py-2.5 px-3 text-[12px] font-black flex items-center justify-center gap-2 shadow-sm transition cursor-pointer"
-                    >
-                      <Sparkles className="w-4 h-4 text-emerald-300" />
-                      <span>توليد الدفتر الذكي</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={handleGenerateNextWeek}
-                      className="bg-emerald-700 hover:bg-emerald-800 text-white rounded-xl py-2.5 px-3 text-[12px] font-black flex items-center justify-center gap-2 shadow-sm transition cursor-pointer"
-                    >
-                      <Plus className="w-4 h-4" />
-                      <span>توليد الأسبوع التالي ({generatedThrough})</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={handleSyncAnnualPlan}
-                      className="bg-white border border-emerald-700 text-emerald-800 hover:bg-emerald-50 rounded-xl py-2.5 px-3 text-[12px] font-black flex items-center justify-center gap-2 cursor-pointer"
-                    >
-                      <RotateCcw className="w-4 h-4" />
-                      <span>مزامنة الحصص مع التدرج السنوي</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleOpenPreview('all')}
-                      className="bg-[#0284c7] hover:bg-[#0369a1] text-white rounded-xl py-2.5 px-3 text-[12px] font-black flex items-center justify-center gap-2 shadow-sm transition cursor-pointer"
-                    >
-                      <Eye className="w-4 h-4 text-sky-200" />
-                      <span>المعاينة والتصدير (A4)</span>
-                    </button>
-                  </div>
+              <button
+                type="button"
+                onClick={() => handleOpenPreview('all')}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-[#0284c7] hover:bg-[#0369a1] text-white text-xs font-extrabold shadow-xs transition cursor-pointer"
+              >
+                <Eye className="w-4 h-4" />
+                <span>معاينة وطباعة</span>
+              </button>
 
-                  {/* Secondary Tools: Add manual, Merge labs, Split labs, Clear */}
-                  <details className="border-t border-zinc-100 pt-2">
-                    <summary className="cursor-pointer text-[11px] font-bold text-emerald-800 hover:text-emerald-950 focus-visible:outline-2 focus-visible:outline-emerald-700">أدوات إضافية للدفتر</summary>
-                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5 pt-2 text-[11px]">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          if (!rows.length) {
-                            showToast('الدفتر فارغ حالياً.');
-                            return;
-                          }
-                          const beforeCount = rows.length;
-                          const merged = mergeConsecutiveGroupEntries(rows);
-                          setRows(merged);
-                          const diff = beforeCount - merged.length;
-                          if (diff > 0) showToast(`تم دمج ${diff} حصة للأفواج (ف1+ف2 في سطر واحد) ✅`);
-                          else showToast('الحصص مدمجة بالفعل وفق نظام الأفواج التربوية ✅');
-                        }}
-                        className="bg-zinc-50 hover:bg-teal-50 text-zinc-700 hover:text-teal-900 border border-zinc-200 rounded-lg py-1.5 px-2 font-bold flex items-center justify-center gap-1 transition cursor-pointer"
-                        title="دمج حصص الأفواج ف1 وف2 التابعة لنفس القسم في سطر واحد"
-                      >
-                        <TableIcon className="w-3.5 h-3.5 text-teal-600 shrink-0" />
-                        <span>دمج الأفواج</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          if (!rows.length) {
-                            showToast('الدفتر فارغ حالياً.');
-                            return;
-                          }
-                          const beforeCount = rows.length;
-                          const split = splitMergedGroupEntries(rows);
-                          setRows(split);
-                          const diff = split.length - beforeCount;
-                          if (diff > 0) showToast(`تم فصل الحصص المدمجة إلى ${split.length} حصة (سطر مستقل لكل فوج) ✅`);
-                          else showToast('الحصص مفصولة ومستقلة بالفعل لكل فوج ✅');
-                        }}
-                        className="bg-zinc-50 hover:bg-sky-50 text-zinc-700 hover:text-sky-900 border border-zinc-200 rounded-lg py-1.5 px-2 font-bold flex items-center justify-center gap-1 transition cursor-pointer"
-                        title="فصل حصص الأفواج المدمجة إلى أسطر منفصلة لكل فوج"
-                      >
-                        <Layers className="w-3.5 h-3.5 text-sky-600 shrink-0" />
-                        <span>فصل الأفواج</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          if (!rows.length && !archivedRows.length) return;
-                          if (window.confirm('هل تريد مسح سجلات الدفتر والتعديلات اليدوية المؤرشفة؟')) {
-                            setRows([]);
-                            setArchivedRows([]);
-                            showToast('تم مسح سجلات الدفتر اليومي');
-                          }
-                        }}
-                        className="bg-zinc-50 hover:bg-red-50 text-zinc-500 hover:text-red-700 border border-zinc-200 rounded-lg py-1.5 px-2 font-bold flex items-center justify-center gap-1 transition cursor-pointer"
-                        title="مسح سجلات الدفتر"
-                      >
-                        <Eraser className="w-3.5 h-3.5 text-zinc-400 shrink-0" />
-                        <span>مسح الدفتر</span>
-                      </button>
-                    </div>
-                  </details>
-                </div>
-
-                {showEmptyWarning && (
-                  <div className="bg-amber-50 border border-amber-200 text-amber-800 text-[12px] font-bold rounded-xl px-3 py-2 text-center animate-pulse">
-                    ⚠️ يجب توليد الدفتر أولاً قبل فتح المعاينة
-                  </div>
-                )}
-
-                {annualWarnings.length > 0 && (
-                  <div role="status" className="text-[11px] bg-amber-50 border border-amber-200 text-amber-900 rounded-lg p-2 space-y-1">
-                    <b>تنبيهات الربط بالتدرج السنوي:</b>
-                    {annualWarnings.slice(0, 15).map(warning => <div key={warning}>{warning}</div>)}
-                    {annualWarnings.length > 15 && <div>و{annualWarnings.length - 15} تنبيهات أخرى.</div>}
-                  </div>
-                )}
-                {rows.length > 0 && (
-                  <div className="text-[11px] text-center bg-white border border-emerald-200 rounded-lg py-2 font-bold text-[#064e3b] space-y-1">
-                    <div>
-                      {rows.length} حصة • {paginatedPages.length} صفحة • A4 • توزيع ذكي حسب حجم المحتوى • {orientation === 'landscape' ? 'أفقي' : 'عمودي'}
-                    </div>
-                    <div className="text-[10px] text-zinc-600 font-medium">
-                      المستويات المسندة في الدفتر: {levelDistributionSummary}
-                    </div>
-                  </div>
-                )}
-              </div>
+              <ActionMenu
+                label="تصدير وأدوات"
+                items={[
+                  { label: 'طباعة مباشرة', onSelect: handlePrintLogbook, icon: <Printer className="w-4 h-4" /> },
+                  { label: 'تصدير PDF', onSelect: handleExportPdf, icon: <Download className="w-4 h-4" /> },
+                  { label: 'تصدير Word', onSelect: handleExportWord, icon: <FileText className="w-4 h-4" /> },
+                  { label: 'عرض كتاب الدفتر', onSelect: () => setShowBooklet(true), icon: <BookOpen className="w-4 h-4" /> },
+                  { label: 'وثيقة استعمال الزمن (A4)', onSelect: () => setIsTimetableModalOpen(true), icon: <TableIcon className="w-4 h-4" /> },
+                  { label: 'مزامنة مع التدرج السنوي', onSelect: handleSyncAnnualPlan, icon: <RotateCcw className="w-4 h-4" /> },
+                  { label: 'عرض التدرجات المرتبطة', onSelect: () => setIsElementsModalOpen(true), icon: <GraduationCap className="w-4 h-4" /> },
+                  {
+                    label: 'إضافة حصة / تسجيل غياب',
+                    onSelect: () => {
+                      setManualLessonDate(startDate || getDefaultNotebookStartDate(config.schoolYear || '2026-2027'));
+                      setIsAddLessonModalOpen(true);
+                    },
+                    icon: <Plus className="w-4 h-4" />,
+                  },
+                  {
+                    label: 'دمج حصص الأفواج (ف1+ف2)',
+                    onSelect: () => {
+                      if (!rows.length) {
+                        showToast('قم بتوليد الدفتر أولاً.');
+                        return;
+                      }
+                      const beforeCount = rows.length;
+                      const merged = mergeConsecutiveGroupEntries(rows);
+                      setRows(merged);
+                      const diff = beforeCount - merged.length;
+                      showToast(diff > 0 ? `تم دمج ${diff} حصة للأفواج بنجاح ✅` : 'الحصص مدمجة بالفعل ✅');
+                    },
+                    icon: <Layers className="w-4 h-4" />,
+                  },
+                  {
+                    label: 'فصل حصص الأفواج',
+                    onSelect: () => {
+                      if (!rows.length) {
+                        showToast('قم بتوليد الدفتر أولاً.');
+                        return;
+                      }
+                      const beforeCount = rows.length;
+                      const split = splitMergedGroupEntries(rows);
+                      setRows(split);
+                      const diff = split.length - beforeCount;
+                      showToast(diff > 0 ? `تم فصل الحصص إلى ${split.length} سطر مستقل ✅` : 'الحصص مفصولة بالفعل ✅');
+                    },
+                    icon: <Layers className="w-4 h-4" />,
+                  },
+                  {
+                    label: 'إخفاء / مسح صفحات الحصص',
+                    onSelect: () => {
+                      if (!hasGeneratedPages && !rows.length) return;
+                      if (window.confirm('هل تريد مسح صفحات الحصص المولّدة والإبقاء على الصفحة الأولى والثانية فقط؟')) {
+                        setRows([]);
+                        setHasGeneratedPages(false);
+                        showToast('تم إخفاء صفحات الحصص والإبقاء على الصفحة الأولى والثانية.');
+                      }
+                    },
+                    icon: <Eraser className="w-4 h-4" />,
+                  },
+                ]}
+              />
             </div>
-
           </div>
-        </aside>
 
-        {/* Main Printable Area */}
-        <main className={`page-desk page-desk--logbook p-2 md:p-6 lg:p-8 ${isPreviewModalOpen ? 'print:hidden' : ''}`}>
-          <div id="pages-start" className="no-print mb-4 flex flex-wrap items-center justify-between gap-2 text-[12px] text-zinc-600">
-            <div className="flex items-center gap-2">
-              <FileStack className="w-4 h-4 text-[#064e3b]" />
-              <span>
-                معاينة الدفتر الرقمي ({paginatedPages.length} صفحة) — A4 • {orientation === 'landscape' ? 'أفقي' : 'عمودي'} •{' '}
-                {paginatedPages.length > 0 ? formatPageNumberLabel(0, paginatedPages.length) : 'جاهز للتوليد'}
-              </span>
+          {/* Quick Inline Controls Strip */}
+          <div className="pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-3 text-xs">
+            <div className="flex flex-wrap items-center gap-3">
+              <label className="inline-flex items-center gap-2 bg-[#f7faf9] border border-[#dce7e2] rounded-xl px-3 py-1.5">
+                <Calendar className="w-3.5 h-3.5 text-[#0a5f51]" />
+                <span className="font-bold text-slate-600">تاريخ البداية:</span>
+                <input
+                  type="date"
+                  value={startDate}
+                  onChange={(e) => {
+                    const selectedDate = e.target.value;
+                    if (!selectedDate) return;
+                    if (
+                      hasGeneratedPages &&
+                      selectedDate !== startDate &&
+                      !window.confirm('تغيير تاريخ البداية سيخفي الحصص الحالية بانتظار إعادة التوليد للتاريخ الجديد. هل تريد المتابعة؟')
+                    ) {
+                      return;
+                    }
+                    const archive = collectPreservedRows(archivedRows, rows);
+                    setArchivedRows(archive);
+                    setStartDate(selectedDate);
+                    setSequenceStartDate(selectedDate);
+                    setGeneratedThrough(getLogbookPeriodEnd(selectedDate, 'أسبوع'));
+                    if (hasGeneratedPages) {
+                      setRows([]);
+                      setHasGeneratedPages(false);
+                      showToast('تم تحديث تاريخ البداية — اضغط «توليد الدفتر» لإظهار صفحات الحصص.');
+                    }
+                  }}
+                  className="bg-transparent font-mono font-extrabold text-[#064e3b] outline-none cursor-pointer"
+                />
+              </label>
+
+              <label className="inline-flex items-center gap-2 bg-[#f7faf9] border border-[#dce7e2] rounded-xl px-3 py-1.5">
+                <ListFilter className="w-3.5 h-3.5 text-[#0a5f51]" />
+                <span className="font-bold text-slate-600">ترتيب الحصص:</span>
+                <select
+                  value={sessionSortMode}
+                  onChange={(e) => setSessionSortMode(e.target.value as LogbookSessionSortMode)}
+                  className="bg-transparent font-extrabold text-slate-900 outline-none cursor-pointer"
+                >
+                  <option value="progression">حسب التدرجات السنوية</option>
+                  <option value="chronological">حسب الأيام والتوقيت</option>
+                </select>
+              </label>
+
+              <label className="inline-flex items-center gap-2 bg-[#f7faf9] border border-[#dce7e2] rounded-xl px-3 py-1.5">
+                <span className="font-bold text-slate-600">اتجاه الورقة:</span>
+                <select
+                  value={orientation}
+                  onChange={(e) => setOrientation(e.target.value as 'portrait' | 'landscape')}
+                  className="bg-transparent font-extrabold text-slate-900 outline-none cursor-pointer"
+                >
+                  <option value="portrait">عمودي (A4)</option>
+                  <option value="landscape">أفقي (A4)</option>
+                </select>
+              </label>
+
+              <label htmlFor="logbook-page-template" className="inline-flex items-center gap-2 bg-[#f7faf9] border border-[#dce7e2] rounded-xl px-3 py-1.5">
+                <span className="font-bold text-slate-600">نموذج صفحات الدفتر:</span>
+                <select
+                  id="logbook-page-template"
+                  value={pageTemplate}
+                  onChange={(e) => setPageTemplate(e.target.value as 'standard' | 'teal')}
+                  className="bg-transparent font-extrabold text-slate-900 outline-none cursor-pointer"
+                >
+                  <option value="standard">النموذج الرسمي</option>
+                  <option value="teal">النموذج المخطط</option>
+                </select>
+              </label>
             </div>
+
             <div className="flex flex-wrap items-center gap-2">
               <PageTemplateSwitcher />
-              {assignedLevels.length > 0 && (
-                <span className="bg-white border border-zinc-300 px-2.5 py-1 rounded-full text-[11px] font-bold text-[#064e3b]">
-                  الأقسام المسندة: {assignedLevels.join('، ')}
-                </span>
-              )}
             </div>
           </div>
 
-          {orderedRows.length > 0 && (
+          {userAlert && (
+            <div className="bg-red-50 border border-red-200 text-red-800 text-xs font-bold rounded-xl px-3 py-2 flex items-center gap-2">
+              <AlertCircle className="w-4 h-4 shrink-0" />
+              <span>{userAlert}</span>
+            </div>
+          )}
+
+          {annualWarnings.length > 0 && hasGeneratedPages && (
+            <div role="status" className="text-[11px] bg-amber-50 border border-amber-200 text-amber-900 rounded-xl p-3 space-y-1">
+              <b>تنبيهات الربط بالتدرج السنوي:</b>
+              {annualWarnings.slice(0, 8).map((warning) => (
+                <div key={warning}>{warning}</div>
+              ))}
+              {annualWarnings.length > 8 && <div>و{annualWarnings.length - 8} تنبيهات أخرى.</div>}
+            </div>
+          )}
+        </section>
+
+        {/* On-Demand Collapsible Setup Panel (Timetable, Holidays & Institution Fields) */}
+        {isSetupPanelOpen && (
+          <section className="no-print bg-white rounded-2xl border border-[#dce7e2] p-4 sm:p-5 shadow-sm space-y-5">
+            <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-100">
+              <div className="flex items-center gap-2">
+                <TableIcon className="w-4 h-4 text-[#0a5f51]" />
+                <h2 className="text-sm font-black text-slate-900">إعداد استعمال الزمن والرزنامة والبيانات</h2>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setIsPeriodsEditable((v) => !v)}
+                  className="px-3 py-1.5 rounded-lg border border-slate-300 text-[11px] font-bold text-slate-700 hover:bg-slate-50 cursor-pointer"
+                >
+                  {isPeriodsEditable ? 'إنهاء تعديل الفترات' : 'إضافة / حذف فترات'}
+                </button>
+                <button
+                  type="button"
+                  onClick={handleSaveTimetable}
+                  className="inline-flex items-center gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white px-3.5 py-1.5 rounded-lg text-[11px] font-black cursor-pointer"
+                >
+                  <Save className="w-3.5 h-3.5" />
+                  <span>حفظ استعمال الزمن</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setIsSetupPanelOpen(false)}
+                  className="p-1.5 rounded-lg hover:bg-slate-100 text-slate-500 cursor-pointer"
+                  title="إغلاق اللوحة"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+
+            {/* Quick Institution Overrides */}
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+              <label className="space-y-1">
+                <span className="font-bold text-slate-600">مديرية التربية لولاية:</span>
+                <input
+                  value={wilaya}
+                  onChange={(e) => setWilaya(e.target.value)}
+                  placeholder="الولاية"
+                  className="w-full border border-slate-200 rounded-xl px-3 py-2 font-bold text-slate-800 outline-none focus:border-emerald-500"
+                />
+              </label>
+              <label className="space-y-1">
+                <span className="font-bold text-slate-600">المتوسطة:</span>
+                <input
+                  value={school}
+                  onChange={(e) => setSchool(e.target.value)}
+                  placeholder="اسم المتوسطة"
+                  className="w-full border border-slate-200 rounded-xl px-3 py-2 font-bold text-slate-800 outline-none focus:border-emerald-500"
+                />
+              </label>
+              <label className="space-y-1">
+                <span className="font-bold text-slate-600">الأستاذ(ة):</span>
+                <input
+                  value={teacher}
+                  onChange={(e) => setTeacher(e.target.value)}
+                  placeholder="اسم الأستاذ(ة)"
+                  className="w-full border border-slate-200 rounded-xl px-3 py-2 font-bold text-slate-800 outline-none focus:border-emerald-500"
+                />
+              </label>
+            </div>
+
+            <div className="grid grid-cols-1 lg:grid-cols-[1.5fr_1fr] gap-4">
+              {/* Editable Morning & Afternoon Timetable */}
+              <div className="rounded-xl border border-slate-200 overflow-hidden">
+                <div className="bg-amber-50/80 border-b border-amber-200 px-3 py-2 flex items-center justify-between">
+                  <span className="font-extrabold text-xs text-amber-900">الفترة الصباحية (08:00 - 12:00)</span>
+                  {isPeriodsEditable && (
+                    <button
+                      type="button"
+                      onClick={handleAddMorningRow}
+                      className="inline-flex items-center gap-1 bg-amber-600 text-white px-2.5 py-1 rounded-full text-[10px] font-bold cursor-pointer"
+                    >
+                      <Plus className="w-3 h-3" /> إضافة صباح
+                    </button>
+                  )}
+                </div>
+                <div className="overflow-auto">
+                  <table className="w-full border-collapse text-[11px]">
+                    <thead>
+                      <tr className="bg-[#92400e] text-white">
+                        <th className="border border-[#78350f] px-2 py-1.5 w-[115px]">التوقيت</th>
+                        {WEEK_DAYS.map((day) => (
+                          <th key={day} className="border border-[#78350f] px-1 py-1.5 text-center">{day}</th>
+                        ))}
+                        {isPeriodsEditable && <th className="border border-[#78350f] w-[28px]" />}
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {morningRows.map((row) => (
+                        <tr key={row.id} className="bg-white">
+                          <td className="border border-zinc-200 p-0.5">
+                            <select
+                              value={row.time}
+                              onChange={(e) => handleTimeChange(row.id, e.target.value, 'morning')}
+                              className="w-full bg-white border border-amber-200 rounded px-1 py-1 text-[11px] font-mono font-bold text-center outline-none"
+                            >
+                              {MORNING_PERIODS.map((t) => (
+                                <option key={t} value={t}>{t.replace(/\s*-\s*/, ' ➔ ')}</option>
+                              ))}
+                            </select>
+                          </td>
+                          {WEEK_DAYS.map((day) => {
+                            const cellVal = row.cells[day] || '';
+                            const lvl = detectLevelFromSection(cellVal);
+                            const colorCls = !cellVal
+                              ? 'bg-white border-zinc-200 text-zinc-700'
+                              : lvl === '4م'
+                              ? 'bg-red-50 border-red-200 text-red-800'
+                              : lvl === '3م'
+                              ? 'bg-amber-50 border-amber-200 text-amber-800'
+                              : lvl === '2م'
+                              ? 'bg-blue-50 border-blue-200 text-blue-800'
+                              : 'bg-emerald-50 border-emerald-200 text-emerald-800';
+                            return (
+                              <td key={day} className="border border-zinc-200 p-0.5">
+                                <input
+                                  list="sections-list"
+                                  value={cellVal}
+                                  onChange={(e) => handleCellChange(row.id, day, e.target.value)}
+                                  placeholder="—"
+                                  className={`w-full rounded px-1 py-1 text-[11px] font-bold text-center outline-none border ${colorCls}`}
+                                />
+                              </td>
+                            );
+                          })}
+                          {isPeriodsEditable && (
+                            <td className="border border-zinc-200 p-0.5 text-center">
+                              <button type="button" onClick={() => handleDeleteGridRow(row.id)} className="text-zinc-400 hover:text-red-600 cursor-pointer">
+                                <X className="w-3.5 h-3.5" />
+                              </button>
+                            </td>
+                          )}
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+
+                <div className="bg-indigo-50/80 border-y border-indigo-200 px-3 py-2 flex items-center justify-between">
+                  <span className="font-extrabold text-xs text-indigo-900">الفترة المسائية (13:30 - 17:30)</span>
+                  {isPeriodsEditable && (
+                    <button
+                      type="button"
+                      onClick={handleAddAfternoonRow}
+                      className="inline-flex items-center gap-1 bg-indigo-600 text-white px-2.5 py-1 rounded-full text-[10px] font-bold cursor-pointer"
+                    >
+                      <Plus className="w-3 h-3" /> إضافة مساء
+                    </button>
+                  )}
+                </div>
+                <div className="overflow-auto">
+                  <table className="w-full border-collapse text-[11px]">
+                    <thead>
+                      <tr className="bg-[#312e81] text-white">
+                        <th className="border border-[#1e1b4b] px-2 py-1.5 w-[115px]">التوقيت</th>
+                        {WEEK_DAYS.map((day) => (
+                          <th key={day} className="border border-[#1e1b4b] px-1 py-1.5 text-center">{day}</th>
+                        ))}
+                        {isPeriodsEditable && <th className="border border-[#1e1b4b] w-[28px]" />}
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {afternoonRows.map((row) => (
+                        <tr key={row.id} className="bg-white">
+                          <td className="border border-zinc-200 p-0.5">
+                            <select
+                              value={row.time}
+                              onChange={(e) => handleTimeChange(row.id, e.target.value, 'afternoon')}
+                              className="w-full bg-white border border-indigo-200 rounded px-1 py-1 text-[11px] font-mono font-bold text-center outline-none"
+                            >
+                              {AFTERNOON_PERIODS.map((t) => (
+                                <option key={t} value={t}>{t.replace(/\s*-\s*/, ' ➔ ')}</option>
+                              ))}
+                            </select>
+                          </td>
+                          {WEEK_DAYS.map((day) => {
+                            const cellVal = row.cells[day] || '';
+                            const lvl = detectLevelFromSection(cellVal);
+                            const colorCls = !cellVal
+                              ? 'bg-white border-zinc-200 text-zinc-700'
+                              : lvl === '4م'
+                              ? 'bg-red-50 border-red-200 text-red-800'
+                              : lvl === '3م'
+                              ? 'bg-amber-50 border-amber-200 text-amber-800'
+                              : lvl === '2م'
+                              ? 'bg-blue-50 border-blue-200 text-blue-800'
+                              : 'bg-emerald-50 border-emerald-200 text-emerald-800';
+                            return (
+                              <td key={day} className="border border-zinc-200 p-0.5">
+                                <input
+                                  list="sections-list"
+                                  value={cellVal}
+                                  onChange={(e) => handleCellChange(row.id, day, e.target.value)}
+                                  placeholder="—"
+                                  className={`w-full rounded px-1 py-1 text-[11px] font-bold text-center outline-none border ${colorCls}`}
+                                />
+                              </td>
+                            );
+                          })}
+                          {isPeriodsEditable && (
+                            <td className="border border-zinc-200 p-0.5 text-center">
+                              <button type="button" onClick={() => handleDeleteGridRow(row.id)} className="text-zinc-400 hover:text-red-600 cursor-pointer">
+                                <X className="w-3.5 h-3.5" />
+                              </button>
+                            </td>
+                          )}
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+
+                <div className="p-2.5 bg-emerald-50/60 border-t border-emerald-100 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                  <select
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      if (val === 'auto15') handleAutoFillGrid();
+                      else if (val === '1-4') handleQuickAssignPreset(['1م', '4م']);
+                      else if (val === '2-3') handleQuickAssignPreset(['2م', '3م']);
+                      else if (val === '4') handleQuickAssignPreset(['4م']);
+                      else if (val === 'all') handleQuickAssignPreset(['1م', '2م', '3م', '4م']);
+                      e.target.value = '';
+                    }}
+                    defaultValue=""
+                    className="bg-white border border-emerald-300 rounded-lg px-2.5 py-1 font-bold text-emerald-900 outline-none cursor-pointer"
+                  >
+                    <option value="" disabled>اختر نموذج إسناد سريع...</option>
+                    <option value="auto15">نموذج 15 ساعة رسمي (جماعي + أفواج)</option>
+                    <option value="1-4">1م + 4م فقط</option>
+                    <option value="2-3">2م + 3م فقط</option>
+                    <option value="4">4م فقط</option>
+                    <option value="all">كافة المستويات (1م إلى 4م)</option>
+                  </select>
+                  <div className="flex items-center gap-1.5">
+                    <button type="button" onClick={handleClearGrid} className="bg-white border border-zinc-200 px-2.5 py-1 rounded-lg font-bold text-zinc-700 cursor-pointer">مسح</button>
+                    <button type="button" onClick={handleResetDefaultGrid} className="bg-white border border-zinc-200 px-2.5 py-1 rounded-lg font-bold text-zinc-600 cursor-pointer">افتراضي</button>
+                  </div>
+                </div>
+              </div>
+
+              {/* Official Calendar & Holidays */}
+              <div className="rounded-xl border border-slate-200 overflow-hidden flex flex-col justify-between">
+                <div>
+                  <div className="bg-slate-50 px-3.5 py-2.5 flex items-center justify-between text-xs font-extrabold border-b border-slate-200">
+                    <span>الرزنامة الرسمية (العطل والفروض)</span>
+                    <button
+                      type="button"
+                      onClick={handleLoadOfficialCalendar}
+                      className="text-[10.5px] bg-emerald-50 hover:bg-emerald-100 text-[#064e3b] border border-emerald-300 font-bold px-2.5 py-1 rounded-lg cursor-pointer"
+                    >
+                      تحميل الرزنامة الرسمية
+                    </button>
+                  </div>
+                  <div className="p-3 space-y-2 max-h-[240px] overflow-auto text-[11px]">
+                    {holidays.length === 0 ? (
+                      <div className="text-slate-500 text-center py-4">
+                        لا توجد عطل إضافية مخصّصة؛ عطل التدرج السنوي مطبّقة تلقائياً.
+                      </div>
+                    ) : (
+                      holidays.map((h, idx) => (
+                        <div key={idx} className="flex items-center gap-2 border border-zinc-200 rounded-lg px-2.5 py-1.5 bg-white">
+                          <span className="font-mono text-[10px] bg-zinc-900 text-white px-1.5 py-0.5 rounded">
+                            {h.startDate}{h.endDate && h.endDate !== h.startDate ? ` - ${h.endDate}` : ''}
+                          </span>
+                          <span className="flex-1 font-bold text-zinc-800">{h.label}</span>
+                          <button
+                            type="button"
+                            onClick={() => setHolidays((prev) => prev.filter((_, i) => i !== idx))}
+                            className="p-1 text-zinc-400 hover:text-red-600 cursor-pointer"
+                          >
+                            <X className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      ))
+                    )}
+                  </div>
+                </div>
+                <div className="p-2.5 border-t border-slate-200 bg-slate-50 space-y-2 text-xs">
+                  <div className="grid grid-cols-2 gap-2">
+                    <input
+                      type="date"
+                      value={newHolidayStartDate}
+                      onChange={(e) => setNewHolidayStartDate(e.target.value)}
+                      className="border border-zinc-200 rounded-lg px-2 py-1.5 bg-white outline-none"
+                    />
+                    <input
+                      type="date"
+                      value={newHolidayEndDate}
+                      onChange={(e) => setNewHolidayEndDate(e.target.value)}
+                      className="border border-zinc-200 rounded-lg px-2 py-1.5 bg-white outline-none"
+                    />
+                  </div>
+                  <div className="grid grid-cols-[110px_1fr_auto] gap-2">
+                    <select
+                      value={newHolidayType}
+                      onChange={(e) => setNewHolidayType(e.target.value as CalendarEventType)}
+                      className="border border-zinc-200 rounded-lg px-2 py-1.5 text-[11px] font-bold bg-white outline-none"
+                    >
+                      <option value="holiday">عطلة مدرسية</option>
+                      <option value="test">فرض محروس</option>
+                      <option value="exam">اختبار فصلي</option>
+                      <option value="official_exam">امتحان رسمي</option>
+                    </select>
+                    <input
+                      value={newHolidayLabel}
+                      onChange={(e) => setNewHolidayLabel(e.target.value)}
+                      placeholder="اسم المناسبة..."
+                      className="border border-zinc-200 rounded-lg px-2 py-1.5 bg-white outline-none"
+                    />
+                    <button
+                      type="button"
+                      onClick={handleAddHoliday}
+                      className="bg-white border border-zinc-300 rounded-lg px-3 font-bold hover:bg-zinc-50 cursor-pointer"
+                    >
+                      إضافة
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <datalist id="sections-list">
+              {['1م1','1م2','1م3','1م4','1م5','1م1 ف1','1م1 ف2','1م2 ف1','1م2 ف2','2م1','2م2','2م3','2م1 ف1','2م1 ف2','3م1','3م2','3م3','3م1 ف1','3م1 ف2','4م1','4م2','4م3','4م1 ف1','4م1 ف2'].map((sec) => (
+                <option key={sec} value={sec} />
+              ))}
+            </datalist>
+          </section>
+        )}
+
+        {/* Main Printable Area (Full-Width Centered Desk) */}
+        <main id="pages-start" className={`page-desk page-desk--logbook rounded-2xl p-2 md:p-6 lg:p-8 ${isPreviewModalOpen ? 'print:hidden' : ''}`}>
+          {hasGeneratedPages && orderedRows.length > 0 && (
             <details className="no-print mb-5 rounded-xl border border-emerald-200 bg-white shadow-2xs overflow-hidden">
               <summary className="cursor-pointer px-4 py-3 flex flex-wrap items-center justify-between gap-2 bg-gradient-to-l from-emerald-50 to-white text-[12.5px] font-extrabold text-[#064e3b] select-none">
                 <span className="flex items-center gap-2">
@@ -3757,67 +3532,6 @@ export const DailyLogbook: React.FC<DailyLogbookProps> = ({
 
 
 
-          {/* Empty State Card */}
-          {paginatedPages.length === 0 && (
-            <div
-              className="bg-white rounded-[20px] border-2 border-dashed border-zinc-300 p-10 text-center shadow-sm mx-auto"
-              style={{ width: `${pageDimensions.w}mm`, maxWidth: '100%', minHeight: '340px' }}
-            >
-              <div className="w-12 h-12 mx-auto rounded-full bg-[#064e3b] text-white grid place-items-center mb-4 text-[20px]">
-                🇩🇿
-              </div>
-              <h3 className="font-extrabold text-[16px] text-zinc-900">
-                الدفتر فارغ حالياً - بانتظار التوليد الذكي
-              </h3>
-              <p className="text-[12px] text-zinc-600 mt-2 leading-6 max-w-[480px] mx-auto font-medium">
-                اضبط جدول الحصص في الشريط الجانبي (المستويات المسندة:{' '}
-                <b>{assignedLevels.length > 0 ? assignedLevels.join('، ') : 'أدخل قسماً'}</b>)، ثم اختر المدة واضغط{' '}
-                <b className="text-[#064e3b]">«توليد الدفتر الذكي»</b>. لن تظهر في الدفتر إلا السنوات المسندة لك فقط!
-              </p>
-
-              <div className="mt-3 flex flex-wrap gap-2 justify-center">
-                <span className="bg-zinc-900 text-white px-3 py-1 rounded-full text-[11px] font-bold">
-                  A4 • تقسيم ذكي حسب عدد الحصص
-                </span>
-                <span className="bg-white border border-zinc-300 px-3 py-1 rounded-full text-[11px] font-bold text-zinc-700">
-                  وفق المنهاج والتدرج الوزاري الرسمي
-                </span>
-                <span className="bg-amber-50 border border-amber-200 text-amber-800 px-3 py-1 rounded-full text-[11px] font-bold">
-                  صباح 08-12 | مساء 13:30-17:30
-                </span>
-              </div>
-
-              <div className="mt-4 inline-flex flex-wrap gap-2 text-[11px]">
-                {(['1م', '2م', '3م', '4م'] as const).map((lvl) => {
-                  const isAssigned = assignedLevels.includes(lvl);
-                  return (
-                    <span
-                      key={lvl}
-                      className={`px-3 py-1 rounded-full border font-bold transition ${
-                        isAssigned
-                          ? lvl === '4م'
-                            ? 'bg-red-50 border-red-300 text-red-800 ring-2 ring-red-200'
-                            : lvl === '3م'
-                            ? 'bg-amber-50 border-amber-300 text-amber-800 ring-2 ring-amber-200'
-                            : lvl === '2م'
-                            ? 'bg-blue-50 border-blue-300 text-blue-800 ring-2 ring-blue-200'
-                            : 'bg-emerald-50 border-emerald-300 text-emerald-800 ring-2 ring-emerald-200'
-                          : 'bg-zinc-100 border-zinc-200 text-zinc-400 opacity-60'
-                      }`}
-                    >
-                      {lvl}: التدرج السنوي{' '}
-                      {isAssigned ? '(مسندة للأستاذ ✅)' : '(غير مسندة ⛔)'}
-                    </span>
-                  );
-                })}
-              </div>
-
-              <p className="mt-4 text-[11px] font-bold text-[#064e3b]">
-                زر التوليد موجود مرة واحدة في لوحة التحكم — لا حاجة لتكراره هنا.
-              </p>
-            </div>
-          )}
-
           {/* Selection Pen Strip & Handwriting Controls */}
           <div className="no-print w-full flex justify-center mb-3">
             <SelectionPenStrip
@@ -3828,18 +3542,18 @@ export const DailyLogbook: React.FC<DailyLogbookProps> = ({
             />
           </div>
 
-          {/* Render Pages */}
+          {/* Render Pages: Page 1 (Intro) & Page 2 (Cover + Timetable) ALWAYS visible; Session Pages ONLY after generation */}
           <div className="w-full overflow-x-auto flex flex-col items-center py-2 px-0 sm:px-2">
             <div className="w-full flex flex-col items-center space-y-6 sm:space-y-8" style={{ maxWidth: orientation === 'landscape' ? '297mm' : '210mm' }}>
               {renderNotebookIntroPage(false)}
               {renderCoverFirstPage()}
-              {paginatedA4Pages.map((pageObj, pageIdx) => (
+              {hasGeneratedPages && visiblePaginatedA4Pages.map((pageObj, pageIdx) => (
                 <SheetTemplate
                   key={`page-${pageIdx}`}
                   pageRows={pageObj.rows}
                   allRows={orderedRows}
                   pageIndex={pageIdx}
-                  totalPages={paginatedA4Pages.length}
+                  totalPages={visiblePaginatedA4Pages.length}
                   config={config}
                   assignedLevels={assignedLevels}
                   startDate={startDate}
@@ -3853,6 +3567,35 @@ export const DailyLogbook: React.FC<DailyLogbookProps> = ({
                   emptyFillerRows={pageObj.emptyFillerRows}
                 />
               ))}
+
+              {!hasGeneratedPages && (
+                <div className="no-print w-full rounded-2xl border border-dashed border-[#b8d4c9] bg-white/95 p-6 text-center space-y-3 shadow-xs">
+                  <div className="text-sm font-black text-[#0b1f1c]">
+                    صفحات الحصص اليومية مخفية بانتظار التوليد
+                  </div>
+                  <p className="text-xs text-slate-600 max-w-xl mx-auto leading-6">
+                    تظهر الصفحة الأولى (التعريفية) والصفحة الثانية (الغلاف واستعمال الزمن) أعلاه بشكل دائم. عند الضغط على زر <b>«توليد الدفتر»</b> تُولَّد صفحات الحصص مرتبة وفق التدرجات السنوية للمستويات المسندة ({assignedLevels.join('، ') || '—'}).
+                  </p>
+                  <div className="pt-1 flex items-center justify-center gap-2">
+                    <button
+                      type="button"
+                      onClick={handleGenerateSmartLogbook}
+                      className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-to-r from-[#064e3b] via-[#0a5f51] to-emerald-700 hover:from-[#042f24] hover:to-emerald-800 text-white text-xs font-black shadow-sm transition cursor-pointer"
+                    >
+                      <Sparkles className="w-4 h-4 text-emerald-200" />
+                      <span>توليد صفحات الدفتر الآن</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setIsSetupPanelOpen(true)}
+                      className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold transition cursor-pointer"
+                    >
+                      <TableIcon className="w-4 h-4 text-emerald-700" />
+                      <span>مراجعة استعمال الزمن</span>
+                    </button>
+                  </div>
+                </div>
+              )}
             </div>
           </div>
         </main>
@@ -3892,7 +3635,7 @@ export const DailyLogbook: React.FC<DailyLogbookProps> = ({
         <LogbookPrintBook
           config={config}
           gridRows={gridRows}
-          entries={rows}
+          entries={orderedRows}
           onClose={() => setShowBooklet(false)}
         />
       )}
@@ -3915,7 +3658,7 @@ export const DailyLogbook: React.FC<DailyLogbookProps> = ({
                   )}
                 </div>
                 <div className="text-zinc-400 text-[10px] mt-1 hidden md:block">
-                  A4 ({orientation === 'landscape' ? 'أفقي' : 'عمودي'}) • توزيع تلقائي حسب المحتوى • المستويات المسندة: {assignedLevels.join('، ') || '—'}
+                  A4 ({orientation === 'landscape' ? 'أفقي' : 'عمودي'}) • {hasGeneratedPages ? 'شاملة صفحات الحصص المرتبة حسب التدرجات' : 'الصفحة الأولى والثانية فقط'} • المستويات المسندة: {assignedLevels.join('، ') || '—'}
                 </div>
               </div>
             </div>
@@ -4013,54 +3756,33 @@ export const DailyLogbook: React.FC<DailyLogbookProps> = ({
 
           {/* Preview Scrollable Stage */}
           <div className="flex-1 overflow-auto preview-scroll p-4 md:p-8 page-desk page-desk--logbook-preview">
-            {paginatedPages.length === 0 ? (
-              <div className="min-h-[60vh] flex flex-col items-center justify-center text-center">
-                <div className="bg-[#1f2937] text-white rounded-2xl p-8 max-w-md mx-auto my-8 shadow-lg flex flex-col items-center">
-                  <div className="w-20 h-20 rounded-full bg-[#111827] border border-zinc-700 grid place-items-center text-[32px] mb-4">
-                    📄
-                  </div>
-                  <h3 className="text-white font-extrabold text-[18px]">لا يوجد دفتر للمعاينة</h3>
-                  <p className="text-zinc-300 text-[13px] mt-2 max-w-[320px] leading-6">
-                    يجب توليد الدفتر أولاً من لوحة التحكم. اضبط استعمال الزمن والمدة ثم اضغط توليد الدفتر الذكي.
-                  </p>
-                  <button
-                    type="button"
-                    onClick={() => setIsPreviewModalOpen(false)}
-                    className="mt-6 bg-white text-zinc-900 px-6 py-2 rounded-full text-[13px] font-bold cursor-pointer hover:bg-zinc-100"
-                  >
-                    العودة وضبط الجدول
-                  </button>
-                </div>
-              </div>
-            ) : (
-              <div
-                className="flex flex-col items-center gap-8 md:gap-10 w-full"
-                style={{ transform: `scale(${previewZoom / 100})`, transformOrigin: 'top center' }}
-              >
-                {renderNotebookIntroPage(true)}
-                {React.cloneElement(renderCoverFirstPage(), { 'data-preview-export-page': 'true' })}
-                {previewPagesToDisplay.map((pageRows, pageIdx) => (
-                  <SheetTemplate
-                    key={`preview-page-${pageIdx}`}
-                    pageRows={pageRows}
-                    allRows={orderedRows}
-                    pageIndex={previewMode === 'single' ? 0 : pageIdx}
-                    totalPages={paginatedA4Pages.length}
-                    config={config}
-                    assignedLevels={assignedLevels}
-                    startDate={startDate}
-                    pageDimensions={pageDimensions}
-                    buildHierarchicalContent={buildHierarchicalContent}
-                    findPreviousComparableCurriculumRow={findPreviousComparableCurriculumRow}
-                    getSchoolWeekKey={getSchoolWeekKey}
-                    getSchoolWeekNumber={getSchoolWeekNumber}
-                    formatLogbookDateLabel={formatLogbookDateLabel}
-                    onUpdateRow={handleUpdateLogbookRow}
-                    emptyFillerRows={paginatedA4Pages[previewMode === 'single' ? 0 : pageIdx]?.emptyFillerRows}
-                  />
-                ))}
-              </div>
-            )}
+            <div
+              className="flex flex-col items-center gap-8 md:gap-10 w-full"
+              style={{ transform: `scale(${previewZoom / 100})`, transformOrigin: 'top center' }}
+            >
+              {renderNotebookIntroPage(true)}
+              {React.cloneElement(renderCoverFirstPage(), { 'data-preview-export-page': 'true' })}
+              {hasGeneratedPages && previewPagesToDisplay.map((pageRows, pageIdx) => (
+                <SheetTemplate
+                  key={`preview-page-${pageIdx}`}
+                  pageRows={pageRows}
+                  allRows={orderedRows}
+                  pageIndex={previewMode === 'single' ? 0 : pageIdx}
+                  totalPages={visiblePaginatedA4Pages.length}
+                  config={config}
+                  assignedLevels={assignedLevels}
+                  startDate={startDate}
+                  pageDimensions={pageDimensions}
+                  buildHierarchicalContent={buildHierarchicalContent}
+                  findPreviousComparableCurriculumRow={findPreviousComparableCurriculumRow}
+                  getSchoolWeekKey={getSchoolWeekKey}
+                  getSchoolWeekNumber={getSchoolWeekNumber}
+                  formatLogbookDateLabel={formatLogbookDateLabel}
+                  onUpdateRow={handleUpdateLogbookRow}
+                  emptyFillerRows={visiblePaginatedA4Pages[previewMode === 'single' ? 0 : pageIdx]?.emptyFillerRows}
+                />
+              ))}
+            </div>
           </div>
         </div>
       )}
@@ -4085,6 +3807,18 @@ export const DailyLogbook: React.FC<DailyLogbookProps> = ({
             </div>
 
             <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setIsTimetableModalOpen(false);
+                  setIsSetupPanelOpen(true);
+                }}
+                className="inline-flex items-center gap-1.5 bg-amber-500 hover:bg-amber-400 text-zinc-950 px-3.5 py-1.5 rounded-full text-[11px] font-black shadow-sm transition cursor-pointer"
+                title="فتح محرر استعمال الزمن لتعديل الأقسام والأفواج"
+              >
+                <TableIcon className="w-3.5 h-3.5" />
+                <span>تعديل الأقسام والجدول</span>
+              </button>
               <button
                 type="button"
                 onClick={() => setIsPeriodsEditable((v) => !v)}
