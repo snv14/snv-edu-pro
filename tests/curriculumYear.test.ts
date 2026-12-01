@@ -7,7 +7,7 @@ import { CurriculumYearViewer, filterCurriculumTopics, getCurriculumRecords, fil
 import { loadOfficialSources } from '../src/services/knowledgeOfficialSources';
 import { YEAR_REFERENCE_LABELS } from '../src/services/yearReferences';
 
-const counts = { '1am': 10, '2am': 7, '3am': 5, '4am': 5 } as const;
+const counts = { '1am': 10, '2am': 14, '3am': 5, '4am': 5 } as const;
 for (const level of ['1am', '2am', '3am', '4am'] as const) {
   test(`${level}: distinct curriculum topics include competencies, resources, situations, assessment and duration`, async () => {
     const year = CURRICULUM_YEARS[level];
@@ -35,7 +35,7 @@ test('year page ranges stay isolated and totals discrepancies remain visible', (
   const first = renderToStaticMarkup(React.createElement(CurriculumYearViewer, { level: '1am' }));
   const second = renderToStaticMarkup(React.createElement(CurriculumYearViewer, { level: '2am' }));
   assert.ok(first.includes('29 ساعة'));
-  assert.ok(second.includes('62 ساعة') && second.includes('17 ساعة'));
+  assert.ok(second.includes('68 ساعة') && second.includes('64 ساعة'));
   assert.ok(!first.includes('المجتمع الحيواني'));
   assert.ok(!second.includes('الزغابة المعوية'));
 });
@@ -73,4 +73,37 @@ test('search and domain filters are isolated per year and export remains complet
   assert.deepEqual(exported.source?.yearPages, CURRICULUM_YEARS['1am'].sourcePages);
   assert.match(exported.provenance, /ليس نقلاً حرفياً/);
   assert.equal(buildCurriculumExport('2am').summary.level, '2am');
+});
+
+test('2am curriculum holds the full detailed guide once, without repeated information', () => {
+  const year = CURRICULUM_YEARS['2am'];
+  const topics = year.domains.flatMap(domain => domain.topics);
+  assert.deepEqual(topics.map(t => t.code), ['2.1','2.2','2.3','2.4','2.5','2.6','2.7','2.8','2.9','2.10','2.11','2.12','2.13','2.14']);
+  assert.equal(year.domains.length, 1);
+  assert.equal(year.domains[0].total, '68 ساعة');
+  assert.ok(year.framework && year.methodology && year.documentTitle);
+  assert.equal(year.recommendations?.length, 3);
+
+  // Time distribution adds up to the annual total.
+  const sum = (year.timeDistribution || []).reduce((acc, row) => acc + row.hours, 0);
+  assert.equal(sum, 68);
+  assert.equal(year.annualTotal?.hours, 68);
+  assert.equal(topics.reduce((acc, t) => acc + (t.hours || 0), 0), 58);
+  assert.equal(topics.reduce((acc, t) => acc + (t.integrationHours || 0), 0), 6);
+
+  // No repetition: titles differ from the competency statement, and no knowledge line is stored twice.
+  for (const t of topics) assert.notEqual(t.title.trim(), t.competencies.replace(/\.$/, '').trim(), t.code);
+  const lines = topics.flatMap(t => [t.competencies, ...t.resources.split('\n'), ...t.situations.split('\n'), ...t.assessment.split('\n')])
+    .map(line => line.replace(/^[–\-\s]+/, '').trim()).filter(line => line.length > 25);
+  const seen = new Set<string>();
+  for (const line of lines) { assert.ok(!seen.has(line), `repeated: ${line}`); seen.add(line); }
+  const titles = topics.map(t => t.title);
+  assert.equal(new Set(titles).size, titles.length);
+  // Year-level statements are stored once, not repeated inside topics.
+  for (const t of topics) assert.ok(!Object.values(t).join(' ').includes(year.overallCompetency));
+
+  const markup = renderToStaticMarkup(React.createElement(CurriculumYearViewer, { level: '2am' }));
+  for (const label of ['التوزيع الزمني الإجمالي للوحدات والتقويم', 'التوصيات المنهجية لتطبيق البرنامج', 'البعد المنهجي والقيمي', 'الوحدات الكاملة (14)', 'Vivarium']) assert.ok(markup.includes(label), label);
+  assert.ok(filterCurriculumRecords(getCurriculumRecords('2am'), 'الجراد', '').some(r => r.topic.code === '2.10'));
+  assert.ok(filterCurriculumRecords(getCurriculumRecords('2am'), 'الأمونيت', '').some(r => r.topic.code === '2.14'));
 });

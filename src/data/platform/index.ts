@@ -48,6 +48,7 @@ export const PLATFORM_FAMILIES: PlatformFamily[] = [
     role: 'الهوية الرسمية للمادة: الميادين والمقاطع والكفاءات الختامية ومركباتها، والتدرج السنوي الرسمي.',
     kinds: ['curriculum', 'progression'],
     structuredModules: [
+      'src/data/curriculum2016/years.ts',
       'src/data/curriculum/officialAnnualDistributionData.ts',
       'src/data/curriculum/new1amDistribution.ts',
       'src/data/curriculum/annualDistribution2am2026.ts',
