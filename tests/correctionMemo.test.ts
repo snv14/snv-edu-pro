@@ -220,7 +220,51 @@ test('the sheet renders the reference sections and computed totals', async () =>
   for (const heading of ['الموارد المعرفية المستهدفة', 'الجزء الأول', 'الجزء الثاني: الوضعية الإدماجية', 'التصحيح البعدي وتحليل النتائج', 'الأخطاء المتكررة', 'خطة المعالجة', 'ملاحظات خاصة بالتصحيح', 'السيد(ة) المدير(ة)']) {
     assert.ok(markup.includes(heading), `missing section: ${heading}`);
   }
-  assert.ok(markup.includes('المجموع العام للمذكرة'));
-  assert.ok(markup.includes('20 ن'));
+  // مطابق للنموذج الرسمي: ترويسة بلا الميدان/الكفاءة، مجموع كل تمرين والوضعية بصيغة «06 ن»، وسطر واحد للإتقان.
+  assert.ok(markup.includes('مجموع نقاط الوضعية الإدماجية'));
+  assert.ok(markup.includes('الموارد المعرفية المستهدفة في الاختبار'));
+  assert.ok(markup.includes('اختبار'));
+  assert.ok(markup.includes('نظافة الورقة'));
+  assert.ok(/0\d ن/.test(markup));
+  assert.equal(markup.includes('الكفاءة الختامية'), false);
+  assert.equal(markup.includes('<input'), false);
   assert.ok(markup.includes('الأستاذ التجريبي'));
+});
+
+test('official model templates: اختبار (6+6+وضعية 8) and فرض with 2 (10+10) or 3 (7+7+6) exercises', async () => {
+  const { applyExamStructure, normalizeCorrectionMemo: normalize } = await import('../src/services/correctionMemoModel');
+  const { buildPointSuggestion } = await import('../src/services/correctionMemoEnrich');
+  const React = (await import('react')).default;
+  const { renderToStaticMarkup } = await import('react-dom/server');
+  const { CorrectionMemoSheet } = await import('../src/components/CorrectionMemoSheet');
+
+  const exam = createDefaultCorrectionMemo('اختبار');
+  assert.deepEqual(exam.exercises.map(exercise => exercise.declaredPoints), ['6', '6']);
+  assert.equal(exam.integration.declaredPoints, '8');
+  const itqan = exam.integration.criteria.find(criterion => criterion.key === 'itqan')!;
+  assert.equal(itqan.indicators.length, 1, 'الإتقان سطر واحد كما في النموذج');
+  const suggestion = buildPointSuggestion(exam);
+  const itqanSuggestion = suggestion.criteria.find(item => item.label.includes('الإتقان'))!;
+  assert.equal(itqanSuggestion.indicators[0].points, '1');
+  const integrationSum = suggestion.criteria.flatMap(item => item.indicators).reduce((sum, indicator) => sum + (Number(indicator.points) || 0), 0);
+  assert.equal(integrationSum, 8);
+
+  const devoir3 = applyExamStructure(createDefaultCorrectionMemo('فرض', 2), 'فرض', 3);
+  assert.deepEqual(devoir3.exercises.map(exercise => exercise.declaredPoints), ['7', '7', '6']);
+  const devoir3Html = renderToStaticMarkup(React.createElement(CorrectionMemoSheet, { data: devoir3, editable: false }));
+  assert.ok(devoir3Html.includes('التمرين الثالث'));
+  assert.ok(devoir3Html.includes('الموارد المعرفية المستهدفة في الفرض'));
+  assert.equal(devoir3Html.includes('الجزء الأول'), false);
+  assert.equal(devoir3Html.includes('الوضعية الإدماجية'), false);
+  assert.ok(devoir3Html.includes('المجموع العام للفرض'));
+
+  const devoir2 = createDefaultCorrectionMemo('فرض', 2);
+  assert.deepEqual(devoir2.exercises.map(exercise => exercise.declaredPoints), ['10', '10']);
+
+  // مسودة قديمة بثلاثة أسطر فارغة للإتقان تُختصر إلى سطر واحد، والأسطر المكتوبة تبقى.
+  const legacy = structuredClone(exam);
+  legacy.integration.criteria[3].indicators = [{ id: 'a', text: '', points: '' }, { id: 'b', text: '', points: '' }, { id: 'c', text: '', points: '' }];
+  assert.equal(normalize(legacy).integration.criteria[3].indicators.length, 1);
+  legacy.integration.criteria[3].indicators[1].text = 'نص كتبه الأستاذ';
+  assert.equal(normalize(legacy).integration.criteria[3].indicators.length, 3);
 });

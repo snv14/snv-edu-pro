@@ -195,12 +195,21 @@ export const emptyExercise = (part: 1 | 2, label: string): CorrectionExercise =>
 
 const emptyIndicator = (): IntegrationIndicator => ({ id: uid('ind'), text: '', points: '' });
 
+/** المعيار 4 (الإتقان) سطر واحد في النموذج الرسمي بنقطة واحدة. */
+export const ITQAN_INDICATOR_TEXT = 'نظافة الورقة - وضوح الخط – نصائح قيمية اضافية. الإبداع والتميز في الإجابة';
+export const ITQAN_POINTS = '1';
+
 const emptyCriterion = (index: number): IntegrationCriterion => ({
   id: uid('crit'),
   key: INTEGRATION_CRITERIA[index].key,
   label: INTEGRATION_CRITERIA[index].label,
-  indicators: [emptyIndicator(), emptyIndicator(), emptyIndicator()],
+  indicators: INTEGRATION_CRITERIA[index].key === 'itqan' ? [emptyIndicator()] : [emptyIndicator(), emptyIndicator(), emptyIndicator()],
 });
+
+const isBlankIndicatorList = (indicators: IntegrationIndicator[]): boolean =>
+  indicators.every(indicator => !indicator.text.trim() && !indicator.points.trim());
+
+
 
 const emptyResource = (exerciseLabel: string): ResourceRow => ({
   id: uid('res'),
@@ -651,13 +660,15 @@ export function normalizeCorrectionMemo(raw: unknown): CorrectionMemoData {
   const criteriaSource = Array.isArray(source.integration?.criteria) ? source.integration.criteria : [];
   const criteria = INTEGRATION_CRITERIA.map((definition, index) => {
     const stored = criteriaSource.find(item => item?.key === definition.key) || criteriaSource[index];
-    const indicators = Array.isArray(stored?.indicators) && stored.indicators.length
+    let indicators: IntegrationIndicator[] = Array.isArray(stored?.indicators) && stored.indicators.length
       ? stored.indicators.slice(0, 10).map((indicator: any) => ({
           id: clampString(indicator?.id, 80) || uid('ind'),
           text: clampString(indicator?.text, 1000),
           points: clampString(indicator?.points, 20),
         }))
-      : [emptyIndicator(), emptyIndicator(), emptyIndicator()];
+      : emptyCriterion(index).indicators;
+    // مسودات قديمة: سطر الإتقان كان ثلاثة أسطر فارغة؛ النموذج الرسمي سطر واحد.
+    if (definition.key === 'itqan' && indicators.length > 1 && isBlankIndicatorList(indicators)) indicators = indicators.slice(0, 1);
     return {
       id: clampString(stored?.id, 80) || uid('crit'),
       key: definition.key,

@@ -1,4 +1,4 @@
-import { CorrectionMemoData, createDefaultCorrectionMemo, uid } from './correctionMemoModel';
+import { CorrectionMemoData, createDefaultCorrectionMemo, levelLabel, uid } from './correctionMemoModel';
 
 /**
  * تحويل درس أو ملف مرجعي إلى فرض/اختبار منظم جاهز للطباعة مع سلّم تصحيح نموذجي.
@@ -776,7 +776,7 @@ export function examToCorrectionMemo(exam: GeneratedExam, base?: CorrectionMemoD
     ...(base ? { teacherName: base.teacherName, schoolName: base.schoolName, directorate: base.directorate, schoolYear: base.schoolYear } : {}),
     examType: 'فرض',
     hasSituation: false,
-    level: exam.options.level,
+    level: levelLabel(exam.options.level),
     duration: exam.options.duration,
     schoolName: exam.options.schoolName || base?.schoolName || memo.schoolName,
     part1DeclaredPoints: String(exam.total),

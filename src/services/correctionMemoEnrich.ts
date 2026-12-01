@@ -1,7 +1,7 @@
 import { LessonMemo } from '../types';
 import {
   CorrectionMemoData,
-  INTEGRATION_CRITERIA,
+  ITQAN_POINTS,
   examStructure,
   levelLabel,
   toNumber,
@@ -254,8 +254,12 @@ export function buildPointSuggestion(data: CorrectionMemoData, options: PointSug
   };
 
   if (integrationPoints > 0) {
-    const criterionTotalPoints = integrationPoints / INTEGRATION_CRITERIA.length;
+    // النموذج الرسمي: الإتقان نقطة واحدة، والباقي يُوزّع على المعايير الثلاثة الأولى.
+    const itqanPoints = Math.min(Number(ITQAN_POINTS), integrationPoints);
+    const others = data.integration.criteria.filter(criterion => criterion.key !== 'itqan');
+    const otherShares = splitTotal(integrationPoints - itqanPoints, others.map(() => 1), 0.25);
     suggestion.criteria = data.integration.criteria.map(criterion => {
+      const criterionTotalPoints = criterion.key === 'itqan' ? itqanPoints : (otherShares[others.indexOf(criterion)] ?? 0);
       const weighted = criterion.indicators.map(indicator => (indicator.text.trim() ? 1 : 0));
       const usable = weighted.some(weight => weight > 0) ? weighted : criterion.indicators.map((_, index) => (index === 0 ? 1 : 0));
       const shares = splitTotal(criterionTotalPoints, usable, 0.25);
