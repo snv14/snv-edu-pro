@@ -4,6 +4,8 @@ import {
 import { readFileAsDataUrl } from './correctionMemoImport';
 import type { AgentReadResponse, AgentStatusResponse } from './documentAgent';
 import { loadKnowledgeDocs } from './knowledgeLibraryStore';
+import { detectCorrectionFormat } from './correctionFileFormats';
+import { readWithLocalReader } from './localReader';
 
 /** نداءات وكيل المستندات: الخادم يقرأ محليًا ويعيد التحليل والاستشهادات. */
 
@@ -23,6 +25,8 @@ export interface ReadWithAgentArgs {
   examType?: string;
   level?: string;
   memory?: AgentMemoryHint[];
+  /** متابعة القارئ البصري (نسبة التعرف على صورة أو صفحة مصوّرة). */
+  onProgress?: (message: string) => void;
 }
 
 export async function readWithAgent(args: ReadWithAgentArgs): Promise<AgentReadResponse> {
@@ -39,6 +43,20 @@ export async function readWithAgent(args: ReadWithAgentArgs): Promise<AgentReadR
     })),
   };
 
+  const kind = args.file ? detectCorrectionFormat(args.file.name, args.file.type)?.kind : undefined;
+
+  /** الصور: القارئ البصري المحلي داخل المتصفح ثم يحلل الوكيل النص المقروء. */
+  const sendVisualText = async (file: File): Promise<AgentReadResponse | null> => {
+    const read = await readWithLocalReader({ name: file.name, mimeType: file.type, blob: file }, args.onProgress);
+    if (!read.text.trim()) return null;
+    return post({ ...body, name: file.name, text: read.text, textSource: read.method === 'ocr' ? 'ocr' : 'reader' });
+  };
+
+  if (args.file && kind === 'image') {
+    const visual = await sendVisualText(args.file);
+    if (visual) return visual;
+  }
+
   if (args.file) {
     body.name = args.file.name;
     body.mimeType = args.file.type;
@@ -48,6 +66,16 @@ export async function readWithAgent(args: ReadWithAgentArgs): Promise<AgentReadR
     body.text = String(args.text || '');
   }
 
+  const response = await post(body);
+  // PDF مصوّر: يعيد الوكيل «يحتاج قراءة بصرية» فنقرؤه بالقارئ البصري المحلي ونعيد التحليل.
+  if (args.file && kind === 'pdf' && response.read?.needsVision) {
+    const visual = await sendVisualText(args.file).catch(() => null);
+    if (visual) return visual;
+  }
+  return response;
+}
+
+async function post(body: Record<string, unknown>): Promise<AgentReadResponse> {
   const response = await fetch('/api/agent/read', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },

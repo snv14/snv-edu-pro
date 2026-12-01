@@ -1,4 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { readWithLocalReader } from '../services/localReader';
+import { CORRECTION_ACCEPT } from '../services/correctionFileFormats';
 import {
   ArrowUp,
   BookOpen,
@@ -566,30 +568,13 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
       // فهرسة نص الملف محليًا لدعم فتحه في عارض المصدر داخل نفس الجلسة
       picked.forEach(async (file, idx) => {
         try {
-          if (/\.(txt|md|csv)$/i.test(file.name) || /^text\//.test(file.type)) {
-            const text = await file.text();
-            if (text.trim()) {
-              setSessionDocs(prev => [...prev.filter(d => d.name !== file.name), { id: `session-${Date.now()}-${idx}`, name: file.name, text }]);
-            }
-            return;
-          }
-          const res = await fetch('/api/document/read', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              name: loaded[idx].name,
-              mimeType: loaded[idx].mimeType,
-              dataUrl: loaded[idx].dataUrl,
-            }),
-          });
-          if (res.ok) {
-            const data = await res.json();
-            if (data?.text) {
-              setSessionDocs(prev => [
-                ...prev.filter(d => d.name !== file.name),
-                { id: `session-${Date.now()}-${idx}`, name: file.name, text: String(data.text), pages: Number(data.pages) || undefined },
-              ]);
-            }
+          // القارئ المحلي الموحّد (نصوص، مستندات، صور بالقارئ البصري، PDF مصوّر).
+          const read = await readWithLocalReader({ name: loaded[idx].name, mimeType: loaded[idx].mimeType, blob: file });
+          if (read.text.trim()) {
+            setSessionDocs(prev => [
+              ...prev.filter(d => d.name !== file.name),
+              { id: `session-${Date.now()}-${idx}`, name: file.name, text: read.text, pages: read.pages },
+            ]);
           }
         } catch {
           // القراءة المسبقة للعارض اختيارية؛ المنسق يقرأ الملف عند الإرسال أيضًا
@@ -831,7 +816,7 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
             ref={fileInputRef}
             type="file"
             multiple
-            accept=".pdf,.docx,.txt,.csv,image/png,image/jpeg,image/webp"
+            accept={`${CORRECTION_ACCEPT},image/*`}
             className="hidden"
             onChange={event => {
               void handleAttachFiles(event.target.files);
@@ -1459,7 +1444,7 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
               ref={spaceFileInputRef}
               type="file"
               multiple
-              accept=".pdf,.docx,.txt,.md,.csv"
+              accept={`${CORRECTION_ACCEPT},image/*`}
               className="hidden"
               onChange={event => {
                 void handleUploadSpaceFiles(event.target.files);

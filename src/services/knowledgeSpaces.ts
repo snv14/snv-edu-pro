@@ -192,7 +192,7 @@ export async function sourceFromFile(file: File): Promise<SpaceSource> {
         ...base,
         status: 'needs-text',
         note: read.needsVision
-          ? 'الصورة تحتاج إدخال نصها يدويًا: القارئ المحلي لا يستعمل OCR خارجيًا.'
+          ? (read.note || 'لم يستخرج القارئ البصري نصًا واضحًا من الصورة؛ أعد تصويرها أو أدخل النص يدويًا.')
           : 'لم يُستخرج نص من الملف. جرّب نسخة نصية أو أدخل النص يدويًا.',
       };
     }

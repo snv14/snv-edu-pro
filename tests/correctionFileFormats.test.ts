@@ -183,3 +183,31 @@ test('الإجابة النموذجية: بحث ذكي عند غياب السؤ�
   assert.ok(updated.answerSourceLabel);
   assert.ok((updated.rubric || []).length >= 1);
 });
+
+test('القارئ المحلي الموحّد: نصوص في المتصفح، مستندات عبر قارئ المنصة، وصور عبر القارئ البصري', async () => {
+  const { readWithLocalReader } = await import('../src/services/localReader');
+  const html = '<p>التمرين الأول</p><p>1) عرّف التنفس.</p>';
+  const fromDataUrl = await readWithLocalReader({ name: 'a.html', mimeType: 'text/html', dataUrl: `data:text/html;base64,${Buffer.from(html).toString('base64')}` });
+  assert.equal(fromDataUrl.method, 'text');
+  assert.equal(fromDataUrl.text, 'التمرين الأول\n1) عرّف التنفس.');
+
+  const original = globalThis.fetch;
+  let calledWith = '';
+  globalThis.fetch = (async (_url: string, init?: RequestInit) => {
+    calledWith = JSON.parse(String(init?.body || '{}')).mimeType;
+    return new Response(JSON.stringify({ text: 'نص المستند', notes: [], needsVision: false }), { status: 200 });
+  }) as typeof fetch;
+  try {
+    const office = await readWithLocalReader({ name: 'sujet.odt', blob: new Blob([new Uint8Array([80, 75, 3, 4])]) });
+    assert.equal(office.method, 'server');
+    assert.equal(office.text, 'نص المستند');
+    assert.equal(calledWith, 'application/vnd.oasis.opendocument.text');
+  } finally {
+    globalThis.fetch = original;
+  }
+
+  // خارج المتصفح لا يُخترع نص للصورة.
+  const image = await readWithLocalReader({ name: 'scan.png', blob: new Blob([new Uint8Array([137, 80, 78, 71])], { type: 'image/png' }) });
+  assert.equal(image.text, '');
+  assert.equal(image.needsVision, true);
+});

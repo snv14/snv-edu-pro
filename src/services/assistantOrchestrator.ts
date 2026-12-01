@@ -1,4 +1,5 @@
 import type { LessonMemo } from '../types';
+import { readWithLocalReader } from './localReader';
 import type { KnowledgeFacet, KnowledgeLevel, KnowledgeSourceKind, TeacherKnowledgeDoc } from '../types/knowledge';
 import {
   detectLevel,
@@ -644,21 +645,11 @@ async function readChatAttachments(attachments: SmartAiAttachment[]): Promise<{
     let needsVision = false;
 
     try {
-      const response = await fetch('/api/document/read', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          name: attachment.name,
-          mimeType: attachment.mimeType,
-          dataUrl: attachment.dataUrl,
-        }),
-      });
-      if (response.ok) {
-        const payload = await response.json();
-        extractedText = String(payload?.text || '').trim();
-        pages = Number(payload?.pages) || undefined;
-        needsVision = Boolean(payload?.needsVision);
-      }
+      // القارئ المحلي الموحّد: يقرأ المستندات والصور (قارئ بصري) وPDF المصوّر دون أي مزوّد خارجي.
+      const read = await readWithLocalReader({ name: attachment.name, mimeType: attachment.mimeType, dataUrl: attachment.dataUrl });
+      extractedText = read.text.trim();
+      pages = read.pages;
+      needsVision = read.needsVision;
     } catch {
       // في بيئة الاختبار أو عند تعذر الخادم نحاول القراءة النصية المباشرة إن كان الملف نصيًا
       if (attachment.dataUrl.startsWith('data:text/')) {
@@ -743,7 +734,7 @@ async function readChatAttachments(attachments: SmartAiAttachment[]): Promise<{
       sections.push(docLines.join('\n\n'));
     } else if (needsVision || /^image\//.test(attachment.mimeType)) {
       sections.push(
-        `### الملف المرفق: «${attachment.name}»\n\nتم إرفاق صورة/وثيقة مصورة. عند تفعيل مزود الرؤية على الخادم تُقرأ تلقائيًا، أو يمكنك ذكر موضوع الوثيقة وسأستخرج لك الكفاءات والموارد المقابلة لها فورًا من المنهاج.`,
+        `### الملف المرفق: «${attachment.name}»\n\nحاول القارئ البصري المحلي قراءة الصورة/الوثيقة المصوّرة لكن النص غير واضح. أعد تصويرها بإضاءة جيدة ودون ميلان، أو اذكر موضوع الوثيقة وسأستخرج لك الكفاءات والموارد المقابلة لها من المنهاج.`,
       );
     }
   }
