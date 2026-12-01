@@ -23,6 +23,7 @@ import { getOfficialSourcesManifest, loadOfficialSources } from '../services/kno
 import { readDocument, measureText, type DocumentReadResult } from './documentReader';
 import { analyzeDocumentLocally, buildAgentKnowledgeQuery } from '../services/documentAgent';
 import { buildLocalCorrectionSource } from '../services/correctionMemoLocal';
+import { detectCorrectionFormat } from '../services/correctionFileFormats';
 import { getOfficialCurriculumDatabase } from '../data/memos/curriculumDb';
 import { assistantConversationInstructions, conversationRetrievalQuery, presentAssistantAnswer } from '../services/assistantConversationPolicy';
 import { conversationContext } from '../services/conversationHistory';
@@ -644,56 +645,36 @@ apiApp.post('/api/correction/analyze-source', async (req, res) => {
       return res.status(400).json({ error: 'مصدر التصحيح مطلوب' });
     }
 
-    const allowedTypes = new Set([
-      'image/jpeg', 'image/png', 'image/webp', 'image/gif', 'application/pdf', 'text/plain',
-      'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-      'application/msword',
-    ]);
     if (!Array.isArray(attachments) || attachments.length > 6) {
       return res.status(400).json({ error: 'عدد المرفقات غير مسموح' });
     }
 
+    // كل صيغ الورقة تُقرأ محليًا داخل المنصة: PDF النصي، Word (DOCX/DOC)، ODT، RTF، PPTX/ODP، XLSX/ODS، HTML، TXT/MD/CSV.
+    // الصور وPDF المصوّر يقرؤها المتصفح بالتعرف الضوئي ويرسل نصها في examText.
     const documentTexts: string[] = [];
+    const readerNotes: string[] = [];
     let totalLength = 0;
     let attachmentIndex = 0;
     for (const item of attachments) {
-      if (!item || !allowedTypes.has(item.mimeType)) return res.status(400).json({ error: 'نوع مرفق غير مسموح' });
+      const name = String(item?.name || `correction-analysis-${attachmentIndex + 1}`);
+      const format = item ? detectCorrectionFormat(name, String(item.mimeType || '')) : null;
+      if (!item || !format) return res.status(400).json({ error: 'نوع مرفق غير مسموح' });
       const dataUrl = String(item.dataUrl || '');
-      const prefix = `data:${item.mimeType};base64,`;
-      if (!dataUrl.startsWith(prefix) || dataUrl.length > 20_000_000) {
+      const comma = dataUrl.indexOf(',');
+      if (!dataUrl.startsWith('data:') || comma < 0 || !dataUrl.slice(0, comma).endsWith(';base64') || dataUrl.length > 28_000_000) {
         return res.status(400).json({ error: 'مرفق غير صالح أو كبير جداً' });
       }
       totalLength += dataUrl.length;
       attachmentIndex += 1;
-      if (totalLength > 32_000_000) return res.status(400).json({ error: 'إجمالي المرفقات كبير جداً' });
+      if (totalLength > 38_000_000) return res.status(400).json({ error: 'إجمالي المرفقات كبير جداً' });
+      if (format.kind === 'image') continue;
 
-      const name = String(item.name || `correction-analysis-${attachmentIndex}`);
-      const isDocx = item.mimeType === 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' || /\.docx$/i.test(name);
-      const isLegacyDoc = item.mimeType === 'application/msword' || (/\.doc$/i.test(name) && !isDocx);
-      if (isLegacyDoc && !isDocx) {
-        return res.status(400).json({ error: 'صيغة .doc القديمة غير مدعومة؛ احفظ الملف بصيغة .docx أو PDF ثم أعد المحاولة' });
-      }
-      if (isDocx) {
-        const text = extractDocxText(dataUrl.slice(prefix.length));
-        if (!text.trim()) {
-          return res.status(400).json({ error: 'تعذر قراءة نص ملف Word. تأكد أنه ملف .docx سليم أو حوّله إلى PDF' });
-        }
-        documentTexts.push(`ملف Word «${name}»:\n${text.slice(0, 40_000)}`);
-        continue;
-      }
-
-      // PDF ذو طبقة نصية يُقرأ محليًا، ولا يُرسل إلى أي مزوّد.
-      if (item.mimeType === 'application/pdf' || /\.pdf$/i.test(name)) {
-        const parsedPdf = readDocument({
-          buffer: Buffer.from(dataUrl.slice(prefix.length), 'base64'),
-          name,
-          mime: 'application/pdf',
-        });
-        if (parsedPdf.text.trim().length >= 80 && !parsedPdf.quality.flags.includes('garbled')) {
-          documentTexts.push(`ملف PDF «${name}»:\n${parsedPdf.text.slice(0, 40_000)}`);
-          continue;
-        }
-      }
+      const parsed = readDocument({ buffer: Buffer.from(dataUrl.slice(comma + 1), 'base64'), name, mime: format.mime });
+      readerNotes.push(...parsed.notes);
+      const usable = format.kind === 'pdf'
+        ? parsed.text.trim().length >= 80 && !parsed.quality.flags.includes('garbled')
+        : parsed.text.trim().length > 0;
+      if (usable) documentTexts.push(`ملف «${name}»:\n${parsed.text.slice(0, 40_000)}`);
     }
 
     // قراءة محلية أولًا: PDF النصي وWord والتقييم النصي لا تحتاج أي مفتاح.
@@ -703,13 +684,13 @@ apiApp.post('/api/correction/analyze-source', async (req, res) => {
       String(attachments[0]?.name || ''),
     );
     if (localSource) {
-      return res.json({ json: JSON.stringify(localSource), provider: 'local', usedWeb: false });
+      return res.json({ json: JSON.stringify(localSource), provider: 'local', usedWeb: false, notes: readerNotes });
     }
 
     const readableText = [...documentTexts, String(examText)].filter(Boolean).join('\n\n').trim();
     if (!readableText) {
       return res.status(503).json({
-        error: 'لم أقرأ نصًا من هذا الملف. الصور والوثائق المصوّرة تحتاج OCR أو إدخال النص يدويًا؛ أما PDF النصي وWord فيُقرآن محليًا داخل المنصة.',
+        error: readerNotes[0] || 'لم أقرأ نصًا من هذا الملف. الصور والوثائق المصوّرة تُقرأ بالتعرف الضوئي داخل المتصفح، أو ألصق نص الورقة يدويًا.',
         code: 'LOCAL_READER_NO_TEXT',
       });
     }

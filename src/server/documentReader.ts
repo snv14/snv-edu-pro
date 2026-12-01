@@ -1,5 +1,6 @@
 import { inflateRawSync, inflateSync } from 'node:zlib';
-import { extractDocxText } from './attachmentText';
+import { extractDocxText, extractLegacyDocText, extractOpenDocumentText, extractPptxText, extractXlsxText } from './attachmentText';
+import { decodeTextBytes, detectCorrectionFormat, htmlToText, textFromLocalFormat } from '../services/correctionFileFormats';
 
 /**
  * قارئ المستندات المحلي للوكيل:
@@ -8,7 +9,7 @@ import { extractDocxText } from './attachmentText';
  * ويُعلن ذلك صراحة بدل إرجاع نص مخترع.
  */
 
-export type DocumentFormat = 'pdf' | 'docx' | 'text' | 'html' | 'image' | 'unsupported';
+export type DocumentFormat = 'pdf' | 'docx' | 'office' | 'doc' | 'rtf' | 'text' | 'html' | 'image' | 'unsupported';
 
 export interface DocumentQuality {
   score: number;
@@ -52,6 +53,10 @@ export const detectDocumentFormat = (name: string, mime: string): DocumentFormat
   const type = (mime || MIME_BY_EXTENSION[extension] || '').toLowerCase();
   if (type === 'application/pdf' || extension === 'pdf') return 'pdf';
   if (type.includes('wordprocessingml') || extension === 'docx') return 'docx';
+  const shared = detectCorrectionFormat(name, mime);
+  if (shared?.kind === 'office') return 'office';
+  if (shared?.kind === 'doc') return 'doc';
+  if (shared?.kind === 'rtf') return 'rtf';
   if (type.startsWith('image/')) return 'image';
   if (type === 'text/html') return 'html';
   if (type.startsWith('text/') || ['md', 'csv', 'json', 'xml', 'tsv'].includes(extension)) return 'text';
@@ -528,20 +533,28 @@ export function readDocument(input: { buffer: Buffer; name: string; mime?: strin
     };
   }
 
+  if (format === 'office' || format === 'doc' || format === 'rtf') {
+    const ext = (name.split('.').pop() || '').toLowerCase();
+    const base64 = input.buffer.toString('base64');
+    let text = '';
+    const notes: string[] = [];
+    if (format === 'rtf') text = textFromLocalFormat(new Uint8Array(input.buffer), detectCorrectionFormat(name, mime) || { ext: 'rtf', mime: 'application/rtf', kind: 'rtf' });
+    else if (format === 'doc') {
+      text = extractLegacyDocText(input.buffer);
+      notes.push(text.trim()
+        ? 'قراءة تقريبية لملف Word القديم (.doc)؛ راجع الأسئلة والنقاط قبل الاعتماد.'
+        : 'تعذر استخراج نص ملف Word القديم (.doc)؛ احفظه بصيغة .docx أو PDF ثم أعد الاستيراد.');
+    } else if (ext === 'pptx') text = extractPptxText(base64);
+    else if (ext === 'xlsx') text = extractXlsxText(base64);
+    else text = extractOpenDocumentText(base64);
+    if (!text.trim() && format !== 'doc') notes.push('تعذر استخراج نص من هذا الملف؛ تأكد أنه سليم أو صدّره PDF.');
+    const quality = measureText(text);
+    return { ...base, text: text.slice(0, MAX_TEXT), chars: text.length, quality, needsVision: false, notes };
+  }
+
   if (format === 'text' || format === 'html') {
-    let text = input.buffer.toString('utf8');
-    if (format === 'html') {
-      text = text
-        .replace(/<script[\s\S]*?<\/script>/gi, ' ')
-        .replace(/<style[\s\S]*?<\/style>/gi, ' ')
-        .replace(/<\/(p|div|li|h[1-6]|tr)>/gi, '\n')
-        .replace(/<br\s*\/?>/gi, '\n')
-        .replace(/<[^>]+>/g, ' ')
-        .replace(/&nbsp;/g, ' ')
-        .replace(/&amp;/g, '&')
-        .replace(/&lt;/g, '<')
-        .replace(/&gt;/g, '>');
-    }
+    let text = decodeTextBytes(new Uint8Array(input.buffer));
+    if (format === 'html') text = htmlToText(text);
     text = text.replace(/\r/g, '').replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
     const quality = measureText(text);
     return { ...base, text: text.slice(0, MAX_TEXT), chars: text.length, quality, needsVision: false, notes: text ? [] : ['الملف النصي فارغ.'] };
@@ -563,5 +576,5 @@ export function readDocument(input: { buffer: Buffer; name: string; mime?: strin
     };
   }
 
-  return { ...base, text: '', chars: 0, quality: measureText(''), notes: ['صيغة غير مدعومة. المدعوم: PDF نصي، DOCX، TXT، HTML، وصور (بمراجعة بصرية).'] };
+  return { ...base, text: '', chars: 0, quality: measureText(''), notes: ['صيغة غير مدعومة. المدعوم: PDF، Word (DOCX/DOC)، ODT، RTF، PPTX/ODP، XLSX/ODS، HTML، TXT/MD/CSV، وصور (بتعرف ضوئي).'] };
 }

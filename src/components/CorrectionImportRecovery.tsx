@@ -35,6 +35,8 @@ export interface CorrectionImportRecoveryProps {
   suggestedTotal: number;
   totalTarget: number;
   error?: string;
+  /** رسالة التقدم الحية (مثل نسبة التعرف الضوئي على صورة الورقة). */
+  progress?: string;
   onPreset: (index: number) => void;
   onConfirm: () => void;
   onRetry: () => void;
@@ -42,7 +44,7 @@ export interface CorrectionImportRecoveryProps {
 }
 
 const STEPS: Array<{ key: RecoveryStatus; label: string; hint: string }> = [
-  { key: 'reading', label: 'قراءة الملف', hint: 'فتح الصورة أو PDF أو Word وتحويله إلى نص' },
+  { key: 'reading', label: 'قراءة الملف', hint: 'صورة أو PDF أو Word أو ODT أو RTF أو PowerPoint أو Excel أو نص — تحويله إلى نص محليًا' },
   { key: 'analyzing', label: 'تحليل الورقة', hint: 'التعرف على التمارين والأسئلة والنقاط المطبوعة' },
   { key: 'enriching', label: 'تعبئة من قاعدة المنصة', hint: 'المستوى والميدان والمقطع والموارد والمعايير' },
   { key: 'ready', label: 'اقتراح التنقيط', hint: 'توزيع النقاط على التمارين والوضعية الإدماجية' },
@@ -88,6 +90,7 @@ export const CorrectionImportRecovery: React.FC<CorrectionImportRecoveryProps> =
   suggestedTotal,
   totalTarget,
   error,
+  progress,
   onPreset,
   onConfirm,
   onRetry,
@@ -122,7 +125,7 @@ export const CorrectionImportRecovery: React.FC<CorrectionImportRecoveryProps> =
             <span className="flex-1" />
             {busy && (
               <span className="inline-flex items-center gap-1.5 text-[10.5px] font-black text-emerald-800">
-                <Loader2 className="w-3.5 h-3.5 animate-spin" /> جارٍ العمل…
+                <Loader2 className="w-3.5 h-3.5 animate-spin" /> {progress || 'جارٍ العمل…'}
               </span>
             )}
             {status === 'ready' && (
