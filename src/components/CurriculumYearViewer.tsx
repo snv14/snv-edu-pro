@@ -90,6 +90,8 @@ function CurriculumYearContent({ level }: { level: YearLevel }) {
   const records = useMemo(() => getCurriculumRecords(level), [level]);
   const filtered = useMemo(() => filterCurriculumRecords(records, query, domain), [records, query, domain]);
   const manifest = getOfficialSourcesManifest().find(source => source.id === 'curriculum2016');
+  // جدول المصفوفة مشتق من مركبات الكفاءة نفسها، فلا يُخزَّن مرتين.
+  const codedTopics = useMemo(() => records.filter(record => record.topic.code && (!domain || record.domain.title === domain)), [records, domain]);
 
   useEffect(() => {
     if (tab !== 'sources') return;
@@ -156,17 +158,50 @@ function CurriculumYearContent({ level }: { level: YearLevel }) {
         </>}
       </> : <>
         <div className="bg-white border border-emerald-200 rounded-xl p-4 text-sm space-y-3">
+          {data.documentTitle && <h2 className="font-black text-emerald-950 leading-7">{data.documentTitle}</h2>}
+          {data.framework && tab === 'units' && <p data-curriculum-framework className="leading-7 text-slate-700">{data.framework}</p>}
           <p><b className="text-emerald-900">الكفاءة الشاملة:</b> {data.overallCompetency}</p>
           {data.domains.filter(item => !domain || item.title === domain).map(item => <p key={item.title} className="leading-7"><b className="text-emerald-900">الكفاءة الختامية — {item.title}:</b> {item.finalCompetency} <span className="text-slate-500">({item.total} وفق الملخص)</span></p>)}
+          {data.methodology && (tab === 'units' || tab === 'competencies') && <p className="leading-7"><b className="text-emerald-900">البعد المنهجي والقيمي:</b> {data.methodology}</p>}
+          {(tab === 'units' || tab === 'competencies') && ([['القيم والمواقف المستهدفة', data.values, 'values'], ['الكفاءات العرضية', data.transversalCompetencies, 'transversal']] as const).map(([heading, items, key]) => items?.length ? <div key={key} data-curriculum-list={key}>
+            <b className="text-emerald-900">{heading}:</b>
+            <ul className="list-disc pr-5 mt-1 space-y-1 leading-7">{items.map(item => <li key={item.title}><b>{item.title}:</b> {item.text}</li>)}</ul>
+          </div> : null)}
         </div>
+        {!data.timeDistribution && codedTopics.length > 0 && (tab === 'units' || tab === 'duration') && <section data-curriculum-matrix className="bg-white border border-slate-200 rounded-xl p-4 text-sm">
+          <h2 className="font-black text-emerald-950 mb-3">جدول المصفوفة الشاملة لمركبات الكفاءة</h2>
+          <table className="w-full border-collapse text-right">
+            <thead><tr className="bg-emerald-50 text-emerald-950"><th className="border border-slate-200 p-2 w-14 text-center">رقم</th><th className="border border-slate-200 p-2">مركب الكفاءة</th><th className="border border-slate-200 p-2 w-32 text-center">الحجم الزمني</th></tr></thead>
+            <tbody>
+              {codedTopics.map(({ domain: d, topic: item }) => <tr key={`${d.title}-${item.code}`}><td className="border border-slate-200 p-2 text-center tabular-nums font-bold">{item.code}</td><td className="border border-slate-200 p-2">{item.competencies}</td><td className="border border-slate-200 p-2 text-center">{item.duration}</td></tr>)}
+              <tr className="font-black bg-slate-50"><td className="border border-slate-200 p-2" colSpan={2}>المجموع</td><td className="border border-slate-200 p-2 text-center tabular-nums">{codedTopics.reduce((sum, r) => sum + (r.topic.hours || 0), 0)} ساعة</td></tr>
+            </tbody>
+          </table>
+        </section>}
+        {data.timeDistribution && (tab === 'units' || tab === 'duration') && <section data-curriculum-time-distribution className="bg-white border border-slate-200 rounded-xl p-4 text-sm">
+          <h2 className="font-black text-emerald-950 mb-3">التوزيع الزمني الإجمالي للوحدات والتقويم</h2>
+          <table className="w-full border-collapse text-right">
+            <thead><tr className="bg-emerald-50 text-emerald-950"><th className="border border-slate-200 p-2">الوحدات / مركبات الكفاءة</th><th className="border border-slate-200 p-2 w-36 text-center">الحجم الزمني (ساعات)</th></tr></thead>
+            <tbody>
+              {data.timeDistribution.map(row => <tr key={row.unit}><td className="border border-slate-200 p-2">{row.unit}</td><td className="border border-slate-200 p-2 text-center tabular-nums">{row.hours} سا</td></tr>)}
+              {data.annualTotal && <tr className="font-black bg-slate-50"><td className="border border-slate-200 p-2">{data.annualTotal.label}</td><td className="border border-slate-200 p-2 text-center tabular-nums">{data.annualTotal.hours} ساعة</td></tr>}
+            </tbody>
+          </table>
+        </section>}
         <div className="flex flex-wrap justify-between items-center gap-2"><p role="status" className="text-sm text-slate-600">{filtered.length} نتيجة — من الملخص المقدم</p>
           <div className="flex gap-2 print:hidden"><button type="button" onClick={() => setOpenIds(new Set(filtered.map(record => record.id)))} className="text-xs font-bold text-emerald-800 underline">توسيع الكل</button><button type="button" onClick={() => setOpenIds(new Set())} className="text-xs font-bold text-emerald-800 underline">طي الكل</button></div>
         </div>
         {!filtered.length && <p className="bg-white border rounded-xl p-6">لا يوجد محتوى مطابق في هذا القسم. جرّب تغيير البحث أو الميدان.</p>}
         {filtered.map(record => <details key={record.id} open={openIds.has(record.id)} onToggle={event => toggle(record.id, event.currentTarget.open)} className="bg-white border border-slate-200 rounded-xl p-4">
-          <summary className="cursor-pointer font-bold text-emerald-950">{record.topic.title}<span className="block text-xs text-slate-500 font-normal mt-1">{record.domain.title} · {record.topic.duration}</span></summary>
+          <summary className="cursor-pointer font-bold text-emerald-950">{record.topic.code && <span className="ml-2 inline-block rounded-md bg-emerald-50 px-1.5 text-xs text-emerald-800 tabular-nums">{record.topic.code}</span>}{record.topic.title}<span className="block text-xs text-slate-500 font-normal mt-1">{record.domain.title} · {record.topic.duration}</span></summary>
           <div className="text-sm mt-3">{fieldLabels.filter(([field]) => getVisibleCurriculumFields(tab).includes(field)).map(([field, label]) => <section key={field} className="mt-3"><h3 className="font-bold text-emerald-900">{label}</h3><p className="whitespace-pre-wrap leading-7">{record.topic[field]}</p></section>)}</div>
         </details>)}
+        {data.recommendations && tab === 'units' && <section data-curriculum-recommendations className="bg-white border border-slate-200 rounded-xl p-4 text-sm">
+          <h2 className="font-black text-emerald-950 mb-3">التوصيات المنهجية لتطبيق البرنامج</h2>
+          <ol className="list-decimal pr-5 space-y-2 leading-7">
+            {data.recommendations.map(item => <li key={item.title}><b className="text-emerald-900">{item.title}:</b> {item.text}</li>)}
+          </ol>
+        </section>}
       </>}
     </main>
   </div>;
