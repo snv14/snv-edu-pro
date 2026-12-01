@@ -1,6 +1,7 @@
 import { CorrectionMemoData, INTEGRATION_CRITERIA, examStructure, fillFromPlatform, uid } from './correctionMemoModel';
 import { LessonMemo, MemoConfig } from '../types';
 import type { AgentAnalysis, AgentReadResponse } from './documentAgent';
+import { correctionMimeOf, detectCorrectionFormat, isSupportedCorrectionFormat, textFromLocalFormat } from './correctionFileFormats';
 
 export interface MappedQuestion {
   number: string;
@@ -51,16 +52,8 @@ export interface ExtractionOutcome {
   missing: string[];
 }
 
-const DOCX_MIME = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
-const DOC_MIME = 'application/msword';
-
-const acceptedTypes = [
-  'image/jpeg', 'image/png', 'image/webp', 'image/gif',
-  'application/pdf', 'text/plain', DOCX_MIME, DOC_MIME,
-];
-
-export const isSupportedCorrectionFile = (file: File): boolean =>
-  acceptedTypes.includes(file.type) || /\.(jpe?g|png|webp|gif|pdf|txt|docx?)$/i.test(file.name);
+/** كل صيغ الورقة المقبولة: صور، PDF، Word (DOCX/DOC)، ODT، RTF، PPTX/ODP، XLSX/ODS، HTML، TXT/MD/CSV. */
+export const isSupportedCorrectionFile = (file: File): boolean => isSupportedCorrectionFormat(file.name, file.type);
 
 export const readFileAsDataUrl = async (file: File): Promise<string> => {
   if (typeof FileReader !== 'undefined') {
@@ -75,20 +68,26 @@ export const readFileAsDataUrl = async (file: File): Promise<string> => {
   const bytes = new Uint8Array(buffer);
   let binary = '';
   for (let i = 0; i < bytes.length; i += 1) binary += String.fromCharCode(bytes[i]);
-  const mime = file.type || 'application/octet-stream';
+  const mime = correctionMimeOf(file.name, file.type);
   return `data:${mime};base64,${btoa(binary)}`;
 };
 
-const decodeTextDataUrl = (dataUrl: string): string => {
+const dataUrlBytes = (dataUrl: string): Uint8Array => {
   try {
-    const base64 = dataUrl.split(',')[1] || '';
-    const binary = atob(base64);
+    const binary = atob(dataUrl.split(',')[1] || '');
     const bytes = new Uint8Array(binary.length);
     for (let index = 0; index < binary.length; index += 1) bytes[index] = binary.charCodeAt(index);
-    return new TextDecoder('utf-8', { fatal: false }).decode(bytes);
+    return bytes;
   } catch {
-    return '';
+    return new Uint8Array();
   }
+};
+
+/** نوع MIME الموحّد داخل رأس dataUrl (بعض المتصفحات ترسل نوعًا فارغًا لملفات RTF/ODT/MD). */
+const normalizeDataUrl = (dataUrl: string, mime: string): string => {
+  const comma = dataUrl.indexOf(',');
+  if (comma < 0) return dataUrl;
+  return `data:${mime};base64,${dataUrl.slice(comma + 1)}`;
 };
 
 const isIntegrationHeading = (heading: string): boolean =>
@@ -292,6 +291,8 @@ export interface ImportCorrectionArgs {
   viaAgent?: boolean;
   /** تفعيل اكتشاف الوضعية الاختيارية في الفرض (النماذج المرنة C وD). */
   allowFlexibleSituation?: boolean;
+  /** متابعة مراحل القراءة (مثل نسبة التعرف الضوئي) لعرضها للأستاذ. */
+  onProgress?: (message: string) => void;
 }
 
 /** تحويل تحليل وكيل المستندات إلى صيغة المصدر التي يستهلكها قالب التصحيح. */
@@ -329,37 +330,146 @@ export function correctionMappingFromAgentAnalysis(
   };
 }
 
+/** تحويل JSON خدمة التحليل المحلية إلى مصدر قالب التصحيح. */
+const mappingFromServicePayload = (payload: any): CorrectionSourceMapping | null => {
+  if (typeof payload?.json !== 'string' || !payload.json.trim()) return null;
+  const parsed = JSON.parse(payload.json);
+  const exercises = normalizeExercises(parsed);
+  if (!exercises.length) return null;
+  return {
+    title: asText(parsed?.title, 200),
+    meta: normalizeMeta(parsed),
+    exercises,
+    totalPoints: parsed?.totalPoints,
+    source: 'file',
+  };
+};
+
+interface ServiceRead {
+  mapping: CorrectionSourceMapping | null;
+  status: number;
+  error: string;
+  notes: string[];
+}
+
+/** خدمة التحليل المحلية للمنصة: تقرأ المرفق (Word/ODT/PPTX/XLSX/PDF النصي…) أو نصًا جاهزًا. */
+async function analyzeWithPlatform(args: {
+  examType: string;
+  examText?: string;
+  attachment?: { name: string; mimeType: string; size: number; dataUrl: string };
+}): Promise<ServiceRead> {
+  try {
+    const response = await fetch('/api/correction/analyze-source', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        examType: args.examType,
+        examText: args.examText || '',
+        attachments: args.attachment ? [args.attachment] : [],
+      }),
+    });
+    const payload = await response.json().catch(() => ({}));
+    const notes = Array.isArray(payload?.notes) ? payload.notes.filter((note: unknown) => typeof note === 'string') : [];
+    if (!response.ok) {
+      return { mapping: null, status: response.status, error: typeof payload?.error === 'string' ? payload.error : '', notes };
+    }
+    return { mapping: mappingFromServicePayload(payload), status: response.status, error: '', notes };
+  } catch {
+    return { mapping: null, status: 0, error: 'تعذر الاتصال بخدمة التحليل', notes: [] };
+  }
+}
+
+const canReadVisually = (): boolean => typeof window !== 'undefined' && typeof document !== 'undefined';
+
 /**
- * الاستيراد: يقرأ TXT محليًا، ويقرأ PDF والصور وWord عبر خدمة المنصة.
- * يُعبّئ التمارين ثم الحقول التربوية (الميدان/المقطع/الكفاءة) ثم يطبّق بنية
- * نوع الورقة. أي فشل يُعلن صراحة، ولا تُملأ خانات بالظن.
+ * الاستيراد بكل الصيغ، وكل القراءة محلية داخل المنصة دون مزوّد خارجي:
+ * - TXT/MD/CSV/JSON/HTML/RTF: تُفك في المتصفح مباشرة.
+ * - Word (DOCX/DOC)، ODT، PowerPoint (PPTX/ODP)، Excel (XLSX/ODS)، PDF النصي: خادم المنصة.
+ * - الصور وPDF المصوّر: تعرف ضوئي عربي/فرنسي داخل المتصفح.
+ * ثم يُعبّأ قالب مذكرة التصحيح (التمارين، الأسئلة، النقاط، الوضعية) وتُطبّق بنية نوع الورقة.
+ * أي فشل يُعلن صراحة، ولا تُملأ خانات بالظن.
  */
 export async function importCorrectionFile(args: ImportCorrectionArgs): Promise<ExtractionOutcome> {
-  const { file, dataUrl, examType, current, lesson, config, viaAgent = false, allowFlexibleSituation = false } = args;
+  const { file, examType, current, lesson, config, viaAgent = false, allowFlexibleSituation = false, onProgress } = args;
   const base = fillFromPlatform(current, { config, lesson, level: lesson?.level }).data;
+  const format = detectCorrectionFormat(file.name, file.type);
+  const mime = format?.mime || file.type || 'application/octet-stream';
+  const dataUrl = normalizeDataUrl(args.dataUrl, mime);
   let mapping: CorrectionSourceMapping | null = null;
   let notice = '';
+  let readVia: 'text' | 'server' | 'agent' | 'ocr' | 'pdf-layer' = 'server';
+  const readerNotes: string[] = [];
   const usedAI = false; // Compatibility field for the import recovery UI; all readers are local.
-  let readerError = '';
 
-  if (file.type === 'text/plain' || /\.txt$/i.test(file.name)) {
-    const text = decodeTextDataUrl(dataUrl);
-    mapping = parseExamTextLocally(text);
+  /** نص مقروء ← قالب: المحلل المحلي أولًا ثم محلل الخادم الأوسع (الوكيل المحلي). */
+  const mapText = async (text: string): Promise<CorrectionSourceMapping | null> => {
+    if (!text.trim()) return null;
+    const local = parseExamTextLocally(text);
+    if (local) return local;
+    if (!canReadVisually()) return null;
+    const service = await analyzeWithPlatform({ examType, examText: text.slice(0, 120_000) });
+    return service.mapping;
+  };
+
+  /** PDF مصوّر أو بخطوط بلا خريطة: pdf.js داخل المتصفح ثم القراءة البصرية للصفحات. */
+  const readPdfVisually = async (): Promise<{ mapping: CorrectionSourceMapping | null; notice: string }> => {
+    try {
+      const { readPdfInBrowser } = await import('./correctionOcr');
+      const pdf = await readPdfInBrowser(file, onProgress);
+      readVia = pdf.method === 'ocr' ? 'ocr' : 'pdf-layer';
+      onProgress?.('تحليل النص المقروء…');
+      const visualMapping = await mapText(pdf.text);
+      if (visualMapping) return { mapping: visualMapping, notice: '' };
+      return {
+        mapping: null,
+        notice: pdf.text.trim()
+          ? 'قُرئ ملف PDF لكن لم تظهر تمارين مرقّمة بوضوح. راجع جودة المسح أو الصق النص أو أدخل التمارين يدويًا.'
+          : 'لم يُقرأ نص من ملف PDF. أعد مسحه بدقة أعلى أو الصق النص يدويًا.',
+      };
+    } catch {
+      return { mapping: null, notice: 'تعذر فتح ملف PDF في المتصفح للقراءة البصرية. الصق نص الورقة أو أدخل التمارين يدويًا.' };
+    }
+  };
+
+  if (!format) {
+    notice = 'صيغة الملف غير معروفة. المقبول: صورة، PDF، Word، ODT، RTF، PowerPoint، Excel، HTML أو ملف نصي.';
+  } else if (format.kind === 'text' || format.kind === 'html' || format.kind === 'rtf') {
+    readVia = 'text';
+    onProgress?.('قراءة نص الملف…');
+    const text = textFromLocalFormat(dataUrlBytes(dataUrl), format);
+    mapping = await mapText(text);
     if (!mapping) {
-      notice = 'لم أتعرف على تمارين مرقّمة في الملف النصي. حرّر التمارين يدويًا.';
+      notice = text.trim()
+        ? 'لم أتعرف على تمارين مرقّمة في الملف النصي. حرّر التمارين يدويًا.'
+        : 'الملف النصي فارغ.';
+    }
+  } else if (format.kind === 'image') {
+    readVia = 'ocr';
+    if (!canReadVisually()) {
+      notice = 'قراءة الصور تتم بالتعرف الضوئي داخل المتصفح. الصق نص الورقة أو أدخل التمارين يدويًا.';
+    } else {
+      try {
+        const { ocrImageFile } = await import('./correctionOcr');
+        const text = await ocrImageFile(file, onProgress);
+        onProgress?.('تحليل النص المقروء…');
+        mapping = await mapText(text);
+        if (!mapping) {
+          notice = text.trim()
+            ? 'قُرئت الصورة لكن لم تظهر تمارين مرقّمة بوضوح (صورة باهتة أو مائلة). صوّر الورقة بإضاءة جيدة، أو الصق النص، أو أدخل التمارين يدويًا.'
+            : 'لم يُقرأ نص من الصورة. صوّر الورقة بوضوح أكبر أو الصق النص يدويًا.';
+        }
+      } catch {
+        notice = 'تعذر تشغيل القراءة البصرية المحلية في هذا المتصفح. الصق نص الورقة أو أدخل التمارين يدويًا.';
+      }
     }
   } else if (viaAgent) {
+    readVia = 'agent';
+    onProgress?.('وكيل المستندات يقرأ الملف…');
     try {
       const response = await fetch('/api/agent/read', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          name: file.name,
-          mimeType: file.type,
-          dataUrl,
-          examType,
-          level: lesson?.level || '',
-        }),
+        body: JSON.stringify({ name: file.name, mimeType: mime, dataUrl, examType, level: lesson?.level || '' }),
       });
       const payload = await response.json().catch(() => ({} as AgentReadResponse));
       if (!response.ok) {
@@ -367,7 +477,7 @@ export async function importCorrectionFile(args: ImportCorrectionArgs): Promise<
           ? `تعذر على وكيل المستندات قراءة الملف: ${(payload as any).error}. أدخل التمارين يدويًا.`
           : 'تعذر على وكيل المستندات قراءة الملف. أدخل التمارين يدويًا.';
       } else if ((payload as AgentReadResponse)?.read?.needsVision) {
-        notice = 'وكيل المستندات قرأ الملف لكن الصور والوثائق المصوّرة تحتاج OCR أو إدخال النص يدويًا. لم يُملأ القالب.';
+        notice = 'وكيل المستندات قرأ الملف لكنه مصوّر؛ تعذرت قراءته بصريًا. الصق النص أو أدخل التمارين يدويًا.';
       } else {
         const agentAnalysis = (payload as AgentReadResponse)?.analysis;
         mapping = agentAnalysis ? correctionMappingFromAgentAnalysis(agentAnalysis, file.name) : null;
@@ -376,51 +486,38 @@ export async function importCorrectionFile(args: ImportCorrectionArgs): Promise<
     } catch {
       notice = 'تعذر الاتصال بوكيل المستندات. أدخل التمارين يدويًا.';
     }
-  } else {
-    try {
-      const response = await fetch('/api/correction/analyze-source', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          examType,
-          examText: '',
-          attachments: [{ name: file.name, mimeType: file.type, size: file.size, dataUrl }],
-        }),
-      });
-      if (response.ok) {
-        const payload = await response.json();
-        if (typeof payload?.json === 'string' && payload.json.trim()) {
-          const parsed = JSON.parse(payload.json);
-          const exercises = normalizeExercises(parsed);
-          if (exercises.length) {
-            mapping = {
-              title: asText(parsed?.title, 200),
-              meta: normalizeMeta(parsed),
-              exercises,
-              totalPoints: parsed?.totalPoints,
-              source: 'file',
-            };
-          } else {
-            notice = 'لم أستخرج أسئلة قابلة للاعتماد من الملف. أدخل التمارين يدويًا.';
-          }
-        } else {
-          notice = 'لم تُرجِع خدمة التحليل بيانات قابلة للقراءة. أدخل التمارين يدويًا.';
-        }
-      } else {
-        const body = await response.json().catch(() => ({}));
-        readerError = typeof body?.error === 'string' ? body.error : '';
-        if (response.status === 503) {
-          notice = 'لم أقرأ تمارين من هذا الملف. الصور والوثائق المصوّرة تحتاج OCR أو نصًا بديلًا يدويًا، أما PDF النصي وWord فيُقرآن محليًا. أدخل التمارين يدويًا أو الصق النص ثم استعمل «تعبئة من قاعدة البيانات» و«اقتراح التنقيط».';
-        } else if (/\.doc$/i.test(file.name)) {
-          notice = 'صيغة .doc القديمة غير مدعومة. احفظ الملف بصيغة .docx أو PDF ثم أعد الاستيراد.';
-        } else {
-          notice = readerError
-            ? `تعذر تحليل الملف: ${readerError}. أدخل التمارين يدويًا.`
-            : 'تعذر تحليل الملف. أدخل التمارين يدويًا.';
-        }
+    if (!mapping && format.kind === 'pdf' && canReadVisually()) {
+      const visual = await readPdfVisually();
+      if (visual.mapping) {
+        mapping = visual.mapping;
+        notice = '';
       }
-    } catch {
-      notice = 'تعذر الاتصال بخدمة التحليل. أدخل التمارين يدويًا.';
+    }
+  } else {
+    onProgress?.(format.kind === 'pdf' ? 'قراءة طبقة نص PDF…' : 'قراءة المستند على خادم المنصة…');
+    const service = await analyzeWithPlatform({
+      examType,
+      attachment: { name: file.name, mimeType: mime, size: file.size, dataUrl },
+    });
+    readerNotes.push(...service.notes);
+    mapping = service.mapping;
+
+    // PDF مصوّر أو بخطوط بلا خريطة: pdf.js داخل المتصفح ثم القراءة البصرية للصفحات.
+    if (!mapping && format.kind === 'pdf' && canReadVisually()) {
+      const visual = await readPdfVisually();
+      mapping = visual.mapping;
+      notice = visual.notice;
+    } else if (!mapping) {
+      if (service.status === 0) notice = 'تعذر الاتصال بخدمة التحليل. أدخل التمارين يدويًا.';
+      else if (service.status === 503) {
+        notice = service.error
+          ? `${service.error} أدخل التمارين يدويًا أو الصق النص.`
+          : 'لم أقرأ تمارين من هذا الملف. الصق النص أو أدخل التمارين يدويًا ثم استعمل «تعبئة من قاعدة البيانات» و«اقتراح التنقيط».';
+      } else if (service.status >= 400) {
+        notice = service.error ? `تعذر تحليل الملف: ${service.error}. أدخل التمارين يدويًا.` : 'تعذر تحليل الملف. أدخل التمارين يدويًا.';
+      } else {
+        notice = 'لم أستخرج أسئلة قابلة للاعتماد من الملف. أدخل التمارين يدويًا.';
+      }
     }
   }
 
@@ -524,9 +621,15 @@ export async function importCorrectionFile(args: ImportCorrectionArgs): Promise<
     });
   }
 
-  const summary = viaAgent
-    ? 'قرأ وكيل المستندات الملف محليًا وعبّأ قالب التصحيح من قاعدة المنصة. راجع كل سؤال ونقطة قبل الاعتماد.'
-    : 'قُرئ الملف محليًا داخل المنصة، واستُخرجت التمارين والنقاط دون مزوّد خارجي. راجعها قبل الاعتماد.';
+  const summaries: Record<'text' | 'server' | 'agent' | 'ocr' | 'pdf-layer', string> = {
+    agent: 'قرأ وكيل المستندات الملف محليًا وعبّأ قالب التصحيح من قاعدة المنصة. راجع كل سؤال ونقطة قبل الاعتماد.',
+    ocr: 'قُرئت الورقة بالتعرف الضوئي داخل المتصفح وعُبّئ قالب التصحيح. القراءة البصرية قد تخطئ في بعض الكلمات: راجع كل سؤال ونقطة قبل الاعتماد.',
+    'pdf-layer': 'قُرئ نص PDF داخل المتصفح وعُبّئ قالب التصحيح دون مزوّد خارجي. راجعه قبل الاعتماد.',
+    text: 'قُرئ الملف محليًا داخل المنصة، واستُخرجت التمارين والنقاط دون مزوّد خارجي. راجعها قبل الاعتماد.',
+    server: 'قُرئ الملف محليًا داخل المنصة، واستُخرجت التمارين والنقاط دون مزوّد خارجي. راجعها قبل الاعتماد.',
+  };
+  const extraNotes = Array.from(new Set(readerNotes)).join(' ');
+  const summary = extraNotes ? `${summaries[readVia]} ${extraNotes}` : summaries[readVia];
 
   return {
     data,

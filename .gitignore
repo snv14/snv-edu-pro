@@ -41,3 +41,6 @@ __pycache__/
 *.tgz
 *.zip
 firebase-applet-config.json
+
+# محرك التعرف الضوئي المحلي (يُنسخ من node_modules عند التثبيت والبناء)
+public/ocr/

@@ -127,7 +127,7 @@ export const PlatformNavigationDrawer: React.FC<
           ]
         : []),
       { section: "database", label: "الموارد التعليمية", icon: Database },
-      { section: "assessment", label: "التقويم والمصحح الذكي", icon: ClipboardCheck },
+      { section: "assessment", label: "مذكرة التصحيح", icon: ClipboardCheck },
       { section: "assistant", label: "المساعد الذكي", icon: MessagesSquare },
     ];
 
@@ -415,7 +415,7 @@ export const PlatformNavigationDrawer: React.FC<
           </div>
 
           <div className="space-y-1 border-t border-[#e2e8f0] pt-3">
-            <GroupLabel>التقويم والمساعد الذكي</GroupLabel>
+            <GroupLabel>مذكرة التصحيح والمساعد الذكي</GroupLabel>
 
             <button
               type="button"
@@ -424,11 +424,11 @@ export const PlatformNavigationDrawer: React.FC<
             >
               <span className="flex items-center gap-2.5">
                 <ClipboardCheck className="w-4 h-4 text-[#1f6fc9]" />
-                <span>التقويم</span>
+                <span>مذكرة التصحيح</span>
               </span>
               <span className="flex items-center gap-1.5 shrink-0">
                 <span className="rounded-md border border-[#e2e8f0] bg-white px-1.5 py-0.5 text-[8.5px] font-extrabold text-[#7b889c]">
-                  اختبارات · نتائج
+                  إجابة نموذجية · تنقيط
                 </span>
                 <ChevronLeft className="w-4 h-4 opacity-40" />
               </span>

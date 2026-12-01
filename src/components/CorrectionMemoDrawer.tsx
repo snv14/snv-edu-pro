@@ -2,7 +2,7 @@ import type { AssessmentStore } from '../assessment/assessmentStore';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle, Calculator, CheckCircle2, Database, FileDown, FileSearch, FileUp, Loader2, Printer, Plus, RotateCcw,
-  Sparkles, Trash2, Wand2, X,
+  Sparkles, Trash2, Wand2, X, ClipboardPaste, BarChart3,
 } from 'lucide-react';
 import { LessonMemo, MemoConfig } from '../types';
 import {
@@ -13,8 +13,9 @@ import {
 import {
   applyPointSuggestion, buildPointSuggestion, enrichCorrectionMemoFromDb, PointSuggestion,
 } from '../services/correctionMemoEnrich';
-import { importCorrectionFile, isSupportedCorrectionFile, readFileAsDataUrl } from '../services/correctionMemoImport';
-import { applyCorrectionSuggestions, suggestAnswersForExercises, CorrectionSuggestionsResult } from '../services/correctionMemoLocalAnswers';
+import { importCorrectionFile, importMultipleCorrectionFiles, isSupportedCorrectionFile, readFileAsDataUrl } from '../services/correctionMemoImport';
+import { CORRECTION_ACCEPT, CORRECTION_FORMATS_LABEL } from '../services/correctionFileFormats';
+import { applyCorrectionSuggestions, suggestAnswersForExercises, syncQuestionRubrics, CorrectionSuggestionsResult } from '../services/correctionMemoLocalAnswers';
 import { exportCorrectionMemoDataToDocx, exportCorrectionMemoToPdf, printCorrectionMemo } from '../utils/correctionMemoExport';
 import { CorrectionMemoSheet, SourceLegend } from './CorrectionMemoSheet';
 import { CorrectionImportRecovery, RecoveryPreset, RecoveryStatus, RecoverySummary } from './CorrectionImportRecovery';
@@ -44,6 +45,7 @@ interface RecoveryState {
   data?: CorrectionMemoData;
   failedStep?: RecoveryStatus;
   error?: string;
+  progress?: string;
 }
 
 /** توزيعات تنقيط جاهزة: اختبار 6+6+8، فرض 10+10 أو 7+7+6، مع بدائل للتغيير. */
@@ -113,7 +115,11 @@ export const CorrectionMemoDrawer: React.FC<{
   curriculumLessons?: LessonMemo[];
   config?: MemoConfig;
   assessmentStore?: AssessmentStore;
-}> = ({ isOpen, onClose, currentLesson, curriculumLessons = [], config, assessmentStore }) => {
+  /** «page»: قسم مذكرة التصحيح داخل المنصة (بجانب الشريط الأزرق)، «drawer»: نافذة جانبية فوق الصفحة. */
+  variant?: 'drawer' | 'page';
+  /** رابط اختياري لمساحة الاختبارات والنتائج. */
+  onOpenResults?: () => void;
+}> = ({ isOpen, onClose, currentLesson, curriculumLessons = [], config, assessmentStore, variant = 'drawer', onOpenResults }) => {
   const [data, setData] = useState<CorrectionMemoData>(() => loadStored());
   const [filledFromPlatform, setFilledFromPlatform] = useState<string[]>([]);
   const [skippedFromPlatform, setSkippedFromPlatform] = useState<string[]>([]);
@@ -126,6 +132,8 @@ export const CorrectionMemoDrawer: React.FC<{
   const [pointSuggestion, setPointSuggestion] = useState<PointSuggestion | null>(null);
   const [recovery, setRecovery] = useState<RecoveryState | null>(null);
   const [showPreview, setShowPreview] = useState(true);
+  const [pasteOpen, setPasteOpen] = useState(false);
+  const [pastedText, setPastedText] = useState('');
   const sheetRef = useRef<HTMLDivElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const viaAgentRef = useRef(false);
@@ -211,9 +219,10 @@ export const CorrectionMemoDrawer: React.FC<{
   const applyPoints = () => {
     if (!pointSuggestion) return;
     const applied = applyPointSuggestion(data, pointSuggestion);
-    setData(applied.data);
+    const synced = syncQuestionRubrics(applied.data);
+    setData(synced.data);
     setPointSuggestion(null);
-    setNotice(`طُبّق التنقيط المقترح على ${applied.applied} خانة فارغة. ما كتبته يدويًا لم يُستبدل.`);
+    setNotice(`طُبّق التنقيط المقترح على ${applied.applied} خانة فارغة${synced.updated ? `، ووُزّعت نقاط ${synced.updated} سؤالًا على عناصر الإجابة` : ''}. ما كتبته يدويًا لم يُستبدل.`);
   };
 
   const refillFromPlatform = () => {
@@ -226,35 +235,50 @@ export const CorrectionMemoDrawer: React.FC<{
       : 'لا توجد خانات فارغة يمكن تعبئتها من المنصة حاليًا.');
   };
 
-  const handleImport = async (file: File, viaAgent = false) => {
+  /** استرداد الورقة بأي صيغة (أو نص ملصق) ثم تعبئة قالب المذكرة من الملف وقاعدة المنصة. */
+  const handleImport = async (file: File | null, viaAgent = false, text = '') => {
     setError('');
     setNotice('');
-    if (!isSupportedCorrectionFile(file)) {
-      setError('نوع الملف غير مدعوم. المدعوم: صورة، PDF، Word (.docx)، أو ملف TXT.');
+    if (file && !isSupportedCorrectionFile(file)) {
+      setError(`نوع الملف غير مدعوم. المدعوم: ${CORRECTION_FORMATS_LABEL}.`);
       return;
     }
-    if (file.size > 20 * 1024 * 1024) {
+    if (file && file.size > 20 * 1024 * 1024) {
       setError('حجم الملف يتجاوز 20 ميغابايت.');
       return;
     }
-    const shell = { fileName: file.name, fileSize: file.size, filled: [] as string[], exercises: [] as Array<{ label: string; questionCount: number }>, presets: [] as RecoveryPreset[], activePreset: 0 };
+    if (!file && !text.trim()) {
+      setError('الصق نص الورقة أولًا.');
+      return;
+    }
+    const fileName = file?.name || 'نص الورقة الملصق';
+    const fileSize = file?.size || new Blob([text]).size;
+    const shell = { fileName, fileSize, filled: [] as string[], exercises: [] as Array<{ label: string; questionCount: number }>, presets: [] as RecoveryPreset[], activePreset: 0 };
     setRecovery({ status: 'reading', ...shell });
     setBusy('import');
     let phase: RecoveryStatus = 'reading';
+    const onProgress = (message: string) => setRecovery(previous => previous ? { ...previous, progress: message } : previous);
     try {
-      const dataUrl = await readFileAsDataUrl(file);
-      phase = 'analyzing';
-      setRecovery(previous => previous ? { ...previous, status: 'analyzing' } : previous);
-      const outcome = await importCorrectionFile({ file, dataUrl, examType: data.examType, current: data, lesson: currentLesson, config, viaAgent });
+      let outcome;
+      if (file) {
+        const dataUrl = await readFileAsDataUrl(file);
+        phase = 'analyzing';
+        setRecovery(previous => previous ? { ...previous, status: 'analyzing' } : previous);
+        outcome = await importCorrectionFile({ file, dataUrl, examType: data.examType, current: data, lesson: currentLesson, config, viaAgent, allowFlexibleSituation: true, onProgress });
+      } else {
+        phase = 'analyzing';
+        setRecovery(previous => previous ? { ...previous, status: 'analyzing' } : previous);
+        outcome = await importMultipleCorrectionFiles({ files: [], examType: data.examType, current: data, lesson: currentLesson, config, pastedText: text });
+      }
       phase = 'enriching';
-      setRecovery(previous => previous ? { ...previous, status: 'enriching' } : previous);
+      setRecovery(previous => previous ? { ...previous, status: 'enriching', progress: 'تعبئة القالب من قاعدة المنصة…' } : previous);
       const platformFilled = fillFromPlatform(outcome.data, { config, lesson: currentLesson, curriculum: curriculumLessons, level: currentLesson?.level });
       const enriched = enrichCorrectionMemoFromDb(platformFilled.data, { lesson: currentLesson, curriculum: curriculumLessons });
       const part1 = enriched.data.exercises.filter(exercise => exercise.part === 1);
       setRecovery({
         status: 'ready',
-        fileName: file.name,
-        fileSize: file.size,
+        fileName,
+        fileSize,
         summary: {
           exercises: outcome.extractedExercises,
           questions: outcome.extractedQuestions,
@@ -273,9 +297,13 @@ export const CorrectionMemoDrawer: React.FC<{
         activePreset: 0,
         data: enriched.data,
       });
+      if (!file) {
+        setPasteOpen(false);
+        setPastedText('');
+      }
     } catch {
       setRecovery(previous => previous
-        ? { ...previous, status: 'error', failedStep: phase, error: 'تعذر استرداد الملف. يمكنك إعادة المحاولة أو إدخال التمارين يدويًا.' }
+        ? { ...previous, status: 'error', failedStep: phase, error: 'تعذر استرداد الملف. يمكنك إعادة المحاولة أو لصق نص الورقة أو إدخال التمارين يدويًا.' }
         : previous);
     } finally {
       setBusy(null);
@@ -298,7 +326,8 @@ export const CorrectionMemoDrawer: React.FC<{
     next.integration.criteria.forEach(criterion => {
       criterion.indicators.forEach(indicator => { if (!indicator.text.trim()) indicator.points = ''; });
     });
-    setData(next);
+    const withRubrics = syncQuestionRubrics(next).data;
+    setData(withRubrics);
     setFilledFromPlatform(recovery.filled);
     setSkippedFromPlatform([]);
     setPointSuggestion(null);
@@ -310,17 +339,13 @@ export const CorrectionMemoDrawer: React.FC<{
       missing: recovery.summary?.missing || [],
     });
     setRecovery(null);
-    setNotice('اعتُمدت الورقة المستوردة وبيانات المنصة. راجع الإجابة النموذجية، ثم «مطابقة عناصر الإجابة من البنك» أو اكتبها يدويًا قبل المعاينة والتصدير.');
+    setNotice('عُبّئ قالب المذكرة من الورقة وقاعدة المنصة. جارٍ البحث عن الإجابة النموذجية لكل سؤال…');
+    // البحث المباشر عن الإجابات النموذجية: تُعرض للمراجعة ولا تُطبّق إلا باعتماد الأستاذ.
+    void matchAnswers(withRubrics, 'all');
   };
 
-  const targetedExercises = (): CorrectionExercise[] => {
-    if (localTarget === 'all') return data.exercises;
-    const found = data.exercises.find(exercise => exercise.id === localTarget);
-    return found ? [found] : [];
-  };
-
-  const matchAnswers = async () => {
-    const targets = targetedExercises();
+  const matchAnswers = async (source: CorrectionMemoData = data, target: string = localTarget) => {
+    const targets = target === 'all' ? source.exercises : source.exercises.filter(exercise => exercise.id === target);
     if (!targets.some(exercise => exercise.questions.some(question => question.text.trim()))) {
       setError('لا توجد أسئلة مستوردة لتوليد إجابات لها. استورد ورقة التقييم أو أدخل نص الأسئلة أولًا.');
       return;
@@ -329,14 +354,14 @@ export const CorrectionMemoDrawer: React.FC<{
     setNotice('');
     setBusy('matching');
     try {
-      const result = await suggestAnswersForExercises({ data, exercises: targets, lesson: currentLesson, curriculum: curriculumLessons, store: assessmentStore });
+      const result = await suggestAnswersForExercises({ data: source, exercises: targets, lesson: currentLesson, curriculum: curriculumLessons, store: assessmentStore });
       if (!result) {
-        setError('لا توجد عناصر كافية لهذا الدرس. يمكنك إضافة عناصر جديدة إلى بنك التقويم.');
+        setError('لم أجد إجابة نموذجية محفوظة لهذه الأسئلة في المصادر الرسمية أو المناهج أو بنك التقويم. اكتبها يدويًا في «تحرير التمارين».');
         setLocalResult(null);
         return;
       }
       setLocalResult(result);
-      setNotice('وصلت مقترحات الإجابة. لم تُطبَّق بعد؛ راجعها ثم اختر «تطبيق المقترحات».');
+      setNotice(`وُجدت إجابة نموذجية مقترحة لـ ${result.suggestions.length} سؤالًا${result.ambiguous.length ? ` (وبقي ${result.ambiguous.length} بلا مصدر يُكتب يدويًا)` : ''}. راجعها ثم اختر «تطبيق المقترحات».`);
     } catch {
       setError('لا توجد عناصر كافية لهذا الدرس. يمكنك إضافة عناصر جديدة إلى بنك التقويم.');
     } finally {
@@ -347,7 +372,7 @@ export const CorrectionMemoDrawer: React.FC<{
   const applyLocal = () => {
     if (!localResult) return;
     const applied = applyCorrectionSuggestions(data, localResult);
-    setData(applied.data);
+    setData(syncQuestionRubrics(applied.data).data);
     setLocalResult(null);
     setNotice(`طُبّقت ${applied.applied} عنصر إجابة مقترح.${applied.skipped ? ` وتُرك ${applied.skipped} عنصرًا لأنك كتبته يدويًا أو لأن المقترح فارغ.` : ''}`);
   };
@@ -400,10 +425,17 @@ export const CorrectionMemoDrawer: React.FC<{
 
   const part1Exercises = data.exercises.filter(exercise => exercise.part === 1);
 
+  const asPage = variant === 'page';
+
   return (
-    <div className="fixed inset-0 z-[60] bg-black/45 flex justify-end no-print-shell" onClick={onClose}>
+    <div
+      className={asPage ? 'w-full flex justify-center px-2 py-3 sm:px-4 sm:py-5 no-print-shell' : 'fixed inset-0 z-[60] bg-black/45 flex justify-end no-print-shell'}
+      onClick={asPage ? undefined : onClose}
+    >
       <aside
-        className="relative w-full max-w-6xl h-full page-desk page-desk--correction shadow-2xl overflow-y-auto cm-print-root"
+        className={asPage
+          ? 'relative w-full max-w-6xl page-desk page-desk--correction shadow-lg rounded-3xl overflow-clip cm-print-root'
+          : 'relative w-full max-w-6xl h-full page-desk page-desk--correction shadow-2xl overflow-y-auto cm-print-root'}
         dir="rtl"
         onClick={event => event.stopPropagation()}
         aria-label="مذكرة التصحيح"
@@ -418,7 +450,14 @@ export const CorrectionMemoDrawer: React.FC<{
               </p>
             </div>
           </div>
-          <button type="button" onClick={onClose} aria-label="إغلاق" className="p-1.5 rounded-lg hover:bg-white/15"><X className="w-5 h-5" /></button>
+          <div className="flex items-center gap-1.5 shrink-0">
+            {onOpenResults && (
+              <button type="button" onClick={onOpenResults} className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-white/15 hover:bg-white/25 text-[11px] font-black">
+                <BarChart3 className="w-3.5 h-3.5" /> الاختبارات والنتائج
+              </button>
+            )}
+            <button type="button" onClick={onClose} aria-label="إغلاق" className="p-1.5 rounded-lg hover:bg-white/15"><X className="w-5 h-5" /></button>
+          </div>
         </header>
 
         <div className="cm-toolbar p-3 space-y-2">
@@ -475,7 +514,7 @@ export const CorrectionMemoDrawer: React.FC<{
             <input
               ref={fileRef}
               type="file"
-              accept=".pdf,.txt,.docx,.doc,image/jpeg,image/png,image/webp,image/gif"
+              accept={`${CORRECTION_ACCEPT},image/*`}
               hidden
               onChange={event => {
                 const file = event.target.files?.[0];
@@ -485,7 +524,10 @@ export const CorrectionMemoDrawer: React.FC<{
                 event.target.value = '';
               }}
             />
-            <span className="text-[10px] text-slate-500 font-bold">صورة أو PDF أو Word (.docx) — الوكيل يقرأ ويحلّل ويعبّئ القالب من قاعدة المنصة، وTXT بقراءة محلية</span>
+            <button type="button" onClick={() => setPasteOpen(open => !open)} disabled={busy !== null} aria-expanded={pasteOpen} className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white border border-slate-200 text-slate-700 text-[11.5px] font-black disabled:opacity-50">
+              <ClipboardPaste className="w-3.5 h-3.5" /> لصق نص الورقة
+            </button>
+            <span className="text-[10px] text-slate-500 font-bold basis-full">كل الصيغ: {CORRECTION_FORMATS_LABEL} — القراءة محلية داخل المنصة، والصور تُقرأ بالتعرف الضوئي</span>
             <span className="flex-1" />
             <button type="button" onClick={refillFromPlatform} className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white border border-emerald-200 text-emerald-900 text-[11.5px] font-black">
               <Wand2 className="w-3.5 h-3.5" /> تعبئة من المنصة
@@ -498,17 +540,36 @@ export const CorrectionMemoDrawer: React.FC<{
             </button>
           </div>
 
+          {pasteOpen && (
+            <div className="bg-white rounded-2xl border border-emerald-100 p-2.5 space-y-2">
+              <textarea
+                value={pastedText}
+                onChange={event => setPastedText(event.target.value)}
+                rows={6}
+                dir="rtl"
+                placeholder={'الصق هنا نص الفرض أو الاختبار كما هو، مثل:\nالتمرين الأول: (06 نقاط)\n1) عرّف التنفس. (2 ن)'}
+                className="w-full border border-slate-200 rounded-xl p-2 text-[12px] leading-relaxed font-bold"
+              />
+              <div className="flex items-center gap-1.5">
+                <button type="button" onClick={() => void handleImport(null, false, pastedText)} disabled={busy !== null || !pastedText.trim()} className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-700 text-white text-[11.5px] font-black disabled:opacity-50">
+                  <FileUp className="w-3.5 h-3.5" /> قراءة النص وتعبئة القالب
+                </button>
+                <button type="button" onClick={() => { setPasteOpen(false); setPastedText(''); }} className="px-3 py-1.5 rounded-xl border border-slate-200 text-slate-600 text-[11.5px] font-black">إلغاء</button>
+              </div>
+            </div>
+          )}
+
           <div className="flex flex-wrap items-center gap-1.5 bg-white rounded-2xl border border-amber-100 p-2.5">
-            <span className="text-[11px] font-black text-slate-500 px-1">التصحيح</span>
+            <span className="text-[11px] font-black text-slate-500 px-1">الإجابة النموذجية والتنقيط</span>
             <select value={localTarget} onChange={event => setLocalTarget(event.target.value)} className="border border-slate-200 rounded-lg px-2 py-1.5 text-[11px] font-bold bg-white">
               <option value="all">كل التمارين</option>
               {data.exercises.map((exercise, index) => (
                 <option key={exercise.id} value={exercise.id}>{exercise.label || `التمرين ${index + 1}`}</option>
               ))}
             </select>
-            <button type="button" onClick={matchAnswers} disabled={busy !== null} className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-600 text-white text-[11.5px] font-black disabled:opacity-50">
+            <button type="button" onClick={() => void matchAnswers()} disabled={busy !== null} className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-600 text-white text-[11.5px] font-black disabled:opacity-50">
               {busy === 'matching' ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Sparkles className="w-3.5 h-3.5" />}
-              مطابقة عناصر الإجابة من البنك
+              اقتراح الإجابة النموذجية
             </button>
             {localResult && (
               <button type="button" onClick={applyLocal} className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-700 text-white text-[11.5px] font-black">
@@ -736,6 +797,7 @@ export const CorrectionMemoDrawer: React.FC<{
             })()}
             totalTarget={20}
             error={recovery.error}
+            progress={recovery.progress}
             onPreset={index => setRecovery(previous => previous ? { ...previous, activePreset: index } : previous)}
             onConfirm={confirmRecovery}
             onRetry={() => fileRef.current?.click()}

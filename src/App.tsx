@@ -50,6 +50,7 @@ import heroScienceLabImg from './assets/images/hero_science_lab.jpg';
 const AIAssistantChat = lazy(() => import('./components/AIAssistantChat').then(module => ({ default: module.AIAssistantDrawer })));
 const AssessmentWorkspace = lazy(() => import('./assessment/AssessmentWorkspace').then(module => ({ default: module.AssessmentWorkspace })));
 const AssessmentHub = lazy(() => import('./components/AssessmentHub').then(module => ({ default: module.AssessmentHub })));
+const CorrectionMemoDrawer = lazy(() => import('./components/CorrectionMemoDrawer').then(module => ({ default: module.CorrectionMemoDrawer })));
 
 const AnnualDistribution = lazy(() => import('./components/AnnualDistribution').then(module => ({ default: module.AnnualDistribution })));
 const DailyLogbook = lazy(() => import('./components/DailyLogbook').then(module => ({ default: module.DailyLogbook })));
@@ -92,7 +93,8 @@ export const App: React.FC = () => {
   // Drawers and Modals
   const [isNavDrawerOpen, setIsNavDrawerOpen] = useState<boolean>(false);
   const [assessmentLesson, setAssessmentLesson] = useState<LessonMemo | null>(null);
-  const [assessmentAdvanced, setAssessmentAdvanced] = useState(true);
+  // قسم «مذكرة التصحيح»: memo = قالب التصحيح (الافتراضي)، workspace = تقويم الدرس، hub = الاختبارات والنتائج.
+  const [assessmentView, setAssessmentView] = useState<'memo' | 'workspace' | 'hub'>('memo');
   const [assistantContext, setAssistantContext] = useState<AssistantLaunchContext | null>(null);
   const [assistantContextKey, setAssistantContextKey] = useState('');
   const [infoModalTab, setInfoModalTab] = useState<'about' | 'contact' | 'guide' | null>(null);
@@ -554,7 +556,7 @@ export const App: React.FC = () => {
     setLogbookInitialTimetable(false);
     if (section === 'assessment') {
       setAssessmentLesson(isYearSection ? currentLesson : null);
-      setAssessmentAdvanced(true);
+      setAssessmentView('memo');
     }
     setActiveSection(section as MainSectionType);
     setYearSubTab('memos');
@@ -649,7 +651,7 @@ export const App: React.FC = () => {
                 ) : activeSection === 'assessment' ? (
                   <div className="flex items-center gap-2 bg-[#eef4fb] px-2.5 sm:px-3 py-1.5 rounded-xl border border-[#cfe0f5] text-[#1a5aa8] font-extrabold text-xs sm:text-[13px] whitespace-nowrap truncate">
                     <BookOpenCheck className="w-4 h-4 text-emerald-700 shrink-0" />
-                    <span className="truncate">التقويم</span>
+                    <span className="truncate">{assessmentView === 'hub' ? 'الاختبارات والنتائج' : assessmentView === 'workspace' ? 'تقويم الدرس' : 'مذكرة التصحيح'}</span>
                   </div>
                 ) : activeSection === 'assistant' ? (
                   <div className="flex items-center gap-2 bg-[#eef4fb] px-2.5 sm:px-3 py-1 rounded-xl border border-[#cfe0f5] text-[#1a5aa8] font-extrabold text-xs sm:text-[13px] whitespace-nowrap truncate">
@@ -874,7 +876,7 @@ export const App: React.FC = () => {
             setActiveSection('logbook');
           }}
           onOpenDatabase={() => setActiveSection('database')}
-          onOpenAssessment={() => { setAssessmentLesson(null); setAssessmentAdvanced(true); setActiveSection('assessment'); }}
+          onOpenAssessment={() => { setAssessmentLesson(null); setAssessmentView('memo'); setActiveSection('assessment'); }}
           onOpenAssistant={() => openAssistant()}
           onOpenInfoModal={(tab) => setInfoModalTab(tab)}
           config={config}
@@ -1004,7 +1006,7 @@ export const App: React.FC = () => {
               lesson={currentLesson}
               config={config}
               activeActivities={activeActivities}
-              onOpenAssessment={() => { setAssessmentLesson(currentLesson); setAssessmentAdvanced(false); setActiveSection('assessment'); }}
+              onOpenAssessment={() => { setAssessmentLesson(currentLesson); setAssessmentView('workspace'); setActiveSection('assessment'); }}
               onToggleActivity={handleToggleActivity}
               onFormatChange={(fmt) => {
                 setConfig((prev) => ({ ...prev, memoFormat: fmt }));
@@ -1197,21 +1199,34 @@ export const App: React.FC = () => {
         </Suspense>
       )}
 
-      {activeSection === 'assessment' && !assessmentAdvanced && (
+      {activeSection === 'assessment' && assessmentView === 'memo' && (
+        <Suspense fallback={<SectionLoading />}>
+          <CorrectionMemoDrawer
+            isOpen
+            variant="page"
+            currentLesson={assessmentLesson}
+            curriculumLessons={curriculumLessons}
+            config={config}
+            onClose={() => setActiveSection(assessmentLesson?.level || 'home')}
+            onOpenResults={() => setAssessmentView('hub')}
+          />
+        </Suspense>
+      )}
+      {activeSection === 'assessment' && assessmentView === 'workspace' && (
         <Suspense fallback={<SectionLoading />}><AssessmentWorkspace owner={user?.uid} authLoading={authLoading}
           currentLesson={assessmentLesson} curriculumLessons={curriculumLessons} config={config}
           onClose={() => setActiveSection(assessmentLesson?.level || 'home')}
-          onOpenAdvanced={(lesson) => { setAssessmentLesson(lesson); setAssessmentAdvanced(true); }}
+          onOpenAdvanced={(lesson) => { setAssessmentLesson(lesson); setAssessmentView('hub'); }}
           onEmbed={(record) => {
             const next = curriculumLessons.map(lesson => memoIdentity(lesson) === record.memoId ? embedAssessmentInLesson(lesson, record) : lesson);
             saveCurriculumDatabase(next); setCurriculumLessons(next);
           }} /></Suspense>
       )}
-      {activeSection === 'assessment' && assessmentAdvanced && (
+      {activeSection === 'assessment' && assessmentView === 'hub' && (
         <Suspense fallback={<SectionLoading />}>
           <AssessmentHub
             currentLesson={assessmentLesson} assessmentOwner={user?.uid}
-            onOpenLocalAssessment={() => setAssessmentAdvanced(false)}
+            onOpenLocalAssessment={() => setAssessmentView('workspace')}
             config={config}
             curriculumLessons={curriculumLessons}
             initialLevel={selectedLevel}

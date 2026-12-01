@@ -230,14 +230,14 @@ export const LevelsHomePage: React.FC<LevelsHomePageProps> = ({
     },
     {
       id: "group-eval-ai",
-      title: "التقويم والمساعد الذكي",
-      subtitle: "تنفيذ العمل التقييمي، والبحث والفهم والمساعدة",
+      title: "مذكرة التصحيح والمساعد الذكي",
+      subtitle: "تصحيح الفروض والاختبارات، والبحث والفهم والمساعدة",
       items: [
         {
           id: "service-assessment",
-          title: "التقويم",
+          title: "مذكرة التصحيح",
           description:
-            "أنشئ اختباراتك، صححها، أنجز مذكرة التصحيح، أدخل النتائج وحلل أداء التلاميذ.",
+            "استورد ورقة الفرض أو الاختبار بأي صيغة، فيُعبّأ قالب المذكرة بالإجابة النموذجية وسلّم التنقيط.",
           icon: ClipboardCheck,
           onClick: onOpenAssessment,
         },

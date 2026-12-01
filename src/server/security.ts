@@ -15,7 +15,9 @@ export const securityHeaders = (_req: Request, res: Response, next: NextFunction
     // CSP في الإنتاج فقط (Vite في التطوير يحتاج سكربتات مضمنة)
     res.setHeader('Content-Security-Policy', [
       "default-src 'self'",
-      "script-src 'self' https://apis.google.com",
+      // 'wasm-unsafe-eval' لمحرك التعرف الضوئي المحلي (WebAssembly) فقط، دون السماح بـ eval العام.
+      "script-src 'self' 'wasm-unsafe-eval' https://apis.google.com",
+      "worker-src 'self' blob:",
       "style-src 'self' 'unsafe-inline'",
       "img-src 'self' data: blob: https:",
       "font-src 'self' data:",
