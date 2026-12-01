@@ -560,7 +560,7 @@ export const OfficialAnnualDistribution: React.FC<Props> = ({ level, config, set
       id="official-distribution-content"
       dir="rtl"
       onPaste={handlePlainTextPaste}
-      className={`relative page-desk page-desk--distribution flex flex-col items-center p-4 print:p-0 print:bg-white w-full ${hwActive ? 'hw-notebook-scope' : ''} ${orientation === 'landscape' ? 'print-orientation-landscape' : ''}`}
+      className={`relative page-desk page-desk--distribution flex flex-col items-stretch p-4 print:p-0 print:bg-white w-full ${hwActive ? 'hw-notebook-scope' : ''} ${orientation === 'landscape' ? 'print-orientation-landscape' : ''}`}
       style={{ fontFamily: activeDistributionFont }}
     >
       {pageStyleTemplate === 'classic' && curriculumBackground && (
@@ -582,7 +582,8 @@ export const OfficialAnnualDistribution: React.FC<Props> = ({ level, config, set
       `}</style>
 
       {pages.map((page, pageIndex) => (
-        <div key={pageIndex} className={`print-document annual-export-page page-sheet page-sheet--distribution relative z-10 p-[10mm] mb-8 print:bg-white print:border-none print:shadow-none print:m-0 w-full max-w-full ${orientation === 'portrait' ? 'print:w-[210mm] print:max-w-none print:min-h-[297mm]' : 'print:w-[297mm] print:max-w-none print:min-h-[210mm]'}`} style={{ pageBreakAfter: pageIndex < pages.length - 1 ? 'always' : 'auto' }}>
+        <div key={pageIndex} data-orientation={orientation}
+          className={`print-document annual-export-page page-sheet page-sheet--distribution relative z-10 box-border shrink-0 mx-auto p-[10mm] mb-8 max-w-none print:bg-white print:border-none print:shadow-none print:m-0 ${orientation === 'portrait' ? 'annual-export-page--portrait w-[210mm] min-h-[297mm]' : 'annual-export-page--landscape w-[297mm] min-h-[210mm]'}`} style={{ pageBreakAfter: pageIndex < pages.length - 1 ? 'always' : 'auto' }}>
           
           {/* Header */}
           <div className="text-center mb-3">
@@ -824,7 +825,7 @@ export const OfficialAnnualDistribution: React.FC<Props> = ({ level, config, set
                         suppressContentEditableWarning
                         onBlur={(e) => handleCellBlur(row.id, 'midan', e.currentTarget.textContent || '')}
                         className="border border-black p-1 font-bold align-middle editable-cell outline-none bg-[#e5f7f3]/70 text-[#075e57] text-center"
-                        style={{ writingMode: 'vertical-rl', transform: 'rotate(180deg)', minWidth: '34px', whiteSpace: 'normal' }}
+                        style={{ writingMode: 'horizontal-tb', whiteSpace: 'normal', wordBreak: 'normal', overflowWrap: 'break-word' }}
                         title="الميدان المدمج حسب تتابع الأسابيع"
                       >
                         {row.midan}
@@ -837,7 +838,7 @@ export const OfficialAnnualDistribution: React.FC<Props> = ({ level, config, set
                         suppressContentEditableWarning
                         onBlur={(e) => handleCellBlur(row.id, 'maqta', e.currentTarget.textContent || '')}
                         className="border border-black p-1 font-bold align-middle editable-cell outline-none bg-[#fff1d6]/70 text-[#8a5a00] text-center"
-                        style={{ writingMode: 'vertical-rl', transform: 'rotate(180deg)', minWidth: '34px', whiteSpace: 'normal' }}
+                        style={{ writingMode: 'horizontal-tb', whiteSpace: 'normal', wordBreak: 'normal', overflowWrap: 'break-word' }}
                         title="المقطع التعلمي المدمج حسب تتابع الأسابيع"
                       >
                         {row.maqta}
@@ -850,7 +851,7 @@ export const OfficialAnnualDistribution: React.FC<Props> = ({ level, config, set
                         suppressContentEditableWarning
                         onBlur={(e) => handleCellBlur(row.id, 'mawrid', e.currentTarget.textContent || '')}
                         className="border border-black p-1 font-bold align-middle editable-cell outline-none text-gray-900 text-center"
-                        style={{ writingMode: 'vertical-rl', transform: 'rotate(180deg)', minWidth: '40px', whiteSpace: 'normal' }}
+                        style={{ writingMode: 'horizontal-tb', whiteSpace: 'normal', wordBreak: 'normal', overflowWrap: 'break-word' }}
                         title="المورد التعلمي المدمج حسب تتابع الأسابيع"
                       >
                         {row.mawrid}
@@ -1311,8 +1312,8 @@ export const OfficialAnnualDistribution: React.FC<Props> = ({ level, config, set
           </div>
           
           {/* Modal Body (Scrollable) */}
-          <div className="flex-1 overflow-y-auto p-8 flex justify-center custom-scrollbar page-desk page-desk--distribution-preview">
-            <div className="origin-top scale-[0.85] md:scale-100 transition-transform">
+          <div className="flex-1 overflow-auto p-4 md:p-8 custom-scrollbar page-desk page-desk--distribution-preview">
+            <div className="min-w-fit">
               <DocumentPages />
             </div>
           </div>
