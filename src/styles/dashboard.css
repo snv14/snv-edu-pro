@@ -651,13 +651,13 @@
     pointer-events: none;
     overflow: visible;
   }
-  /* شريط بألوان العلم الجزائري: الأخضر والأبيض والأحمر */
+  /* شريط أزرق فاتح */
   .overview-rail {
-    --dz-green: #006233;
-    --dz-green-light: #00843f;
-    --dz-green-dark: #00461f;
-    --dz-red: #d21034;
-    --dz-white: #ffffff;
+    --rail-blue: #3b8fe6;
+    --rail-blue-light: #6bb4f7;
+    --rail-blue-dark: #1f6fc9;
+    --rail-blue-deep: #134b8f;
+    --rail-white: #ffffff;
     position: relative;
     pointer-events: auto;
     width: 58px;
@@ -669,12 +669,9 @@
     gap: clamp(3px, 0.55vh, 7px);
     padding: 10px 5px;
     overflow: visible;
-    background: linear-gradient(180deg, var(--dz-green-light) 0%, var(--dz-green) 55%, var(--dz-green-dark) 100%);
-    border: 2px solid var(--dz-white);
+    background: linear-gradient(180deg, var(--rail-blue-light) 0%, var(--rail-blue) 55%, var(--rail-blue-dark) 100%);
     border-radius: 24px;
-    box-shadow:
-      0 0 0 2px var(--dz-red),
-      0 10px 24px rgba(0, 70, 31, 0.3);
+    box-shadow: 0 10px 24px rgba(31, 111, 201, 0.28);
   }
   .overview-rail button {
     position: relative;
@@ -684,7 +681,7 @@
     width: 44px;
     height: clamp(32px, 4.1vh, 42px);
     border-radius: 13px;
-    color: #e6f4ec;
+    color: #f2f8ff;
     cursor: pointer;
     flex-shrink: 0;
     transition:
@@ -697,17 +694,15 @@
     z-index: 1;
   }
   .overview-rail__brand {
-    color: var(--dz-white) !important;
-    background: var(--dz-red) !important;
-    box-shadow: 0 0 0 2px var(--dz-white), 0 4px 10px rgba(210, 16, 52, 0.35);
+    color: var(--rail-white) !important;
+    background: rgba(255, 255, 255, 0.22) !important;
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.35);
     margin-bottom: 4px;
   }
   .overview-rail__divider {
     width: 28px;
-    height: 2px;
-    border-radius: 2px;
-    background: linear-gradient(90deg, var(--dz-white) 0 50%, var(--dz-red) 50% 100%);
-    opacity: 0.75;
+    height: 1px;
+    background: rgba(255, 255, 255, 0.35);
     margin-block: 2px;
     flex-shrink: 0;
   }
@@ -728,30 +723,28 @@
     font-weight: 900;
     padding: 1px 3.5px;
     border-radius: 5px;
-    background: var(--dz-red);
-    color: var(--dz-white);
-    border: 1px solid rgba(255, 255, 255, 0.55);
+    background: var(--rail-blue-deep);
+    color: var(--rail-white);
+    border: 1px solid rgba(255, 255, 255, 0.45);
     pointer-events: none;
   }
   .overview-rail button[aria-current="page"] .overview-rail__badge {
-    background: var(--dz-red);
-    color: var(--dz-white);
-    border-color: var(--dz-white);
+    background: var(--rail-blue-dark);
+    color: var(--rail-white);
+    border-color: var(--rail-white);
   }
   .overview-rail button:hover {
-    background: rgba(255, 255, 255, 0.16);
-    color: var(--dz-white);
+    background: rgba(255, 255, 255, 0.2);
+    color: var(--rail-white);
   }
   .overview-rail button:focus-visible {
-    outline: 2px solid var(--dz-white);
+    outline: 2px solid var(--rail-white);
     outline-offset: 2px;
   }
   .overview-rail button[aria-current="page"] {
-    background: var(--dz-white);
-    color: var(--dz-green);
-    box-shadow:
-      inset -3px 0 0 var(--dz-red),
-      0 4px 12px rgba(0, 0, 0, 0.18);
+    background: var(--rail-white);
+    color: var(--rail-blue-dark);
+    box-shadow: 0 4px 12px rgba(19, 75, 143, 0.25);
   }
   /* التسميات تظهر أمام الشريط باتجاه محتوى الصفحة (يسار الشريط) لا خلفه */
   .overview-rail button[data-tooltip]::after {
@@ -761,17 +754,16 @@
     left: auto;
     top: 50%;
     transform: translateY(-50%) translateX(6px);
-    background: var(--dz-green-dark);
-    color: var(--dz-white);
+    background: var(--rail-blue-deep);
+    color: var(--rail-white);
     font-size: 11.5px;
     font-weight: 800;
     line-height: 1.2;
     padding: 6px 10px;
     border-radius: 10px;
     white-space: nowrap;
-    box-shadow: 0 8px 20px rgba(0, 40, 18, 0.32);
-    border: 1px solid rgba(255, 255, 255, 0.35);
-    border-right: 3px solid var(--dz-red);
+    box-shadow: 0 8px 20px rgba(19, 75, 143, 0.3);
+    border: 1px solid rgba(255, 255, 255, 0.3);
     opacity: 0;
     visibility: hidden;
     pointer-events: none;
