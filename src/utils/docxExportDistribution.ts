@@ -360,9 +360,9 @@ export const generateDistributionDocx = async (
             children: [
               createCell(item.month, false, rowBg, undefined, undefined, 20, AlignmentType.CENTER, false, false, hwContext),
               createCell(weekDisplay, false, rowBg, undefined, undefined, 20, AlignmentType.CENTER, false, false, hwContext),
-              ...(!samePreviousMerged(page, rowIndex, "midan") ? [createCell(item.midan || '', true, "ECFDF5", undefined, mergedSpan(page, rowIndex, "midan"), 20, AlignmentType.CENTER, true, false, hwContext)] : []),
-              ...(!samePreviousMerged(page, rowIndex, "maqta") ? [createCell(item.maqta || '', true, "FFFBEB", undefined, mergedSpan(page, rowIndex, "maqta"), 20, AlignmentType.CENTER, true, false, hwContext)] : []),
-              ...(!samePreviousMerged(page, rowIndex, "mawrid") ? [createCell(item.mawrid || '', true, rowBg, undefined, mergedSpan(page, rowIndex, "mawrid"), 20, AlignmentType.CENTER, true, false, hwContext)] : []),
+              ...(!samePreviousMerged(page, rowIndex, "midan") ? [createCell(item.midan || '', true, "ECFDF5", undefined, mergedSpan(page, rowIndex, "midan"), 20, AlignmentType.CENTER, false, false, hwContext)] : []),
+              ...(!samePreviousMerged(page, rowIndex, "maqta") ? [createCell(item.maqta || '', true, "FFFBEB", undefined, mergedSpan(page, rowIndex, "maqta"), 20, AlignmentType.CENTER, false, false, hwContext)] : []),
+              ...(!samePreviousMerged(page, rowIndex, "mawrid") ? [createCell(item.mawrid || '', true, rowBg, undefined, mergedSpan(page, rowIndex, "mawrid"), 20, AlignmentType.CENTER, false, false, hwContext)] : []),
               createCell(item.session1 || '', isS1Assessment, s1Bg, 1, 1, 20, isS1Assessment ? AlignmentType.CENTER : AlignmentType.RIGHT, false, true, hwContext),
               createCell(item.session2 || '', isS2Assessment, s2Bg, 1, 1, 20, isS2Assessment ? AlignmentType.CENTER : AlignmentType.RIGHT, false, true, hwContext),
               createCell((item as any).percent || '', true, rowBg, 1, 1, 20, AlignmentType.CENTER, false, false, hwContext)

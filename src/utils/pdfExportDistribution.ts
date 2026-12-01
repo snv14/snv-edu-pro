@@ -41,8 +41,10 @@ export const generateDistributionPdf = async (
     const page = source.cloneNode(true) as HTMLElement;
 
     page.style.width = landscape ? "297mm" : "210mm";
-    page.style.height = landscape ? "210mm" : "297mm";
-    page.style.minHeight = page.style.height;
+    // ارتفاع الصفحة لا يقل عن A4، ويمتد إن طال المحتوى ثم يُصغَّر ليلائم الصفحة بدل قصّه.
+    page.style.height = "auto";
+    page.style.minHeight = landscape ? "210mm" : "297mm";
+    page.style.maxWidth = "none";
     page.style.margin = "0";
     page.style.padding = "10mm";
     page.style.boxShadow = "none";
@@ -65,8 +67,8 @@ export const generateDistributionPdf = async (
     host.style.left = "0";
     host.style.top = "0";
     host.style.width = page.style.width;
-    host.style.height = page.style.height;
-    host.style.overflow = "hidden";
+    host.style.height = "auto";
+    host.style.overflow = "visible";
     host.style.background = "#ffffff";
     host.style.zIndex = "99999";
     host.style.pointerEvents = "none";
@@ -96,7 +98,12 @@ export const generateDistributionPdf = async (
       });
 
       if (i > 0) pdf.addPage("a4", landscape ? "landscape" : "portrait");
-      pdf.addImage(canvas.toDataURL("image/png"), "PNG", 0, 0, pageWidth, pageHeight, undefined, "FAST");
+      const naturalHeight = (canvas.height / canvas.width) * pageWidth;
+      const fitScale = naturalHeight > pageHeight ? pageHeight / naturalHeight : 1;
+      const drawWidth = pageWidth * fitScale;
+      const drawHeight = Math.min(naturalHeight, pageHeight);
+      const offsetX = (pageWidth - drawWidth) / 2;
+      pdf.addImage(canvas.toDataURL("image/png"), "PNG", offsetX, 0, drawWidth, drawHeight, undefined, "FAST");
 
       // تفريغ الذاكرة
       canvas.width = 1;

@@ -457,10 +457,12 @@ html[data-hw-enabled="true"] .hw-notebook-scope .memo-diagram-canvas svg tspan {
     text-align: center !important;
   }
 
-  .annual-export-page {
+  .annual-export-page,
+  .annual-export-page--portrait {
     box-sizing: border-box !important;
     width: 190mm !important;
-    min-height: 277mm !important;
+    min-height: 0 !important;
+    height: auto !important;
     max-width: 190mm !important;
     margin: 0 auto !important;
     padding: 0 !important;
@@ -470,6 +472,13 @@ html[data-hw-enabled="true"] .hw-notebook-scope .memo-diagram-canvas svg tspan {
     overflow: visible !important;
     break-inside: avoid !important;
     page-break-inside: avoid !important;
+  }
+
+  /* الاتجاه الأفقي: صفحة A4 أفقية (297×210 مم) بهوامش 8 مم */
+  .print-orientation-landscape .annual-export-page,
+  .annual-export-page--landscape {
+    width: 281mm !important;
+    max-width: 281mm !important;
   }
 
   .annual-export-page + .annual-export-page {
