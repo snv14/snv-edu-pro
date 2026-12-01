@@ -178,16 +178,22 @@ function CurriculumYearContent({ level }: { level: YearLevel }) {
             </tbody>
           </table>
         </section>}
-        {data.timeDistribution && (tab === 'units' || tab === 'duration') && <section data-curriculum-time-distribution className="bg-white border border-slate-200 rounded-xl p-4 text-sm">
-          <h2 className="font-black text-emerald-950 mb-3">التوزيع الزمني الإجمالي للوحدات والتقويم</h2>
-          <table className="w-full border-collapse text-right">
-            <thead><tr className="bg-emerald-50 text-emerald-950"><th className="border border-slate-200 p-2">الوحدات / مركبات الكفاءة</th><th className="border border-slate-200 p-2 w-36 text-center">الحجم الزمني (ساعات)</th></tr></thead>
-            <tbody>
-              {data.timeDistribution.map(row => <tr key={row.unit}><td className="border border-slate-200 p-2">{row.unit}</td><td className="border border-slate-200 p-2 text-center tabular-nums">{row.hours} سا</td></tr>)}
-              {data.annualTotal && <tr className="font-black bg-slate-50"><td className="border border-slate-200 p-2">{data.annualTotal.label}</td><td className="border border-slate-200 p-2 text-center tabular-nums">{data.annualTotal.hours} ساعة</td></tr>}
-            </tbody>
-          </table>
-        </section>}
+        {data.timeDistribution && (tab === 'units' || tab === 'duration') && (() => {
+          const rows = data.timeDistribution;
+          const detailed = rows.some(row => row.learningHours !== undefined || row.integrationHours !== undefined || row.components !== undefined);
+          const cell = 'border border-slate-200 p-2';
+          const sum = (key: 'components' | 'learningHours' | 'integrationHours') => rows.reduce((acc, row) => acc + (row[key] || 0), 0);
+          return <section data-curriculum-time-distribution className="bg-white border border-slate-200 rounded-xl p-4 text-sm">
+            <h2 className="font-black text-emerald-950 mb-3">{detailed ? 'جدول الحصيلة الزمنية والتدرج السنوي' : 'التوزيع الزمني الإجمالي للوحدات والتقويم'}</h2>
+            <table className="w-full border-collapse text-right">
+              <thead><tr className="bg-emerald-50 text-emerald-950"><th className={cell}>{detailed ? 'المقطع التعلمي' : 'الوحدات / مركبات الكفاءة'}</th>{detailed && <><th className={`${cell} w-24 text-center`}>عدد المركبات</th><th className={`${cell} w-28 text-center`}>الموارد المعرفية</th><th className={`${cell} w-24 text-center`}>الإدماج</th></>}<th className={`${cell} w-36 text-center`}>{detailed ? 'الحجم الكلي' : 'الحجم الزمني (ساعات)'}</th></tr></thead>
+              <tbody>
+                {rows.map(row => <tr key={row.unit}><td className={cell}>{row.unit}</td>{detailed && <><td className={`${cell} text-center tabular-nums`}>{row.components ?? '—'}</td><td className={`${cell} text-center tabular-nums`}>{row.learningHours ?? '—'} سا</td><td className={`${cell} text-center tabular-nums`}>{row.integrationHours ?? '—'} سا</td></>}<td className={`${cell} text-center tabular-nums font-bold`}>{row.hours} سا</td></tr>)}
+                {data.annualTotal && <tr className="font-black bg-slate-50"><td className={cell}>{data.annualTotal.label}</td>{detailed && <><td className={`${cell} text-center tabular-nums`}>{sum('components')}</td><td className={`${cell} text-center tabular-nums`}>{sum('learningHours')} سا</td><td className={`${cell} text-center tabular-nums`}>{sum('integrationHours')} سا</td></>}<td className={`${cell} text-center tabular-nums`}>{data.annualTotal.hours} ساعة</td></tr>}
+              </tbody>
+            </table>
+          </section>;
+        })()}
         <div className="flex flex-wrap justify-between items-center gap-2"><p role="status" className="text-sm text-slate-600">{filtered.length} نتيجة — من الملخص المقدم</p>
           <div className="flex gap-2 print:hidden"><button type="button" onClick={() => setOpenIds(new Set(filtered.map(record => record.id)))} className="text-xs font-bold text-emerald-800 underline">توسيع الكل</button><button type="button" onClick={() => setOpenIds(new Set())} className="text-xs font-bold text-emerald-800 underline">طي الكل</button></div>
         </div>
