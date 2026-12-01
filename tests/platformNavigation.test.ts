@@ -121,13 +121,14 @@ test('App shell reserves the blue rail gutter across all sections and print rese
   assert.equal(css.includes('.overview-sidebar__panel'), false, 'Legacy inner panel styles must be removed');
 });
 
-test('rail uses Algerian flag colours and shows tooltips in front of the rail, towards the page', () => {
+test('rail uses light blue colours and shows tooltips in front of the rail, towards the page', () => {
   const css = readFileSync(join(process.cwd(), 'src/styles/dashboard.css'), 'utf8');
   const railBlock = css.slice(css.indexOf('.overview-rail {'), css.indexOf('@media (min-width: 1200px) and (max-width: 1399px)'));
-  for (const colour of ['#006233', '#d21034', '#ffffff']) {
-    assert.ok(railBlock.toLowerCase().includes(colour), `Rail must use flag colour ${colour}`);
+  for (const colour of ['#3b8fe6', '#6bb4f7', '#ffffff']) {
+    assert.ok(railBlock.toLowerCase().includes(colour), `Rail must use light blue colour ${colour}`);
   }
-  assert.equal(/#1d3155|#0d1834/i.test(railBlock), false, 'Old navy-blue rail colours must be gone');
+  assert.equal(/#006233|#d21034/i.test(railBlock), false, 'Flag colours must be removed from the rail');
+  assert.equal(/#1d3155|#0d1834/i.test(railBlock), false, 'Old dark navy rail colours must not return');
   // Tooltip must open to the left of the rail (into the page), not behind it / off-screen on the right.
   const tooltip = railBlock.slice(railBlock.indexOf('[data-tooltip]::after'));
   assert.ok(/right:\s*calc\(100% \+ \d+px\)/.test(tooltip), 'Tooltip must be placed in front of the rail');
