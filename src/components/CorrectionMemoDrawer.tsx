@@ -2,7 +2,7 @@ import type { AssessmentStore } from '../assessment/assessmentStore';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle, Calculator, CheckCircle2, Database, FileDown, FileSearch, FileUp, Loader2, Printer, Plus, RotateCcw,
-  Sparkles, Trash2, Wand2, X, ClipboardPaste, BarChart3,
+  Sparkles, Trash2, Wand2, X, ClipboardPaste, BarChart3, FileText,
 } from 'lucide-react';
 import { LessonMemo, MemoConfig } from '../types';
 import {
@@ -22,6 +22,8 @@ import { CorrectionImportRecovery, RecoveryPreset, RecoveryStatus, RecoverySumma
 import { PageTemplateSwitcher } from './ActionMenu';
 import { DocxFontFallbackModal, useDocxFontFallbackDialog } from './DocxFontFallbackModal';
 import { DocxFontEmbedError } from '../utils/docxFontEmbed';
+import { ExamFromSourceDrawer } from './ExamFromSourceDrawer';
+import { examToCorrectionMemo, ExamLevel } from '../services/examFromSource';
 
 export interface CorrectionMeta {
   field: string;
@@ -125,6 +127,7 @@ export const CorrectionMemoDrawer: React.FC<{
   const [skippedFromPlatform, setSkippedFromPlatform] = useState<string[]>([]);
   const [busy, setBusy] = useState<'import' | 'matching' | null>(null);
   const [notice, setNotice] = useState('');
+  const [examBuilderOpen, setExamBuilderOpen] = useState(false);
   const [error, setError] = useState('');
   const [importMeta, setImportMeta] = useState<{ exercises: number; questions: number; points: number; usedAI: boolean; missing: string[] } | null>(null);
   const [localResult, setLocalResult] = useState<CorrectionSuggestionsResult | null>(null);
@@ -527,6 +530,9 @@ export const CorrectionMemoDrawer: React.FC<{
             <button type="button" onClick={() => setPasteOpen(open => !open)} disabled={busy !== null} aria-expanded={pasteOpen} className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white border border-slate-200 text-slate-700 text-[11.5px] font-black disabled:opacity-50">
               <ClipboardPaste className="w-3.5 h-3.5" /> لصق نص الورقة
             </button>
+            <button type="button" onClick={() => setExamBuilderOpen(true)} disabled={busy !== null} className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#1f6fc9] hover:bg-[#1a5aa8] text-white text-[11.5px] font-black disabled:opacity-50">
+              <FileText className="w-3.5 h-3.5" /> فرض/اختبار من ملف درس
+            </button>
             <span className="text-[10px] text-slate-500 font-bold basis-full">كل الصيغ: {CORRECTION_FORMATS_LABEL} — القراءة محلية داخل المنصة، والصور تُقرأ بالتعرف الضوئي</span>
             <span className="flex-1" />
             <button type="button" onClick={refillFromPlatform} className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white border border-emerald-200 text-emerald-900 text-[11.5px] font-black">
@@ -778,6 +784,20 @@ export const CorrectionMemoDrawer: React.FC<{
           <div className="font-bold">الرموز الملونة: أخضر = من المنصة · أزرق = مستورد من الورقة · برتقالي = اقتراح قديم للمراجعة · رمادي داكن = محرَّر يدويًا.</div>
           <div>الأولوية: ما أكده الأستاذ ← الورقة الأصلية ← قاعدة المنصة ← مطابقة البنك المحلي. لا يُستبدل أي نص كتبته يدويًا. القالب الفارغ لا يُملأ بالتخمين.</div>
         </div>
+        <ExamFromSourceDrawer
+          isOpen={examBuilderOpen}
+          onClose={() => setExamBuilderOpen(false)}
+          defaultSchoolName={data.schoolName}
+          defaultLevel={(['1am', '2am', '3am', '4am'] as ExamLevel[]).find(value => value === data.level) || '1am'}
+          onSendToMemo={exam => {
+            setData(examToCorrectionMemo(exam, data));
+            setImportMeta(null);
+            setLocalResult(null);
+            setExamBuilderOpen(false);
+            setError('');
+            setNotice(`نُقلت ${exam.options.assessment === 'اختبار قصير' ? 'الورقة' : `ورقة ال${exam.options.assessment}`} المولّدة إلى القالب مع الإجابة النموذجية وسلّم التنقيط. راجع الأسئلة ثم اعتمدها.`);
+          }}
+        />
         {recovery && (
           <CorrectionImportRecovery
             status={recovery.status}
