@@ -7,7 +7,7 @@ import {
 import { LessonMemo, MemoConfig } from '../types';
 import {
   CorrectionMemoData, MemoFieldSource, applyExamStructure, createDefaultCorrectionMemo, examStructure, fillFromPlatform,
-  normalizeCorrectionMemo, overallTotal, validateCorrectionMemo,
+  levelLabel, normalizeCorrectionMemo, overallTotal, validateCorrectionMemo,
 } from '../services/correctionMemoModel';
 import {
   applyPointSuggestion, buildPointSuggestion, enrichCorrectionMemoFromDb, PointSuggestion,
@@ -633,9 +633,13 @@ export const CorrectionMemoDrawer: React.FC<{
           isOpen={examBuilderOpen}
           onClose={() => setExamBuilderOpen(false)}
           defaultSchoolName={data.schoolName}
-          defaultLevel={(['1am', '2am', '3am', '4am'] as ExamLevel[]).find(value => value === data.level) || '1am'}
+          defaultDirectorate={data.directorate}
+          defaultTeacherName={data.teacherName}
+          defaultSchoolYear={data.schoolYear}
+          defaultLevel={(['1am', '2am', '3am', '4am'] as ExamLevel[]).find(value => value === data.level || levelLabel(value) === data.level) || (currentLesson?.level as ExamLevel) || '1am'}
           onSendToMemo={exam => {
-            setData(examToCorrectionMemo(exam, data));
+            // المقطع التعلمي وما يغيب عن الملف يُكمَّل من قاعدة المناهج دون استبدال ما جاء من الملف.
+            setData(enrichCorrectionMemoFromDb(examToCorrectionMemo(exam, data), { lesson: currentLesson, curriculum: curriculumLessons }).data);
             setImportMeta(null);
             setLocalResult(null);
             setExamBuilderOpen(false);

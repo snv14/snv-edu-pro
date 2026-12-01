@@ -257,7 +257,8 @@ export function buildPointSuggestion(data: CorrectionMemoData, options: PointSug
     // النموذج الرسمي: الإتقان نقطة واحدة، والباقي يُوزّع على المعايير الثلاثة الأولى.
     const itqanPoints = Math.min(Number(ITQAN_POINTS), integrationPoints);
     const others = data.integration.criteria.filter(criterion => criterion.key !== 'itqan');
-    const otherShares = splitTotal(integrationPoints - itqanPoints, others.map(() => 1), 0.25);
+    // التوزيع الشائع: الوجاهة 3، الاستعمال السليم 3، الانسجام 1 (من 7).
+    const otherShares = splitTotal(integrationPoints - itqanPoints, others.map(criterion => (criterion.key === 'insijam' ? 1 : 3)), 0.25);
     suggestion.criteria = data.integration.criteria.map(criterion => {
       const criterionTotalPoints = criterion.key === 'itqan' ? itqanPoints : (otherShares[others.indexOf(criterion)] ?? 0);
       const weighted = criterion.indicators.map(indicator => (indicator.text.trim() ? 1 : 0));
