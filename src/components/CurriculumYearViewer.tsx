@@ -90,6 +90,8 @@ function CurriculumYearContent({ level }: { level: YearLevel }) {
   const records = useMemo(() => getCurriculumRecords(level), [level]);
   const filtered = useMemo(() => filterCurriculumRecords(records, query, domain), [records, query, domain]);
   const manifest = getOfficialSourcesManifest().find(source => source.id === 'curriculum2016');
+  // جدول المصفوفة مشتق من مركبات الكفاءة نفسها، فلا يُخزَّن مرتين.
+  const codedTopics = useMemo(() => records.filter(record => record.topic.code && (!domain || record.domain.title === domain)), [records, domain]);
 
   useEffect(() => {
     if (tab !== 'sources') return;
@@ -161,7 +163,21 @@ function CurriculumYearContent({ level }: { level: YearLevel }) {
           <p><b className="text-emerald-900">الكفاءة الشاملة:</b> {data.overallCompetency}</p>
           {data.domains.filter(item => !domain || item.title === domain).map(item => <p key={item.title} className="leading-7"><b className="text-emerald-900">الكفاءة الختامية — {item.title}:</b> {item.finalCompetency} <span className="text-slate-500">({item.total} وفق الملخص)</span></p>)}
           {data.methodology && (tab === 'units' || tab === 'competencies') && <p className="leading-7"><b className="text-emerald-900">البعد المنهجي والقيمي:</b> {data.methodology}</p>}
+          {(tab === 'units' || tab === 'competencies') && ([['القيم والمواقف المستهدفة', data.values, 'values'], ['الكفاءات العرضية', data.transversalCompetencies, 'transversal']] as const).map(([heading, items, key]) => items?.length ? <div key={key} data-curriculum-list={key}>
+            <b className="text-emerald-900">{heading}:</b>
+            <ul className="list-disc pr-5 mt-1 space-y-1 leading-7">{items.map(item => <li key={item.title}><b>{item.title}:</b> {item.text}</li>)}</ul>
+          </div> : null)}
         </div>
+        {!data.timeDistribution && codedTopics.length > 0 && (tab === 'units' || tab === 'duration') && <section data-curriculum-matrix className="bg-white border border-slate-200 rounded-xl p-4 text-sm">
+          <h2 className="font-black text-emerald-950 mb-3">جدول المصفوفة الشاملة لمركبات الكفاءة</h2>
+          <table className="w-full border-collapse text-right">
+            <thead><tr className="bg-emerald-50 text-emerald-950"><th className="border border-slate-200 p-2 w-14 text-center">رقم</th><th className="border border-slate-200 p-2">مركب الكفاءة</th><th className="border border-slate-200 p-2 w-32 text-center">الحجم الزمني</th></tr></thead>
+            <tbody>
+              {codedTopics.map(({ domain: d, topic: item }) => <tr key={`${d.title}-${item.code}`}><td className="border border-slate-200 p-2 text-center tabular-nums font-bold">{item.code}</td><td className="border border-slate-200 p-2">{item.competencies}</td><td className="border border-slate-200 p-2 text-center">{item.duration}</td></tr>)}
+              <tr className="font-black bg-slate-50"><td className="border border-slate-200 p-2" colSpan={2}>المجموع</td><td className="border border-slate-200 p-2 text-center tabular-nums">{codedTopics.reduce((sum, r) => sum + (r.topic.hours || 0), 0)} ساعة</td></tr>
+            </tbody>
+          </table>
+        </section>}
         {data.timeDistribution && (tab === 'units' || tab === 'duration') && <section data-curriculum-time-distribution className="bg-white border border-slate-200 rounded-xl p-4 text-sm">
           <h2 className="font-black text-emerald-950 mb-3">التوزيع الزمني الإجمالي للوحدات والتقويم</h2>
           <table className="w-full border-collapse text-right">

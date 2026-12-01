@@ -29,10 +29,12 @@ export interface CurriculumTimeRow {
   unit: string;
   hours: number;
 }
-export interface CurriculumRecommendation {
+/** نص معنون (قيمة، كفاءة عرضية، توصية منهجية…). */
+export interface CurriculumLabeledText {
   title: string;
   text: string;
 }
+export type CurriculumRecommendation = CurriculumLabeledText;
 export interface CurriculumYear {
   level: YearLevel;
   overallCompetency: string;
@@ -43,8 +45,12 @@ export interface CurriculumYear {
   documentTitle?: string;
   /** الإطار المرجعي والتنظيمي العام للسنة. */
   framework?: string;
-  /** البعد المنهجي والقيمي. */
+  /** البعد المنهجي والقيمي (صياغة مختصرة). */
   methodology?: string;
+  /** القيم والمواقف المستهدفة. */
+  values?: CurriculumLabeledText[];
+  /** الكفاءات العرضية. */
+  transversalCompetencies?: CurriculumLabeledText[];
   /** التوزيع الزمني الإجمالي للوحدات والتقويم. */
   timeDistribution?: CurriculumTimeRow[];
   annualTotal?: { label: string; hours: number };

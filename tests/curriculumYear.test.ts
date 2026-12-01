@@ -7,7 +7,7 @@ import { CurriculumYearViewer, filterCurriculumTopics, getCurriculumRecords, fil
 import { loadOfficialSources } from '../src/services/knowledgeOfficialSources';
 import { YEAR_REFERENCE_LABELS } from '../src/services/yearReferences';
 
-const counts = { '1am': 10, '2am': 14, '3am': 5, '4am': 5 } as const;
+const counts = { '1am': 15, '2am': 14, '3am': 5, '4am': 5 } as const;
 for (const level of ['1am', '2am', '3am', '4am'] as const) {
   test(`${level}: distinct curriculum topics include competencies, resources, situations, assessment and duration`, async () => {
     const year = CURRICULUM_YEARS[level];
@@ -34,7 +34,7 @@ test('year page ranges stay isolated and totals discrepancies remain visible', (
   for (let i = 0; i < years.length; i++) for (let j = i + 1; j < years.length; j++) assert.ok(years[i].sourcePages.every(p => !years[j].sourcePages.includes(p)));
   const first = renderToStaticMarkup(React.createElement(CurriculumYearViewer, { level: '1am' }));
   const second = renderToStaticMarkup(React.createElement(CurriculumYearViewer, { level: '2am' }));
-  assert.ok(first.includes('29 ساعة'));
+  assert.ok(first.includes('28 ساعة'));
   assert.ok(second.includes('68 ساعة') && second.includes('64 ساعة'));
   assert.ok(!first.includes('المجتمع الحيواني'));
   assert.ok(!second.includes('الزغابة المعوية'));
@@ -57,18 +57,18 @@ test('source-style tabs show only their own available field', () => {
   assert.deepEqual(getVisibleCurriculumFields('sources'), []);
   const markup = renderToStaticMarkup(React.createElement(CurriculumYearViewer, { level: '1am' }));
   for (const title of ['الوحدات الكاملة', 'الكفاءات', 'الموارد المعرفية', 'الوضعيات التعلمية', 'التقويم', 'الأحجام الزمنية', 'المصادر والصفحات', 'تصدير منهاج السنة JSON', 'توسيع الكل', 'طي الكل', 'كل الميادين']) assert.ok(markup.includes(title), title);
-  assert.ok(markup.includes('الوحدات الكاملة (10)'));
+  assert.ok(markup.includes('الوحدات الكاملة (15)'));
 });
 
 test('search and domain filters are isolated per year and export remains complete', () => {
   const records = getCurriculumRecords('1am');
   const domain = CURRICULUM_YEARS['1am'].domains[0].title;
   assert.ok(filterCurriculumRecords(records, 'الاسناخ', domain).some(record => record.topic.title.includes('التنفس')));
-  assert.equal(filterCurriculumRecords(records, '', domain).length, 6);
+  assert.equal(filterCurriculumRecords(records, '', domain).length, 11);
   assert.equal(filterCurriculumRecords(records, 'الزغابة المعوية', '').length, 0);
   const exported = buildCurriculumExport('1am');
   assert.equal(exported.level, '1am');
-  assert.equal(exported.summary.domains.flatMap(item => item.topics).length, 10);
+  assert.equal(exported.summary.domains.flatMap(item => item.topics).length, 15);
   assert.equal(exported.source?.id, 'curriculum2016');
   assert.deepEqual(exported.source?.yearPages, CURRICULUM_YEARS['1am'].sourcePages);
   assert.match(exported.provenance, /ليس نقلاً حرفياً/);
@@ -106,4 +106,33 @@ test('2am curriculum holds the full detailed guide once, without repeated inform
   for (const label of ['التوزيع الزمني الإجمالي للوحدات والتقويم', 'التوصيات المنهجية لتطبيق البرنامج', 'البعد المنهجي والقيمي', 'الوحدات الكاملة (14)', 'Vivarium']) assert.ok(markup.includes(label), label);
   assert.ok(filterCurriculumRecords(getCurriculumRecords('2am'), 'الجراد', '').some(r => r.topic.code === '2.10'));
   assert.ok(filterCurriculumRecords(getCurriculumRecords('2am'), 'الأمونيت', '').some(r => r.topic.code === '2.14'));
+});
+
+test('1am Human & Health guide replaces the old summary domain once and keeps the environment domain', () => {
+  const year = CURRICULUM_YEARS['1am'];
+  assert.deepEqual(year.domains.map(d => d.title), ['الإنسان والصحة', 'الإنسان والمحيط']);
+  const health = year.domains[0];
+  assert.deepEqual(health.topics.map(t => t.code), ['1','2','3','4','5','6','7','8','9','10','11']);
+  assert.equal(health.topics.reduce((acc, t) => acc + (t.hours || 0), 0), 28);
+  assert.equal(health.total, '28 ساعة');
+  assert.match(health.finalCompetency, /أمام اختلالات وظيفية عند الإنسان/);
+  assert.equal(year.domains[1].topics.length, 4, 'environment domain untouched');
+  assert.equal(year.values?.length, 3);
+  assert.equal(year.transversalCompetencies?.length, 4);
+  assert.equal(year.recommendations?.length, 3);
+  assert.equal(year.timeDistribution, undefined, 'matrix is derived from topics, not stored twice');
+
+  const topics = year.domains.flatMap(d => d.topics);
+  const lines = topics.flatMap(t => [t.competencies, ...t.resources.split('\n'), ...t.situations.split('\n'), ...t.assessment.split('\n')])
+    .map(line => line.replace(/^[–\-\s]+/, '').trim()).filter(line => line.length > 25);
+  const seen = new Set<string>();
+  for (const line of lines) { assert.ok(!seen.has(line), `repeated: ${line}`); seen.add(line); }
+  for (const t of health.topics) assert.notEqual(t.title.trim(), t.competencies.replace(/\.$/, '').trim(), t.code);
+  // The old grouped summary rows are gone.
+  assert.ok(!topics.some(t => t.title === 'الحصول على الطاقة عند الإنسان (التنفس)'));
+  assert.ok(!topics.some(t => t.title === 'التكاثر الجنسي عند الإنسان والقواعد الصحية'));
+
+  const markup = renderToStaticMarkup(React.createElement(CurriculumYearViewer, { level: '1am' }));
+  for (const label of ['جدول المصفوفة الشاملة لمركبات الكفاءة', 'القيم والمواقف المستهدفة', 'الكفاءات العرضية', 'التوصيات المنهجية لتطبيق البرنامج', 'التقويم المعياري', 'ديسمبر 2016']) assert.ok(markup.includes(label), label);
+  assert.ok(filterCurriculumRecords(getCurriculumRecords('1am'), 'الحصى', '').some(r => r.topic.code === '8'));
 });
