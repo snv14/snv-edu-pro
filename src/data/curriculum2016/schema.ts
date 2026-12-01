@@ -35,6 +35,8 @@ export interface CurriculumTimeRow {
   learningHours?: number;
   /** ساعات وضعيات الإدماج كما وردت في جدول الحصيلة. */
   integrationHours?: number;
+  /** تقديم المقطع كما ورد في الوثيقة. */
+  description?: string;
 }
 /** نص معنون (قيمة، كفاءة عرضية، توصية منهجية…). */
 export interface CurriculumLabeledText {
@@ -63,6 +65,8 @@ export interface CurriculumYear {
   annualTotal?: { label: string; hours: number };
   /** التوصيات المنهجية لتطبيق البرنامج. */
   recommendations?: CurriculumRecommendation[];
+  /** الدليل المعياري لشبكة التقويم الكلي. */
+  assessmentCriteria?: CurriculumLabeledText[];
 }
 export const topic = (
   title: string,

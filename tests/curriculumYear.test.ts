@@ -7,7 +7,7 @@ import { CurriculumYearViewer, filterCurriculumTopics, getCurriculumRecords, fil
 import { loadOfficialSources } from '../src/services/knowledgeOfficialSources';
 import { YEAR_REFERENCE_LABELS } from '../src/services/yearReferences';
 
-const counts = { '1am': 15, '2am': 14, '3am': 14, '4am': 5 } as const;
+const counts = { '1am': 15, '2am': 14, '3am': 14, '4am': 7 } as const;
 for (const level of ['1am', '2am', '3am', '4am'] as const) {
   test(`${level}: distinct curriculum topics include competencies, resources, situations, assessment and duration`, async () => {
     const year = CURRICULUM_YEARS[level];
@@ -169,4 +169,33 @@ test('3am guide replaces the old 5-unit summary with 14 detailed components, sto
   const markup = renderToStaticMarkup(React.createElement(CurriculumYearViewer, { level: '3am' }));
   for (const label of ['جدول الحصيلة الزمنية والتدرج السنوي', 'المقطع الأول: الديناميكية الداخلية للكرة الأرضية', 'المجموع العام للميدان', 'الكفاءات العرضية', 'ذات طابع تواصلي']) assert.ok(markup.includes(label), label);
   assert.ok(!markup.includes('data-curriculum-matrix'), 'no derived matrix when the summary table exists');
+});
+
+test('4am guide replaces the old 5-unit summary with 7 detailed units, stored once', () => {
+  const year = CURRICULUM_YEARS['4am'];
+  assert.equal(year.domains.length, 1);
+  const [domain] = year.domains;
+  assert.equal(domain.title, 'الإنسان والصحة');
+  assert.equal(domain.total, '58 ساعة');
+  assert.deepEqual(domain.topics.map(t => t.code), ['2.1', '2.2', '2.3', '3.1', '3.2', '4.1', '4.2']);
+  assert.deepEqual(domain.topics.map(t => t.hours), [4, 6, 8, 8, 8, 6, 10]);
+  assert.deepEqual(domain.topics.filter(t => t.integrationHours).map(t => t.code), ['2.3', '3.2', '4.2']);
+  const componentCount = domain.topics.reduce((a, t) => a + t.competencies.split('\n').length, 0);
+  assert.equal(componentCount, 16);
+  const rows = year.timeDistribution || [];
+  assert.deepEqual(rows.map(r => r.hours), [20, 20, 18]);
+  assert.equal(rows.reduce((a, r) => a + r.hours, 0), year.annualTotal?.hours);
+  assert.ok(rows.every(r => r.description && r.description.length > 40));
+  assert.equal(year.assessmentCriteria?.length, 4);
+  assert.match(year.discrepancy || '', /56 ساعة/);
+
+  const lines = [...rows.map(r => r.description || ''), ...domain.topics.flatMap(t => [t.title, ...t.competencies.split('\n'), ...t.resources.split('\n'), ...t.situations.split('\n'), ...t.assessment.split('\n')])]
+    .map(line => line.replace(/^(?:[–\-\s]+|\d+\.\s*)/, '').trim()).filter(line => line.length > 25);
+  const seen = new Set<string>();
+  for (const line of lines) { assert.ok(!seen.has(line), `repeated: ${line}`); seen.add(line); }
+  const all = JSON.stringify(year);
+  for (const typo of ['O\\_2', 'CO\\_2', 'نطقـة', 'تراجع الأكسجين', 'قابلة للتلمس', 'النخر الأسنان']) assert.ok(!all.includes(typo), typo);
+
+  const markup = renderToStaticMarkup(React.createElement(CurriculumYearViewer, { level: '4am' }));
+  for (const label of ['الدليل المعياري لشبكة التقويم الكلي', 'معيار الوجاهة', 'المقطع الثالث: التكاثر وانتقال الصفات الوراثية', 'الحصيلة الإجمالية لميدان الإنسان والصحة', 'يتناول هذا المقطع آليات الاتصال العصبي']) assert.ok(markup.includes(label), label);
 });
