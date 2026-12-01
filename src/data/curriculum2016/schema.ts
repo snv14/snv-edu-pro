@@ -27,7 +27,14 @@ export interface CurriculumDomain {
 }
 export interface CurriculumTimeRow {
   unit: string;
+  /** الحجم الزمني الكلي للسطر. */
   hours: number;
+  /** عدد مركبات الكفاءة في المقطع (اختياري، كما ورد في جدول الحصيلة). */
+  components?: number;
+  /** الحجم الزمني للموارد المعرفية كما ورد في جدول الحصيلة. */
+  learningHours?: number;
+  /** ساعات وضعيات الإدماج كما وردت في جدول الحصيلة. */
+  integrationHours?: number;
 }
 /** نص معنون (قيمة، كفاءة عرضية، توصية منهجية…). */
 export interface CurriculumLabeledText {
