@@ -155,7 +155,7 @@ const STATUS_STYLE: Record<AssessmentStatus, string> = {
   'قيد الإعداد': 'bg-slate-100 text-slate-800 border-slate-300',
   'الفرض جاهز': 'bg-sky-50 text-sky-800 border-sky-200',
   'الإجابة جاهزة': 'bg-indigo-50 text-indigo-800 border-indigo-200',
-  'مذكرة التصحيح جاهزة': 'bg-teal-50 text-teal-800 border-teal-200',
+  'مذكرة التصحيح جاهزة': 'bg-emerald-50 text-emerald-800 border-emerald-200',
   'التصحيح جارٍ': 'bg-amber-50 text-amber-800 border-amber-200',
   'تم التصحيح': 'bg-amber-100/80 text-amber-900 border-amber-300',
   'التحليل جاهز': 'bg-emerald-50 text-emerald-800 border-emerald-200',
@@ -170,7 +170,7 @@ const ANSWER_STATE_STYLE: Record<QuestionAnswerState, string> = {
   partial: 'bg-sky-50 text-sky-800 border-sky-200',
   missing: 'bg-slate-100 text-slate-700 border-slate-300',
   suggested: 'bg-amber-50 text-amber-900 border-amber-300',
-  approved: 'bg-teal-600 text-white border-teal-700',
+  approved: 'bg-emerald-600 text-white border-emerald-700',
 };
 
 const QUICK_ASSISTANT_PROMPTS = [
@@ -201,7 +201,7 @@ const formatDate = (isoOrDate?: string): string => {
 const nowIso = () => new Date().toISOString();
 
 const inputClass =
-  'w-full rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-[12px] font-bold text-slate-800 focus:outline-none focus:ring-2 focus:ring-teal-600/25 focus:border-teal-600';
+  'w-full rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-[12px] font-bold text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-600/25 focus:border-emerald-600';
 
 export interface AssessmentHubProps {
   config: MemoConfig;
@@ -844,7 +844,7 @@ export const AssessmentHub: React.FC<AssessmentHubProps> = ({
       <main dir="rtl" className="min-h-screen bg-[#f4f7f5] px-3 py-5 text-slate-900 sm:px-6">
         <div className="mx-auto max-w-6xl space-y-5">
           {/* رأس القسم المتناسق مع الهوية البصرية للمنصة */}
-          <section className="rounded-3xl bg-gradient-to-l from-[#112e27] via-[#153c33] to-[#0e7a68] p-5 text-white shadow-lg sm:p-7">
+          <section className="rounded-3xl bg-gradient-to-l from-[#111f2e] via-[#15273c] to-[#1f6fc9] p-5 text-white shadow-lg sm:p-7">
             <div className="flex flex-wrap items-center justify-between gap-4">
               <div className="space-y-1.5">
                 <span className="inline-flex items-center gap-1.5 rounded-full bg-white/15 px-3 py-0.5 text-[10.5px] font-extrabold text-emerald-100">
@@ -862,7 +862,7 @@ export const AssessmentHub: React.FC<AssessmentHubProps> = ({
                 <button
                   type="button"
                   onClick={() => openCreateDialog('build')}
-                  className="inline-flex items-center gap-2 rounded-2xl bg-white px-4 py-2.5 text-[12.5px] font-black text-[#112e27] shadow-md transition hover:bg-emerald-50"
+                  className="inline-flex items-center gap-2 rounded-2xl bg-white px-4 py-2.5 text-[12.5px] font-black text-[#111f2e] shadow-md transition hover:bg-emerald-50"
                 >
                   <Plus className="h-4 w-4 stroke-[2.6]" /> إنشاء تقويم
                 </button>
@@ -918,13 +918,13 @@ export const AssessmentHub: React.FC<AssessmentHubProps> = ({
                   value={query}
                   onChange={e => setQuery(e.target.value)}
                   placeholder="ابحث باسم التقويم أو القسم…"
-                  className="w-56 rounded-xl border border-slate-200 bg-white py-1.5 pr-8 pl-3 text-[12px] font-bold text-slate-800 focus:border-teal-600 focus:outline-none"
+                  className="w-56 rounded-xl border border-slate-200 bg-white py-1.5 pr-8 pl-3 text-[12px] font-bold text-slate-800 focus:border-emerald-600 focus:outline-none"
                 />
               </div>
               <select
                 value={levelFilter}
                 onChange={e => setLevelFilter(e.target.value)}
-                className="rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-[12px] font-bold text-slate-700 focus:border-teal-600 focus:outline-none"
+                className="rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-[12px] font-bold text-slate-700 focus:border-emerald-600 focus:outline-none"
               >
                 <option value="all">كل المستويات</option>
                 {ASSESSMENT_LEVELS.map(lvl => (
@@ -937,11 +937,11 @@ export const AssessmentHub: React.FC<AssessmentHubProps> = ({
           {/* بطاقات التقويمات الأخيرة */}
           {!ready ? (
             <div className="flex items-center justify-center rounded-3xl border border-slate-200 bg-white py-14 text-slate-500">
-              <Loader2 className="ml-2 h-5 w-5 animate-spin text-teal-700" /> جاري تحميل التقويمات المحفوظة…
+              <Loader2 className="ml-2 h-5 w-5 animate-spin text-emerald-700" /> جاري تحميل التقويمات المحفوظة…
             </div>
           ) : pagedExams.length === 0 ? (
             <div className="rounded-3xl border border-dashed border-slate-300 bg-white px-6 py-14 text-center">
-              <ClipboardList className="mx-auto h-11 w-11 text-teal-700/40" />
+              <ClipboardList className="mx-auto h-11 w-11 text-emerald-700/40" />
               <h3 className="mt-3 text-[15px] font-black text-slate-800">لا توجد تقويمات مطابقة بعد</h3>
               <p className="mx-auto mt-1 max-w-md text-[12px] text-slate-500">
                 ابدأ بإنشاء فرض مرن (نموذج A، B، C، D أو حر) أو اختبار فصلي، أو ارفع فرضاً جاهزاً بصيغة PDF أو Word أو صور.
@@ -949,7 +949,7 @@ export const AssessmentHub: React.FC<AssessmentHubProps> = ({
               <button
                 type="button"
                 onClick={() => openCreateDialog('build')}
-                className="mt-4 inline-flex items-center gap-1.5 rounded-2xl bg-[#0e7a68] px-5 py-2.5 text-[12.5px] font-black text-white shadow-sm hover:bg-[#0b6455]"
+                className="mt-4 inline-flex items-center gap-1.5 rounded-2xl bg-[#1f6fc9] px-5 py-2.5 text-[12.5px] font-black text-white shadow-sm hover:bg-[#1a5aa8]"
               >
                 <Plus className="h-4 w-4" /> إنشاء أول تقويم
               </button>
@@ -963,7 +963,7 @@ export const AssessmentHub: React.FC<AssessmentHubProps> = ({
                   <article
                     key={item.id}
                     onClick={() => openAssessmentWorkspace(item.id, 'exam')}
-                    className="group cursor-pointer rounded-2xl border border-slate-200/90 bg-white p-4 shadow-xs transition hover:-translate-y-0.5 hover:border-teal-500/60 hover:shadow-md"
+                    className="group cursor-pointer rounded-2xl border border-slate-200/90 bg-white p-4 shadow-xs transition hover:-translate-y-0.5 hover:border-emerald-500/60 hover:shadow-md"
                   >
                     <div className="flex items-start justify-between gap-2">
                       <div className="flex flex-wrap items-center gap-1.5">
@@ -971,7 +971,7 @@ export const AssessmentHub: React.FC<AssessmentHubProps> = ({
                           item.isRemediationExam
                             ? 'bg-purple-100 text-purple-900'
                             : item.examType === 'فرض'
-                              ? 'bg-teal-50 text-teal-900'
+                              ? 'bg-emerald-50 text-emerald-900'
                               : 'bg-indigo-50 text-indigo-900'
                         }`}>
                           {item.isRemediationExam ? 'تقويم دعم' : item.examType}
@@ -983,7 +983,7 @@ export const AssessmentHub: React.FC<AssessmentHubProps> = ({
                       <StatusBadge status={lifecycle} />
                     </div>
 
-                    <h3 className="mt-2.5 line-clamp-2 text-[14px] font-black leading-snug text-slate-900 group-hover:text-[#0e7a68]">
+                    <h3 className="mt-2.5 line-clamp-2 text-[14px] font-black leading-snug text-slate-900 group-hover:text-[#1f6fc9]">
                       {item.title}
                     </h3>
 
@@ -1021,7 +1021,7 @@ export const AssessmentHub: React.FC<AssessmentHubProps> = ({
                       <button
                         type="button"
                         onClick={() => openAssessmentWorkspace(item.id, itemStats.hasData ? 'analytics' : 'exam')}
-                        className="font-black text-[#0e7a68] hover:underline"
+                        className="font-black text-[#1f6fc9] hover:underline"
                       >
                         فتح مساحة التقويم ←
                       </button>
@@ -1104,7 +1104,7 @@ export const AssessmentHub: React.FC<AssessmentHubProps> = ({
                   type="button"
                   onClick={() => setCreateMode('build')}
                   className={`rounded-xl py-2 text-[12px] font-black transition ${
-                    createMode === 'build' ? 'bg-white text-[#0e7a68] shadow-xs' : 'text-slate-600'
+                    createMode === 'build' ? 'bg-white text-[#1f6fc9] shadow-xs' : 'text-slate-600'
                   }`}
                 >
                   منشئ الفرض والاختبار المرن
@@ -1113,7 +1113,7 @@ export const AssessmentHub: React.FC<AssessmentHubProps> = ({
                   type="button"
                   onClick={() => setCreateMode('import')}
                   className={`rounded-xl py-2 text-[12px] font-black transition ${
-                    createMode === 'import' ? 'bg-white text-[#0e7a68] shadow-xs' : 'text-slate-600'
+                    createMode === 'import' ? 'bg-white text-[#1f6fc9] shadow-xs' : 'text-slate-600'
                   }`}
                 >
                   رفع فرض جاهز (PDF / Word / صور)
@@ -1207,13 +1207,13 @@ export const AssessmentHub: React.FC<AssessmentHubProps> = ({
                         onClick={() => setForm(prev => ({ ...prev, examModel: preset.code }))}
                         className={`rounded-2xl border p-2.5 text-right transition ${
                           form.examModel === preset.code
-                            ? 'border-[#0e7a68] bg-teal-50/60 ring-2 ring-teal-600/20'
+                            ? 'border-[#1f6fc9] bg-emerald-50/60 ring-2 ring-emerald-600/20'
                             : 'border-slate-200 hover:border-slate-300'
                         }`}
                       >
                         <div className="flex items-center justify-between">
                           <span className="text-[12px] font-black text-slate-900">{preset.label}</span>
-                          {form.examModel === preset.code && <CheckCircle2 className="h-4 w-4 text-[#0e7a68]" />}
+                          {form.examModel === preset.code && <CheckCircle2 className="h-4 w-4 text-[#1f6fc9]" />}
                         </div>
                         <p className="mt-0.5 text-[10.5px] text-slate-600">{preset.description}</p>
                       </button>
@@ -1223,7 +1223,7 @@ export const AssessmentHub: React.FC<AssessmentHubProps> = ({
               )}
 
               {createMode === 'import' && (
-                <div className="mt-4 space-y-3 rounded-2xl border border-dashed border-teal-400 bg-teal-50/40 p-4">
+                <div className="mt-4 space-y-3 rounded-2xl border border-dashed border-emerald-400 bg-emerald-50/40 p-4">
                   <input
                     ref={multiFileRef}
                     type="file"
@@ -1248,7 +1248,7 @@ export const AssessmentHub: React.FC<AssessmentHubProps> = ({
                       type="button"
                       disabled={busy === 'import'}
                       onClick={() => multiFileRef.current?.click()}
-                      className="inline-flex items-center gap-1.5 rounded-xl bg-[#0e7a68] px-4 py-2 text-[12px] font-black text-white hover:bg-[#0b6455] disabled:opacity-60"
+                      className="inline-flex items-center gap-1.5 rounded-xl bg-[#1f6fc9] px-4 py-2 text-[12px] font-black text-white hover:bg-[#1a5aa8] disabled:opacity-60"
                     >
                       {busy === 'import' ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileUp className="h-4 w-4" />}
                       اختيار ملف أو عدة صور
@@ -1264,7 +1264,7 @@ export const AssessmentHub: React.FC<AssessmentHubProps> = ({
                       value={pastedImportText}
                       onChange={e => setPastedImportText(e.target.value)}
                       placeholder="مثال:&#10;التمرين الأول:&#10;1) عرّف الهضم الآلي والكيميائي. (4 ن)&#10;التمرين الثاني: ..."
-                      className="mt-1 w-full rounded-xl border border-slate-200 bg-white p-2.5 text-[11.5px] leading-relaxed focus:border-teal-600 focus:outline-none"
+                      className="mt-1 w-full rounded-xl border border-slate-200 bg-white p-2.5 text-[11.5px] leading-relaxed focus:border-emerald-600 focus:outline-none"
                     />
                     {pastedImportText.trim() && (
                       <button
@@ -1279,7 +1279,7 @@ export const AssessmentHub: React.FC<AssessmentHubProps> = ({
                   </div>
 
                   {importProgress && (
-                    <p className="flex items-center gap-2 text-[11px] font-bold text-teal-800">
+                    <p className="flex items-center gap-2 text-[11px] font-bold text-emerald-800">
                       <Loader2 className="h-3.5 w-3.5 animate-spin" /> {importProgress}
                     </p>
                   )}
@@ -1298,7 +1298,7 @@ export const AssessmentHub: React.FC<AssessmentHubProps> = ({
                   <button
                     type="button"
                     onClick={handleCreateExam}
-                    className="inline-flex items-center gap-1.5 rounded-xl bg-[#0e7a68] px-5 py-2 text-[12px] font-black text-white hover:bg-[#0b6455]"
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-[#1f6fc9] px-5 py-2 text-[12px] font-black text-white hover:bg-[#1a5aa8]"
                   >
                     <Check className="h-4 w-4" /> إنشاء وفتح مساحة التقويم
                   </button>
@@ -1361,8 +1361,8 @@ export const AssessmentHub: React.FC<AssessmentHubProps> = ({
                 onClick={() => setShowInlineAssistant(v => !v)}
                 className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-[11.5px] font-black transition ${
                   showInlineAssistant
-                    ? 'border-[#0e7a68] bg-[#0e7a68] text-white'
-                    : 'border-teal-200 bg-teal-50 text-teal-900 hover:bg-teal-100'
+                    ? 'border-[#1f6fc9] bg-[#1f6fc9] text-white'
+                    : 'border-emerald-200 bg-emerald-50 text-emerald-900 hover:bg-emerald-100'
                 }`}
               >
                 <Bot className="h-4 w-4" /> المساعد الحواري للتقويم
@@ -1415,12 +1415,12 @@ export const AssessmentHub: React.FC<AssessmentHubProps> = ({
                   onClick={() => setStage(item.id)}
                   className={`flex items-center gap-2 rounded-xl border px-2.5 py-2 text-right transition ${
                     active
-                      ? 'border-[#0e7a68] bg-[#0e7a68] text-white shadow-xs'
+                      ? 'border-[#1f6fc9] bg-[#1f6fc9] text-white shadow-xs'
                       : 'border-slate-200/80 bg-slate-50/70 text-slate-700 hover:bg-white'
                   }`}
                 >
                   <span className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[10.5px] font-black ${
-                    active ? 'bg-white text-[#0e7a68]' : 'bg-slate-200 text-slate-700'
+                    active ? 'bg-white text-[#1f6fc9]' : 'bg-slate-200 text-slate-700'
                   }`}>
                     {item.step}
                   </span>
@@ -1456,7 +1456,7 @@ export const AssessmentHub: React.FC<AssessmentHubProps> = ({
                       updateActive(curr => restoreExamVersion(curr, ver.id));
                       showToast('تم استرجاع النسخة المحددة');
                     }}
-                    className="font-black text-[#0e7a68] hover:underline"
+                    className="font-black text-[#1f6fc9] hover:underline"
                   >
                     استرجاع
                   </button>
@@ -1484,10 +1484,10 @@ export const AssessmentHub: React.FC<AssessmentHubProps> = ({
 
         {/* المساعد الحواري المدمج داخل التقويم (المتطلب 23) */}
         {showInlineAssistant && (
-          <section className="rounded-2xl border border-teal-300 bg-white p-4 shadow-md">
+          <section className="rounded-2xl border border-emerald-300 bg-white p-4 shadow-md">
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-2.5">
               <div className="flex items-center gap-2">
-                <span className="flex h-7 w-7 items-center justify-center rounded-xl bg-teal-600 text-white">
+                <span className="flex h-7 w-7 items-center justify-center rounded-xl bg-emerald-600 text-white">
                   <MessageSquare className="h-4 w-4" />
                 </span>
                 <div>
@@ -1525,7 +1525,7 @@ export const AssessmentHub: React.FC<AssessmentHubProps> = ({
                   key={promptText}
                   type="button"
                   onClick={() => submitInlineAssistant(promptText)}
-                  className="rounded-full border border-teal-200 bg-teal-50/70 px-3 py-1 text-[11px] font-bold text-teal-900 hover:bg-teal-100"
+                  className="rounded-full border border-emerald-200 bg-emerald-50/70 px-3 py-1 text-[11px] font-bold text-emerald-900 hover:bg-emerald-100"
                 >
                   {promptText}
                 </button>
@@ -1539,7 +1539,7 @@ export const AssessmentHub: React.FC<AssessmentHubProps> = ({
                     key={entry.id}
                     className={`rounded-xl p-2.5 text-[12px] leading-relaxed ${
                       entry.role === 'teacher'
-                        ? 'mr-auto max-w-[85%] bg-[#0e7a68] font-bold text-white'
+                        ? 'mr-auto max-w-[85%] bg-[#1f6fc9] font-bold text-white'
                         : 'ml-auto max-w-[95%] border border-slate-200 bg-white text-slate-800'
                     }`}
                   >
@@ -1551,7 +1551,7 @@ export const AssessmentHub: React.FC<AssessmentHubProps> = ({
                             key={idx}
                             type="button"
                             onClick={() => executeAssistantAction(act)}
-                            className="inline-flex items-center gap-1 rounded-lg bg-teal-600 px-2.5 py-1 text-[10.5px] font-black text-white hover:bg-teal-700"
+                            className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-2.5 py-1 text-[10.5px] font-black text-white hover:bg-emerald-700"
                           >
                             <Sparkles className="h-3 w-3" /> {act.label}
                           </button>
@@ -1574,7 +1574,7 @@ export const AssessmentHub: React.FC<AssessmentHubProps> = ({
               <button
                 type="button"
                 onClick={() => submitInlineAssistant()}
-                className="inline-flex shrink-0 items-center gap-1 rounded-xl bg-[#0e7a68] px-3.5 py-2 text-[12px] font-black text-white hover:bg-[#0b6455]"
+                className="inline-flex shrink-0 items-center gap-1 rounded-xl bg-[#1f6fc9] px-3.5 py-2 text-[12px] font-black text-white hover:bg-[#1a5aa8]"
               >
                 <Send className="h-3.5 w-3.5" /> إرسال
               </button>
@@ -1610,7 +1610,7 @@ export const AssessmentHub: React.FC<AssessmentHubProps> = ({
                     type="button"
                     disabled={busy === 'import'}
                     onClick={() => workspaceImportRef.current?.click()}
-                    className="inline-flex items-center gap-1.5 rounded-xl border border-teal-200 bg-teal-50 px-3 py-1.5 text-[11.5px] font-black text-teal-900 hover:bg-teal-100"
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-[11.5px] font-black text-emerald-900 hover:bg-emerald-100"
                   >
                     {busy === 'import' ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <FileUp className="h-3.5 w-3.5" />}
                     استيراد ملف PDF / Word / صور
@@ -1728,8 +1728,8 @@ export const AssessmentHub: React.FC<AssessmentHubProps> = ({
                       onClick={() => updateActive(curr => applyFlexibleExamModel(snapshotExam(curr, `قبل تطبيق ${preset.label}`), preset.code))}
                       className={`rounded-xl border px-2.5 py-1 text-[11px] font-black transition ${
                         exam.examModel === preset.code
-                          ? 'border-[#0e7a68] bg-[#0e7a68] text-white'
-                          : 'border-slate-200 bg-white text-slate-700 hover:border-teal-500'
+                          ? 'border-[#1f6fc9] bg-[#1f6fc9] text-white'
+                          : 'border-slate-200 bg-white text-slate-700 hover:border-emerald-500'
                       }`}
                       title={preset.description}
                     >
@@ -1741,7 +1741,7 @@ export const AssessmentHub: React.FC<AssessmentHubProps> = ({
                       type="checkbox"
                       checked={showSituation}
                       onChange={e => updateActive(curr => toggleExamSituation(curr, e.target.checked, curr.memo.situationFirst))}
-                      className="rounded text-teal-600"
+                      className="rounded text-emerald-600"
                     />
                     تضمين وضعية (اختيارية)
                   </label>
@@ -1751,7 +1751,7 @@ export const AssessmentHub: React.FC<AssessmentHubProps> = ({
                         type="checkbox"
                         checked={Boolean(exam.memo.situationFirst)}
                         onChange={e => mutateMemo(draft => { draft.situationFirst = e.target.checked; })}
-                        className="rounded text-teal-600"
+                        className="rounded text-emerald-600"
                       />
                       الوضعية في بداية الورقة (نموذج C/D)
                     </label>
@@ -1773,7 +1773,7 @@ export const AssessmentHub: React.FC<AssessmentHubProps> = ({
                       source: 'teacher',
                       questions: [{ text: '', expected: '', points: '' }],
                     }))}
-                    className="inline-flex items-center gap-1 rounded-xl bg-[#0e7a68] px-3 py-1 text-[11px] font-black text-white hover:bg-[#0b6455]"
+                    className="inline-flex items-center gap-1 rounded-xl bg-[#1f6fc9] px-3 py-1 text-[11px] font-black text-white hover:bg-[#1a5aa8]"
                   >
                     <Plus className="h-3.5 w-3.5" /> إضافة تمرين
                   </button>
@@ -1781,7 +1781,7 @@ export const AssessmentHub: React.FC<AssessmentHubProps> = ({
                     type="button"
                     disabled={busy === 'propose'}
                     onClick={() => void handleProposeExercise()}
-                    className="inline-flex items-center gap-1 rounded-xl border border-teal-200 bg-teal-50 px-2.5 py-1 text-[11px] font-black text-teal-900 hover:bg-teal-100"
+                    className="inline-flex items-center gap-1 rounded-xl border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-[11px] font-black text-emerald-900 hover:bg-emerald-100"
                   >
                     {busy === 'propose' ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Sparkles className="h-3.5 w-3.5" />}
                     اقتراح تمرين من المنصة
@@ -1804,7 +1804,7 @@ export const AssessmentHub: React.FC<AssessmentHubProps> = ({
                     <button
                       type="button"
                       onClick={() => void applyExerciseProposal()}
-                      className="inline-flex items-center gap-1 rounded-xl bg-[#0e7a68] px-3 py-1.5 text-[11.5px] font-black text-white"
+                      className="inline-flex items-center gap-1 rounded-xl bg-[#1f6fc9] px-3 py-1.5 text-[11.5px] font-black text-white"
                     >
                       <Check className="h-3.5 w-3.5" /> اعتماد وإدراج في الفرض
                     </button>
@@ -1827,7 +1827,7 @@ export const AssessmentHub: React.FC<AssessmentHubProps> = ({
 
             {/* الوضعية في بداية الورقة عند اختيار النموذج C أو D */}
             {showSituation && exam.memo.situationFirst && (
-              <div className="rounded-2xl border border-teal-200 bg-white p-4 shadow-xs">
+              <div className="rounded-2xl border border-emerald-200 bg-white p-4 shadow-xs">
                 <div className="flex items-center justify-between gap-2">
                   <h3 className="text-[13.5px] font-black text-slate-900">الوضعية (في بداية الورقة)</h3>
                   <div className="flex items-center gap-2">
@@ -1852,7 +1852,7 @@ export const AssessmentHub: React.FC<AssessmentHubProps> = ({
                   value={exam.integrationSituation}
                   onChange={e => updateActive(curr => ({ ...curr, integrationSituation: e.target.value }))}
                   placeholder="اكتب سياق الوضعية، السندات، والتعليمات…"
-                  className="mt-2 w-full rounded-xl border border-slate-200 p-2.5 text-[12px] leading-relaxed focus:border-teal-600 focus:outline-none"
+                  className="mt-2 w-full rounded-xl border border-slate-200 p-2.5 text-[12px] leading-relaxed focus:border-emerald-600 focus:outline-none"
                 />
               </div>
             )}
@@ -1947,7 +1947,7 @@ export const AssessmentHub: React.FC<AssessmentHubProps> = ({
                               if (item) item.text = e.target.value;
                             })}
                             placeholder={`نص السؤال ${qIdx + 1}…`}
-                            className="flex-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-[12px] leading-relaxed focus:border-teal-600 focus:outline-none"
+                            className="flex-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-[12px] leading-relaxed focus:border-emerald-600 focus:outline-none"
                           />
                           <div className="flex shrink-0 items-center gap-1">
                             <input
@@ -1993,7 +1993,7 @@ export const AssessmentHub: React.FC<AssessmentHubProps> = ({
                           needsReview: false,
                         });
                       })}
-                      className="mt-2.5 inline-flex items-center gap-1 rounded-xl border border-dashed border-slate-300 px-3 py-1 text-[11px] font-bold text-slate-600 hover:border-teal-500 hover:text-teal-800"
+                      className="mt-2.5 inline-flex items-center gap-1 rounded-xl border border-dashed border-slate-300 px-3 py-1 text-[11px] font-bold text-slate-600 hover:border-emerald-500 hover:text-emerald-800"
                     >
                       <Plus className="h-3.5 w-3.5" /> إضافة سؤال
                     </button>
@@ -2031,7 +2031,7 @@ export const AssessmentHub: React.FC<AssessmentHubProps> = ({
                   value={exam.integrationSituation}
                   onChange={e => updateActive(curr => ({ ...curr, integrationSituation: e.target.value }))}
                   placeholder="اكتب نص الوضعية، السندات، والتعليمات…"
-                  className="mt-2 w-full rounded-xl border border-slate-200 p-2.5 text-[12px] leading-relaxed focus:border-teal-600 focus:outline-none"
+                  className="mt-2 w-full rounded-xl border border-slate-200 p-2.5 text-[12px] leading-relaxed focus:border-emerald-600 focus:outline-none"
                 />
               </div>
             )}
@@ -2044,7 +2044,7 @@ export const AssessmentHub: React.FC<AssessmentHubProps> = ({
                   value={exam.documents}
                   onChange={e => updateActive(curr => ({ ...curr, documents: e.target.value }))}
                   placeholder="مثال: الوثيقة 1: جدول نتائج تجريبية للهضم عند درجة 37°م…"
-                  className="w-full rounded-xl border border-slate-200 p-2.5 text-[12px] leading-relaxed focus:border-teal-600 focus:outline-none"
+                  className="w-full rounded-xl border border-slate-200 p-2.5 text-[12px] leading-relaxed focus:border-emerald-600 focus:outline-none"
                 />
               </Field>
             </div>
@@ -2065,7 +2065,7 @@ export const AssessmentHub: React.FC<AssessmentHubProps> = ({
               <button
                 type="button"
                 onClick={() => setStage('answers')}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-[#0e7a68] px-4 py-2 text-[12px] font-black text-white hover:bg-[#0b6455]"
+                className="inline-flex items-center gap-1.5 rounded-xl bg-[#1f6fc9] px-4 py-2 text-[12px] font-black text-white hover:bg-[#1a5aa8]"
               >
                 المتابعة إلى الإجابة النموذجية وسلم التنقيط ←
               </button>
@@ -2090,7 +2090,7 @@ export const AssessmentHub: React.FC<AssessmentHubProps> = ({
                     type="button"
                     disabled={busy === 'answers'}
                     onClick={() => void handleSmartAnswerSearch(false)}
-                    className="inline-flex items-center gap-1.5 rounded-xl bg-[#0e7a68] px-4 py-2 text-[12px] font-black text-white shadow-xs hover:bg-[#0b6455] disabled:opacity-60"
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-[#1f6fc9] px-4 py-2 text-[12px] font-black text-white shadow-xs hover:bg-[#1a5aa8] disabled:opacity-60"
                   >
                     {busy === 'answers' ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />}
                     البحث الذكي عن الإجابات في المنصة
@@ -2098,7 +2098,7 @@ export const AssessmentHub: React.FC<AssessmentHubProps> = ({
                   <button
                     type="button"
                     onClick={approveAllAnswersAndMemo}
-                    className="inline-flex items-center gap-1.5 rounded-xl border border-teal-300 bg-teal-50 px-3.5 py-2 text-[11.5px] font-black text-teal-950 hover:bg-teal-100"
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-300 bg-emerald-50 px-3.5 py-2 text-[11.5px] font-black text-emerald-950 hover:bg-emerald-100"
                   >
                     <CheckCircle2 className="h-4 w-4" /> اعتماد جميع الإجابات المحررة
                   </button>
@@ -2194,7 +2194,7 @@ export const AssessmentHub: React.FC<AssessmentHubProps> = ({
                               <button
                                 type="button"
                                 onClick={() => approveQuestionAnswer(exercise.id, q.id)}
-                                className="inline-flex items-center gap-1 rounded-xl bg-[#0e7a68] px-3 py-1 text-[11px] font-black text-white hover:bg-[#0b6455]"
+                                className="inline-flex items-center gap-1 rounded-xl bg-[#1f6fc9] px-3 py-1 text-[11px] font-black text-white hover:bg-[#1a5aa8]"
                               >
                                 <Check className="h-3.5 w-3.5" /> اعتماد الإجابة
                               </button>
@@ -2220,7 +2220,7 @@ export const AssessmentHub: React.FC<AssessmentHubProps> = ({
                                 }
                               })}
                               placeholder="اكتب الإجابة النموذجية أو ابحث عنها ذكياً من زر الأعلى…"
-                              className="w-full rounded-xl border border-slate-200 bg-white p-2.5 text-[12px] leading-relaxed focus:border-teal-600 focus:outline-none"
+                              className="w-full rounded-xl border border-slate-200 bg-white p-2.5 text-[12px] leading-relaxed focus:border-emerald-600 focus:outline-none"
                             />
                             <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                               <input
@@ -2255,7 +2255,7 @@ export const AssessmentHub: React.FC<AssessmentHubProps> = ({
                                     const generated = proposeQuestionRubric(q.expected, q.points || '2');
                                     updateActive(curr => updateQuestionRubric(curr, exercise.id, q.id, generated));
                                   }}
-                                  className="rounded-lg bg-teal-50 px-2 py-0.5 text-[10px] font-black text-teal-900 hover:bg-teal-100"
+                                  className="rounded-lg bg-emerald-50 px-2 py-0.5 text-[10px] font-black text-emerald-900 hover:bg-emerald-100"
                                 >
                                   تقسيم تلقائي
                                 </button>
@@ -2335,7 +2335,7 @@ export const AssessmentHub: React.FC<AssessmentHubProps> = ({
               <button
                 type="button"
                 onClick={() => setStage('memo')}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-[#0e7a68] px-4 py-2 text-[12px] font-black text-white hover:bg-[#0b6455]"
+                className="inline-flex items-center gap-1.5 rounded-xl bg-[#1f6fc9] px-4 py-2 text-[12px] font-black text-white hover:bg-[#1a5aa8]"
               >
                 معاينة واعتماد مذكرة التصحيح الرسمية ←
               </button>
@@ -2362,7 +2362,7 @@ export const AssessmentHub: React.FC<AssessmentHubProps> = ({
                   className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-[11.5px] font-black ${
                     exam.memoApproved
                       ? 'bg-emerald-100 text-emerald-900'
-                      : 'bg-[#0e7a68] text-white hover:bg-[#0b6455]'
+                      : 'bg-[#1f6fc9] text-white hover:bg-[#1a5aa8]'
                   }`}
                 >
                   <CheckCircle2 className="h-4 w-4" />
@@ -2430,14 +2430,14 @@ export const AssessmentHub: React.FC<AssessmentHubProps> = ({
                     <button
                       type="button"
                       onClick={() => setGradingMode('detailed')}
-                      className={`rounded-lg px-2.5 py-1 ${gradingMode === 'detailed' ? 'bg-white text-[#0e7a68] shadow-xs' : 'text-slate-600'}`}
+                      className={`rounded-lg px-2.5 py-1 ${gradingMode === 'detailed' ? 'bg-white text-[#1f6fc9] shadow-xs' : 'text-slate-600'}`}
                     >
                       تفصيلي حسب الأسئلة
                     </button>
                     <button
                       type="button"
                       onClick={() => setGradingMode('quick')}
-                      className={`rounded-lg px-2.5 py-1 ${gradingMode === 'quick' ? 'bg-white text-[#0e7a68] shadow-xs' : 'text-slate-600'}`}
+                      className={`rounded-lg px-2.5 py-1 ${gradingMode === 'quick' ? 'bg-white text-[#1f6fc9] shadow-xs' : 'text-slate-600'}`}
                     >
                       علامة إجمالية سريعة
                     </button>
@@ -2446,7 +2446,7 @@ export const AssessmentHub: React.FC<AssessmentHubProps> = ({
                   <button
                     type="button"
                     onClick={() => updateActive(curr => ({ ...curr, results: [...curr.results, makeStudentResult('')] }))}
-                    className="inline-flex items-center gap-1 rounded-xl bg-[#0e7a68] px-3 py-1.5 text-[11.5px] font-black text-white hover:bg-[#0b6455]"
+                    className="inline-flex items-center gap-1 rounded-xl bg-[#1f6fc9] px-3 py-1.5 text-[11.5px] font-black text-white hover:bg-[#1a5aa8]"
                   >
                     <Plus className="h-3.5 w-3.5" /> إضافة تلميذ
                   </button>
@@ -2479,7 +2479,7 @@ export const AssessmentHub: React.FC<AssessmentHubProps> = ({
                     <button
                       type="button"
                       onClick={handleAddBulkRoster}
-                      className="rounded-xl bg-[#0e7a68] px-4 py-1.5 text-[11.5px] font-black text-white"
+                      className="rounded-xl bg-[#1f6fc9] px-4 py-1.5 text-[11.5px] font-black text-white"
                     >
                       إدراج التلاميذ
                     </button>
@@ -2523,7 +2523,7 @@ export const AssessmentHub: React.FC<AssessmentHubProps> = ({
                         const globalIdx = (safeStudentPage - 1) * STUDENTS_PER_PAGE + idx;
                         const score20 = res.absent ? null : studentScore20(exam, res);
                         return (
-                          <tr key={res.id} className="border-b border-slate-100 hover:bg-teal-50/20">
+                          <tr key={res.id} className="border-b border-slate-100 hover:bg-emerald-50/20">
                             <td className="px-2 py-1.5 font-bold text-slate-400 tabular-nums">{globalIdx + 1}</td>
                             <td className="px-2 py-1.5">
                               <input
@@ -2535,7 +2535,7 @@ export const AssessmentHub: React.FC<AssessmentHubProps> = ({
                                   results: curr.results.map(r => r.id === res.id ? { ...r, studentName: e.target.value } : r),
                                 }))}
                                 placeholder="اسم التلميذ…"
-                                className="w-full rounded-lg border border-transparent bg-transparent px-2 py-1 font-bold text-slate-900 focus:border-teal-600 focus:bg-white focus:outline-none"
+                                className="w-full rounded-lg border border-transparent bg-transparent px-2 py-1 font-bold text-slate-900 focus:border-emerald-600 focus:bg-white focus:outline-none"
                               />
                             </td>
                             <td className="px-2 py-1.5 text-center">
@@ -2569,7 +2569,7 @@ export const AssessmentHub: React.FC<AssessmentHubProps> = ({
                                         const num = raw === '' ? null : toNumber(raw);
                                         updateActive(curr => updateStudentScore(curr, res.id, ref.id, num));
                                       }}
-                                      className="w-16 rounded-lg border border-slate-200 bg-white py-1 text-center text-[12px] font-black tabular-nums focus:border-teal-600 focus:outline-none disabled:bg-slate-100"
+                                      className="w-16 rounded-lg border border-slate-200 bg-white py-1 text-center text-[12px] font-black tabular-nums focus:border-emerald-600 focus:outline-none disabled:bg-slate-100"
                                     />
                                   </td>
                                 );
@@ -2593,7 +2593,7 @@ export const AssessmentHub: React.FC<AssessmentHubProps> = ({
                                       results: curr.results.map(r => r.id === res.id ? { ...r, quickTotal: num } : r),
                                     }));
                                   }}
-                                  className="w-20 rounded-lg border border-slate-200 bg-white py-1 text-center text-[12px] font-black tabular-nums focus:border-teal-600 focus:outline-none"
+                                  className="w-20 rounded-lg border border-slate-200 bg-white py-1 text-center text-[12px] font-black tabular-nums focus:border-emerald-600 focus:outline-none"
                                 />
                               </td>
                             )}
@@ -2620,7 +2620,7 @@ export const AssessmentHub: React.FC<AssessmentHubProps> = ({
                                   results: curr.results.map(r => r.id === res.id ? { ...r, note: e.target.value } : r),
                                 }))}
                                 placeholder="ملاحظة تربوية…"
-                                className="w-full rounded-lg border border-slate-200/70 bg-white px-2 py-1 text-[11px] focus:border-teal-600 focus:outline-none"
+                                className="w-full rounded-lg border border-slate-200/70 bg-white px-2 py-1 text-[11px] focus:border-emerald-600 focus:outline-none"
                               />
                             </td>
 
@@ -2671,7 +2671,7 @@ export const AssessmentHub: React.FC<AssessmentHubProps> = ({
               <button
                 type="button"
                 onClick={() => setStage('analytics')}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-[#0e7a68] px-4 py-2 text-[12px] font-black text-white hover:bg-[#0b6455]"
+                className="inline-flex items-center gap-1.5 rounded-xl bg-[#1f6fc9] px-4 py-2 text-[12px] font-black text-white hover:bg-[#1a5aa8]"
               >
                 عرض التحليل الذكي وخريطة التعثرات ←
               </button>
@@ -2690,7 +2690,7 @@ export const AssessmentHub: React.FC<AssessmentHubProps> = ({
                 <button
                   type="button"
                   onClick={() => setStage('grading')}
-                  className="mt-3 rounded-xl bg-[#0e7a68] px-4 py-2 text-[12px] font-black text-white"
+                  className="mt-3 rounded-xl bg-[#1f6fc9] px-4 py-2 text-[12px] font-black text-white"
                 >
                   فتح جدول رصد العلامات
                 </button>
@@ -2717,7 +2717,7 @@ export const AssessmentHub: React.FC<AssessmentHubProps> = ({
                   </div>
                   <div className="rounded-2xl border border-slate-200 bg-white p-3.5 text-center shadow-xs">
                     <p className="text-[10.5px] font-bold text-slate-500">نسبة النجاح</p>
-                    <p className="mt-1 text-xl font-black text-[#0e7a68] tabular-nums">{stats.passRate}%</p>
+                    <p className="mt-1 text-xl font-black text-[#1f6fc9] tabular-nums">{stats.passRate}%</p>
                   </div>
                 </div>
 
@@ -2734,7 +2734,7 @@ export const AssessmentHub: React.FC<AssessmentHubProps> = ({
                             <span className="font-black text-slate-900 tabular-nums">{bucket.count} تلميذ</span>
                           </div>
                           <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-slate-200">
-                            <div className="h-full rounded-full bg-[#0e7a68]" style={{ width: `${pct}%` }} />
+                            <div className="h-full rounded-full bg-[#1f6fc9]" style={{ width: `${pct}%` }} />
                           </div>
                         </div>
                       );
@@ -2789,7 +2789,7 @@ export const AssessmentHub: React.FC<AssessmentHubProps> = ({
                     <button
                       type="button"
                       onClick={syncAnalysisToMasterMemo}
-                      className="inline-flex items-center gap-1.5 rounded-xl bg-[#0e7a68] px-3.5 py-1.5 text-[11.5px] font-black text-white"
+                      className="inline-flex items-center gap-1.5 rounded-xl bg-[#1f6fc9] px-3.5 py-1.5 text-[11.5px] font-black text-white"
                     >
                       <Save className="h-3.5 w-3.5" /> نقل التحليل إلى مذكرة التصحيح الرسمية
                     </button>
@@ -2837,21 +2837,21 @@ export const AssessmentHub: React.FC<AssessmentHubProps> = ({
                             <button
                               type="button"
                               onClick={() => handleGenerateRemediationItem(node, 'نشاط دعم')}
-                              className="rounded-lg bg-white px-2.5 py-1 text-[10.5px] font-black text-teal-900 shadow-2xs ring-1 ring-slate-200 hover:bg-teal-50"
+                              className="rounded-lg bg-white px-2.5 py-1 text-[10.5px] font-black text-emerald-900 shadow-2xs ring-1 ring-slate-200 hover:bg-emerald-50"
                             >
                               + إنشاء نشاط دعم
                             </button>
                             <button
                               type="button"
                               onClick={() => handleGenerateRemediationItem(node, 'تمرين علاجي')}
-                              className="rounded-lg bg-white px-2.5 py-1 text-[10.5px] font-black text-teal-900 shadow-2xs ring-1 ring-slate-200 hover:bg-teal-50"
+                              className="rounded-lg bg-white px-2.5 py-1 text-[10.5px] font-black text-emerald-900 shadow-2xs ring-1 ring-slate-200 hover:bg-emerald-50"
                             >
                               + إنشاء تمرين علاجي
                             </button>
                             <button
                               type="button"
                               onClick={() => handleCreateFollowUpRemediationExam(node)}
-                              className="rounded-lg bg-[#0e7a68] px-2.5 py-1 text-[10.5px] font-black text-white hover:bg-[#0b6455]"
+                              className="rounded-lg bg-[#1f6fc9] px-2.5 py-1 text-[10.5px] font-black text-white hover:bg-[#1a5aa8]"
                             >
                               + إنشاء تقويم قصير لإعادة القياس
                             </button>
@@ -2866,7 +2866,7 @@ export const AssessmentHub: React.FC<AssessmentHubProps> = ({
                   <button
                     type="button"
                     onClick={() => setStage('remediation')}
-                    className="inline-flex items-center gap-1.5 rounded-xl bg-[#0e7a68] px-4 py-2 text-[12px] font-black text-white"
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-[#1f6fc9] px-4 py-2 text-[12px] font-black text-white"
                   >
                     المتابعة إلى المعالجة التربوية ومقارنة التطور ←
                   </button>
@@ -2908,7 +2908,7 @@ export const AssessmentHub: React.FC<AssessmentHubProps> = ({
                       };
                       handleGenerateRemediationItem(target, 'نشاط دعم');
                     }}
-                    className="rounded-xl border border-teal-200 bg-teal-50 px-3 py-1.5 text-[11.5px] font-black text-teal-900 hover:bg-teal-100"
+                    className="rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-[11.5px] font-black text-emerald-900 hover:bg-emerald-100"
                   >
                     + إنشاء نشاط دعم
                   </button>
@@ -2928,14 +2928,14 @@ export const AssessmentHub: React.FC<AssessmentHubProps> = ({
                       };
                       handleGenerateRemediationItem(target, 'تمرين علاجي');
                     }}
-                    className="rounded-xl border border-teal-200 bg-teal-50 px-3 py-1.5 text-[11.5px] font-black text-teal-900 hover:bg-teal-100"
+                    className="rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-[11.5px] font-black text-emerald-900 hover:bg-emerald-100"
                   >
                     + إنشاء تمرين علاجي
                   </button>
                   <button
                     type="button"
                     onClick={() => handleCreateFollowUpRemediationExam()}
-                    className="inline-flex items-center gap-1.5 rounded-xl bg-[#0e7a68] px-3.5 py-1.5 text-[11.5px] font-black text-white hover:bg-[#0b6455]"
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-[#1f6fc9] px-3.5 py-1.5 text-[11.5px] font-black text-white hover:bg-[#1a5aa8]"
                   >
                     <Target className="h-3.5 w-3.5" /> إنشاء تقويم دعم لإعادة القياس
                   </button>
@@ -2983,7 +2983,7 @@ export const AssessmentHub: React.FC<AssessmentHubProps> = ({
                                   it.id === act.id ? { ...it, approved: true } : it,
                                 ),
                               }))}
-                              className="inline-flex items-center gap-1 rounded-xl bg-[#0e7a68] px-3 py-1 text-[11px] font-black text-white"
+                              className="inline-flex items-center gap-1 rounded-xl bg-[#1f6fc9] px-3 py-1 text-[11px] font-black text-white"
                             >
                               <Check className="h-3.5 w-3.5" /> اعتماد النشاط
                             </button>
@@ -3010,7 +3010,7 @@ export const AssessmentHub: React.FC<AssessmentHubProps> = ({
                             it.id === act.id ? { ...it, content: e.target.value } : it,
                           ),
                         }))}
-                        className="mt-2.5 w-full rounded-xl border border-slate-200 bg-white p-2.5 text-[12px] leading-relaxed focus:border-teal-600 focus:outline-none"
+                        className="mt-2.5 w-full rounded-xl border border-slate-200 bg-white p-2.5 text-[12px] leading-relaxed focus:border-emerald-600 focus:outline-none"
                       />
                     </div>
                   ))}
@@ -3022,7 +3022,7 @@ export const AssessmentHub: React.FC<AssessmentHubProps> = ({
             <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
-                  <TrendingUp className="h-5 w-5 text-[#0e7a68]" />
+                  <TrendingUp className="h-5 w-5 text-[#1f6fc9]" />
                   <div>
                     <h3 className="text-[14px] font-black text-slate-900">متابعة التطور ومقارنة النتائج عبر الزمن</h3>
                     <p className="text-[11px] text-slate-500">
@@ -3061,8 +3061,8 @@ export const AssessmentHub: React.FC<AssessmentHubProps> = ({
                       <p className="text-[10px] text-slate-500">نسبة النجاح: {progressComparison.previousPassRate}%</p>
                     </div>
 
-                    <div className="flex flex-col items-center justify-center rounded-2xl border border-teal-200 bg-teal-50/50 p-3.5 text-center">
-                      <GitCompare className="h-5 w-5 text-[#0e7a68]" />
+                    <div className="flex flex-col items-center justify-center rounded-2xl border border-emerald-200 bg-emerald-50/50 p-3.5 text-center">
+                      <GitCompare className="h-5 w-5 text-[#1f6fc9]" />
                       <span className={`mt-1 rounded-full px-3 py-0.5 text-[11.5px] font-black ${
                         progressComparison.verdict === 'تحسن مستوى التحكم'
                           ? 'bg-emerald-600 text-white'
@@ -3081,7 +3081,7 @@ export const AssessmentHub: React.FC<AssessmentHubProps> = ({
 
                     <div className="rounded-2xl border border-slate-200 bg-slate-50 p-3.5 text-center">
                       <p className="truncate text-[10.5px] font-bold text-slate-500">{progressComparison.currentTitle}</p>
-                      <p className="mt-1 text-xl font-black text-[#0e7a68] tabular-nums">
+                      <p className="mt-1 text-xl font-black text-[#1f6fc9] tabular-nums">
                         {progressComparison.currentAverage20}/20
                       </p>
                       <p className="text-[10px] text-slate-500">نسبة النجاح: {progressComparison.currentPassRate}%</p>

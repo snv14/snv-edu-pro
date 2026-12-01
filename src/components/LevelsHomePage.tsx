@@ -544,7 +544,7 @@ export const LevelsHomePage: React.FC<LevelsHomePageProps> = ({
                 />
                 <label
                   htmlFor="upload-designer-photo-banner"
-                  className="absolute -bottom-1 -left-1 flex h-6 w-6 cursor-pointer items-center justify-center rounded-md border border-white/20 bg-white/90 text-[#0b1f1c] shadow-sm transition hover:bg-white"
+                  className="absolute -bottom-1 -left-1 flex h-6 w-6 cursor-pointer items-center justify-center rounded-md border border-white/20 bg-white/90 text-[#152344] shadow-sm transition hover:bg-white"
                   title="تحديث صورة المصمم"
                 >
                   <Upload className="h-3 w-3" aria-hidden="true" />

@@ -102,7 +102,7 @@ export const TeacherGuideViewer: React.FC<TeacherGuideViewerProps> = ({ lessons,
   return (
     <div dir="rtl" data-guide-level={config.level} className="h-full flex flex-col bg-slate-50 text-slate-800 overflow-y-auto">
       {/* Header Banner */}
-      <div className="bg-gradient-to-r from-emerald-900 via-teal-900 to-slate-900 text-white p-5 shadow-md border-b-4 border-emerald-500 shrink-0">
+      <div className="bg-gradient-to-r from-emerald-900 via-emerald-900 to-slate-900 text-white p-5 shadow-md border-b-4 border-emerald-500 shrink-0">
         <div className="max-w-7xl mx-auto flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div className="space-y-1.5">
             <div className="flex items-center gap-2 text-emerald-300 text-xs font-black tracking-wide">
@@ -253,7 +253,7 @@ export const TeacherGuideViewer: React.FC<TeacherGuideViewerProps> = ({ lessons,
           <div className="space-y-5">
             <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
               {config.stats.map((stat, index) => <div key={stat.label} className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm flex items-center gap-3">
-                <div className={`w-10 h-10 rounded-xl flex items-center justify-center font-black shrink-0 ${['bg-emerald-100 text-emerald-800', 'bg-teal-100 text-teal-800', 'bg-cyan-100 text-cyan-800', 'bg-violet-100 text-violet-800'][index % 4]}`}>{stat.value}</div>
+                <div className={`w-10 h-10 rounded-xl flex items-center justify-center font-black shrink-0 ${['bg-emerald-100 text-emerald-800', 'bg-emerald-100 text-emerald-800', 'bg-cyan-100 text-cyan-800', 'bg-violet-100 text-violet-800'][index % 4]}`}>{stat.value}</div>
                 <div><div className="text-xs text-slate-500 font-bold">{stat.label}</div><div className="text-base font-black text-slate-900">{stat.detail}</div></div>
               </div>)}
             </div>
@@ -287,7 +287,7 @@ export const TeacherGuideViewer: React.FC<TeacherGuideViewerProps> = ({ lessons,
                               <Calendar className="w-3.5 h-3.5" />
                               {typeof seq.weeks === 'number' ? `${seq.weeks} أسابيع` : seq.weeks}
                             </span>
-                            <span className="flex items-center gap-1 text-[11px] font-bold px-2 py-0.5 rounded-full bg-teal-50 text-teal-800 border border-teal-200">
+                            <span className="flex items-center gap-1 text-[11px] font-bold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200">
                               <Clock className="w-3.5 h-3.5" />
                               {seq.hours} ساعة
                             </span>
@@ -453,7 +453,7 @@ export const TeacherGuideViewer: React.FC<TeacherGuideViewerProps> = ({ lessons,
                           )}
                           {lesson.manhaji && (
                             <div className="bg-white p-3 rounded-lg border border-slate-200">
-                              <span className="font-black text-teal-800 block mb-1">المركبة المنهجية:</span>
+                              <span className="font-black text-emerald-800 block mb-1">المركبة المنهجية:</span>
                               <p className="text-slate-700 leading-relaxed font-medium">{lesson.manhaji}</p>
                             </div>
                           )}

@@ -781,7 +781,7 @@ export const SourceGuide4AMViewer: React.FC<Props> = ({ lessons }) => {
                           )}
                           {lesson.manhaji && (
                             <div className="bg-white p-3 rounded-lg border border-slate-200">
-                              <span className="font-black text-teal-800 block mb-1">المركبة المنهجية:</span>
+                              <span className="font-black text-emerald-800 block mb-1">المركبة المنهجية:</span>
                               <p className="text-slate-700 leading-relaxed font-medium">{lesson.manhaji}</p>
                             </div>
                           )}

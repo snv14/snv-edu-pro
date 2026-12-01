@@ -153,18 +153,18 @@ export const PlatformInfoModal: React.FC<PlatformInfoModalProps> = ({
         <div className="p-6 overflow-y-auto space-y-4 flex-1 text-right text-gray-800 text-[13.5px] leading-relaxed">
           {activeTab === 'about' && (
             <div className="space-y-5">
-              <div className="p-4 rounded-2xl bg-teal-50/60 border border-teal-200/80 space-y-2">
-                <div className="flex items-center gap-2 text-teal-950 font-black text-[15px]">
-                  <Sparkles className="w-5 h-5 text-teal-600" />
+              <div className="p-4 rounded-2xl bg-emerald-50/60 border border-emerald-200/80 space-y-2">
+                <div className="flex items-center gap-2 text-emerald-950 font-black text-[15px]">
+                  <Sparkles className="w-5 h-5 text-emerald-600" />
                   <h4>رسالة المنصة وهدفها البيداغوجي</h4>
                 </div>
-                <p className="text-teal-900 leading-relaxed font-medium">
+                <p className="text-emerald-900 leading-relaxed font-medium">
                   منصة رقمية بيداغوجية وطنية شاملة ومجانية، تم تصميمها خصيصاً لتيسير عمل **أساتذة مادة علوم الطبيعة والحياة** بمرحلة التعليم المتوسط في كافة أنحاء الجزائر.
                 </p>
               </div>
 
               {/* بطاقة المصمم والمطور */}
-              <div className="p-5 rounded-3xl bg-gradient-to-l from-emerald-50 via-white to-teal-50/60 border border-emerald-300 shadow-sm flex flex-col sm:flex-row items-center sm:items-start gap-5">
+              <div className="p-5 rounded-3xl bg-gradient-to-l from-emerald-50 via-white to-emerald-50/60 border border-emerald-300 shadow-sm flex flex-col sm:flex-row items-center sm:items-start gap-5">
                 <div className="relative w-36 h-36 sm:w-44 sm:h-44 rounded-3xl overflow-hidden border-4 border-emerald-600 shadow-xl ring-4 ring-emerald-200/70 shrink-0 group">
                   <img
                     src={designerPhoto}

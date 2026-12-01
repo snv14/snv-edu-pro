@@ -5,50 +5,50 @@
 .assistant-shell {
   --asst-bg: #f6faf9;
   --asst-surface: #ffffff;
-  --asst-surface-soft: #eef5f2;
+  --asst-surface-soft: #eef4fb;
   --asst-surface-elevated: #ffffff;
-  --asst-user-bubble: #e8f3ef;
-  --asst-user-border: #c9e0d7;
-  --asst-ink: #0b1f1c;
-  --asst-ink-secondary: #35504a;
-  --asst-muted: #5e746e;
+  --asst-user-bubble: #e8edf3;
+  --asst-user-border: #c9d4e0;
+  --asst-ink: #152344;
+  --asst-ink-secondary: #354250;
+  --asst-muted: #5e6874;
   --asst-line: #dce6e2;
-  --asst-line-strong: #bfd2cb;
-  --asst-brand: #0e7a68;
-  --asst-brand-strong: #0a5f51;
-  --asst-brand-tint: rgba(14, 122, 104, 0.1);
-  --asst-cyan: #0b9dcc;
+  --asst-line-strong: #bfc8d2;
+  --asst-brand: #1f6fc9;
+  --asst-brand-strong: #1a5aa8;
+  --asst-brand-tint: rgba(31, 111, 201, 0.1);
+  --asst-cyan: #3b8fe6;
   --asst-cyan-tint: rgba(26, 166, 232, 0.12);
   --asst-quote-bg: #f1f7f5;
   --asst-table-head: #edf4f1;
   --asst-highlight-bg: #fef08a;
   --asst-highlight-ink: #1e293b;
-  --asst-shadow-composer: 0 14px 36px -18px rgba(11, 31, 28, 0.18);
-  --asst-shadow-menu: 0 18px 42px -16px rgba(11, 31, 28, 0.24);
+  --asst-shadow-composer: 0 14px 36px -18px rgba(21, 35, 68, 0.18);
+  --asst-shadow-menu: 0 18px 42px -16px rgba(21, 35, 68, 0.24);
   background: var(--asst-bg);
   color: var(--asst-ink);
   transition: background-color 0.22s ease, color 0.22s ease;
 }
 
 .assistant-shell[data-assistant-theme="dark"] {
-  --asst-bg: #0b1514;
+  --asst-bg: #101a33;
   --asst-surface: #12211f;
   --asst-surface-soft: #172b28;
   --asst-surface-elevated: #162926;
-  --asst-user-bubble: #17342e;
-  --asst-user-border: #255248;
+  --asst-user-bubble: #172534;
+  --asst-user-border: #253a52;
   --asst-ink: #edf6f3;
-  --asst-ink-secondary: #c6dbd4;
-  --asst-muted: #8ea9a1;
-  --asst-line: #213935;
-  --asst-line-strong: #2f514b;
-  --asst-brand: #24b49b;
-  --asst-brand-strong: #3fd0b6;
-  --asst-brand-tint: rgba(36, 180, 155, 0.16);
-  --asst-cyan: #38bdf8;
+  --asst-ink-secondary: #c6d0db;
+  --asst-muted: #8e9ba9;
+  --asst-line: #212c39;
+  --asst-line-strong: #2f3f51;
+  --asst-brand: #2467b4;
+  --asst-brand-strong: #3f83d0;
+  --asst-brand-tint: rgba(59, 143, 230, 0.16);
+  --asst-cyan: #61a5ec;
   --asst-cyan-tint: rgba(56, 189, 248, 0.16);
   --asst-quote-bg: #142724;
-  --asst-table-head: #182e2a;
+  --asst-table-head: #18222e;
   --asst-highlight-bg: rgba(250, 204, 21, 0.32);
   --asst-highlight-ink: #fefce8;
   --asst-shadow-composer: 0 18px 42px -18px rgba(0, 0, 0, 0.58);
@@ -97,11 +97,11 @@
 
 .assistant-avatar--stage {
   border-radius: 999px;
-  background: radial-gradient(circle at 50% 42%, rgba(26, 166, 232, 0.14), rgba(14, 122, 104, 0.06) 62%, transparent 76%);
+  background: radial-gradient(circle at 50% 42%, rgba(26, 166, 232, 0.14), rgba(31, 111, 201, 0.06) 62%, transparent 76%);
 }
 
 .assistant-shell[data-assistant-theme="dark"] .assistant-avatar--stage {
-  background: radial-gradient(circle at 50% 42%, rgba(50, 235, 242, 0.18), rgba(36, 180, 155, 0.08) 64%, transparent 78%);
+  background: radial-gradient(circle at 50% 42%, rgba(50, 235, 242, 0.18), rgba(59, 143, 230, 0.08) 64%, transparent 78%);
 }
 
 .assistant-avatar__halo {
@@ -110,7 +110,7 @@
   border-radius: 999px;
   opacity: 0;
   pointer-events: none;
-  background: radial-gradient(circle, rgba(26, 166, 232, 0.26) 0%, rgba(14, 122, 104, 0.12) 52%, transparent 74%);
+  background: radial-gradient(circle, rgba(26, 166, 232, 0.26) 0%, rgba(31, 111, 201, 0.12) 52%, transparent 74%);
   transition: opacity 0.35s ease, transform 0.35s ease;
 }
 
@@ -205,7 +205,7 @@
     0 4px 8px #54719915;
   display: grid;
   place-items: center;
-  color: #0b9dcc;
+  color: #3b8fe6;
 }
 
 .assistant-avatar__arm {
@@ -296,11 +296,11 @@
 /* 4. Success — نجاح */
 .assistant-avatar--state-success .assistant-avatar__halo {
   opacity: 0.55;
-  background: radial-gradient(circle, rgba(16, 185, 129, 0.26) 0%, transparent 72%);
+  background: radial-gradient(circle, rgba(31, 111, 201, 0.26) 0%, transparent 72%);
 }
 .assistant-avatar--state-success .assistant-avatar__visor i {
-  background: #34d399;
-  box-shadow: 0 0 9px rgba(52, 211, 153, 0.85);
+  background: #347ed3;
+  box-shadow: 0 0 9px rgba(97, 165, 236, 0.85);
 }
 
 /* 5. Error — خطأ هادئ غير مزعج */

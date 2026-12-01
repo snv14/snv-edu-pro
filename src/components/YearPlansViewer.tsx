@@ -81,7 +81,7 @@ function YearPlansContent({ level, guideMode = false, lessons = [], onOpenMemoUn
   </div>;
 
   return <section dir="rtl" data-year-plans={level} className="h-full overflow-y-auto bg-slate-50 text-slate-800">
-    <header className="bg-gradient-to-r from-emerald-900 via-teal-900 to-slate-900 text-white p-5 shadow-md border-b-4 border-emerald-500">
+    <header className="bg-gradient-to-r from-emerald-900 via-emerald-900 to-slate-900 text-white p-5 shadow-md border-b-4 border-emerald-500">
       <div className="max-w-7xl mx-auto space-y-4">
         <div className="flex flex-col lg:flex-row lg:items-start justify-between gap-4">
           <div className="space-y-2 min-w-0">

@@ -419,7 +419,7 @@ export const App: React.FC = () => {
         return {
           midanName: '',
           levelLabel: 'السنة الأولى متوسط (1AM)',
-          accentColor: '#0284c7',
+          accentColor: '#1f6fc9',
           subbarBg: 'from-sky-50/90 via-white to-emerald-50/70 border-sky-200',
           badgeBg: 'bg-sky-100 text-sky-900 border-sky-300',
           activeTabBg: 'bg-sky-600 text-white shadow-xs',
@@ -445,14 +445,14 @@ export const App: React.FC = () => {
         return {
           midanName: 'الدينامية الداخلية للأرض والظواهر الجيولوجية',
           levelLabel: 'السنة الثالثة متوسط (3AM)',
-          accentColor: '#0f766e', // لون الزمردي التيل المطابق لتصميم الصورة
-          subbarBg: 'from-teal-50/95 via-cyan-50/80 to-amber-50/60 border-teal-300',
-          badgeBg: 'bg-teal-100 text-teal-900 border-teal-300 shadow-2xs',
-          activeTabBg: 'bg-teal-700 text-white shadow-xs border border-amber-300/40',
-          hoverTabClass: 'text-teal-900 hover:text-teal-700 hover:bg-teal-100/70',
-          pulseBg: 'bg-teal-600',
-          canvasBg: 'bg-gradient-to-br from-teal-50/60 via-[#f0fdfa] to-emerald-50/40',
-          titleColor: 'text-teal-800',
+          accentColor: '#1f6fc9', // لون الزمردي التيل المطابق لتصميم الصورة
+          subbarBg: 'from-emerald-50/95 via-cyan-50/80 to-amber-50/60 border-emerald-300',
+          badgeBg: 'bg-emerald-100 text-emerald-900 border-emerald-300 shadow-2xs',
+          activeTabBg: 'bg-emerald-700 text-white shadow-xs border border-amber-300/40',
+          hoverTabClass: 'text-emerald-900 hover:text-emerald-700 hover:bg-emerald-100/70',
+          pulseBg: 'bg-emerald-600',
+          canvasBg: 'bg-gradient-to-br from-emerald-50/60 via-[#eff6fe] to-emerald-50/40',
+          titleColor: 'text-emerald-800',
         };
       case '4am':
       default:
@@ -575,7 +575,7 @@ export const App: React.FC = () => {
       {toastMessage && (
         <div
           id="toast-notification"
-          className="fixed bottom-5 left-5 bg-[#0b1f1c] text-white px-4 py-2.5 rounded-2xl border border-white/10 shadow-2xl text-[12.5px] font-bold z-50 flex items-center gap-2 animate-in slide-in-from-bottom-5 duration-200"
+          className="fixed bottom-5 left-5 bg-[#152344] text-white px-4 py-2.5 rounded-2xl border border-white/10 shadow-2xl text-[12.5px] font-bold z-50 flex items-center gap-2 animate-in slide-in-from-bottom-5 duration-200"
         >
           <CheckCircle2 className="w-4 h-4 text-green-400" />
           {toastMessage}
@@ -622,7 +622,7 @@ export const App: React.FC = () => {
                     setActiveSection('home');
                     showToast('العودة إلى الصفحة الرئيسية');
                   }}
-                  className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-xl bg-[#0b1f1c] text-white text-[11.5px] font-bold hover:bg-[#16302b] shadow-sm transition cursor-pointer whitespace-nowrap shrink-0"
+                  className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-xl bg-[#152344] text-white text-[11.5px] font-bold hover:bg-[#162230] shadow-sm transition cursor-pointer whitespace-nowrap shrink-0"
                 >
                   <ArrowRight className="w-4 h-4" />
                   <span>الرئيسية</span>
@@ -630,34 +630,34 @@ export const App: React.FC = () => {
 
                 {isYearSection ? (
                   <>
-                    <div className="hidden xl:flex items-center gap-2 bg-white px-3 py-1.5 rounded-xl border border-[#e2e8e5] shadow-[0_1px_2px_rgba(11,31,28,0.04)] whitespace-nowrap shrink-0">
+                    <div className="hidden xl:flex items-center gap-2 bg-white px-3 py-1.5 rounded-xl border border-[#e2e8f0] shadow-[0_1px_2px_rgba(21, 35, 68,0.04)] whitespace-nowrap shrink-0">
                       <span className="text-[12.5px] font-extrabold text-slate-900">{currentLevelLabel}</span>
                     </div>
 
                     <YearSectionTabs activeTab={yearSubTab} onChange={setYearSubTab} activeClassName={midanTheme.activeTabBg} />
                   </>
                 ) : activeSection === 'logbook' ? (
-                  <div className="flex items-center gap-2 bg-[#eef5f2] px-2.5 sm:px-3 py-1.5 rounded-xl border border-[#cfe3dc] text-[#0a5f51] font-extrabold text-xs sm:text-[13px] whitespace-nowrap truncate">
+                  <div className="flex items-center gap-2 bg-[#eef4fb] px-2.5 sm:px-3 py-1.5 rounded-xl border border-[#cfe0f5] text-[#1a5aa8] font-extrabold text-xs sm:text-[13px] whitespace-nowrap truncate">
                     <BookOpenCheck className="w-4 h-4 text-emerald-700 shrink-0" />
                     <span className="truncate">الدفتر الرقمي</span>
                   </div>
                 ) : activeSection === 'database' ? (
-                  <div className="flex items-center gap-2 bg-[#eef5f2] px-2.5 sm:px-3 py-1.5 rounded-xl border border-[#cfe3dc] text-[#0a5f51] font-extrabold text-xs sm:text-[13px] whitespace-nowrap truncate">
+                  <div className="flex items-center gap-2 bg-[#eef4fb] px-2.5 sm:px-3 py-1.5 rounded-xl border border-[#cfe0f5] text-[#1a5aa8] font-extrabold text-xs sm:text-[13px] whitespace-nowrap truncate">
                     <Database className="w-4 h-4 text-emerald-700 shrink-0" />
                     <span className="truncate">الموارد التعليمية</span>
                   </div>
                 ) : activeSection === 'assessment' ? (
-                  <div className="flex items-center gap-2 bg-[#eef5f2] px-2.5 sm:px-3 py-1.5 rounded-xl border border-[#cfe3dc] text-[#0a5f51] font-extrabold text-xs sm:text-[13px] whitespace-nowrap truncate">
+                  <div className="flex items-center gap-2 bg-[#eef4fb] px-2.5 sm:px-3 py-1.5 rounded-xl border border-[#cfe0f5] text-[#1a5aa8] font-extrabold text-xs sm:text-[13px] whitespace-nowrap truncate">
                     <BookOpenCheck className="w-4 h-4 text-emerald-700 shrink-0" />
                     <span className="truncate">التقويم</span>
                   </div>
                 ) : activeSection === 'assistant' ? (
-                  <div className="flex items-center gap-2 bg-[#eef5f2] px-2.5 sm:px-3 py-1 rounded-xl border border-[#cfe3dc] text-[#0a5f51] font-extrabold text-xs sm:text-[13px] whitespace-nowrap truncate">
+                  <div className="flex items-center gap-2 bg-[#eef4fb] px-2.5 sm:px-3 py-1 rounded-xl border border-[#cfe0f5] text-[#1a5aa8] font-extrabold text-xs sm:text-[13px] whitespace-nowrap truncate">
                     <AssistantAvatar size="xs" state="idle" />
                     <span className="truncate">المساعد الذكي</span>
                   </div>
                 ) : (
-                  <div className="flex items-center gap-2 bg-white px-2.5 sm:px-3 py-1.5 rounded-xl border border-[#e2e8e5] text-[#0b1f1c] font-extrabold text-xs sm:text-[13px] whitespace-nowrap truncate">
+                  <div className="flex items-center gap-2 bg-white px-2.5 sm:px-3 py-1.5 rounded-xl border border-[#e2e8f0] text-[#152344] font-extrabold text-xs sm:text-[13px] whitespace-nowrap truncate">
                     <Settings className="w-4 h-4 text-slate-700 shrink-0" />
                     <span className="truncate">الإعدادات والخاتم</span>
                   </div>
@@ -675,7 +675,7 @@ export const App: React.FC = () => {
                   const el = document.getElementById('levels-strip');
                   el?.scrollIntoView({ behavior: 'smooth', block: 'start' });
                 }}
-                className="rounded-full px-3 py-1.5 text-[#5c6f6a] transition-colors whitespace-nowrap shrink-0 cursor-pointer hover:bg-[#eef5f2] hover:text-[#0a5f51]"
+                className="rounded-full px-3 py-1.5 text-[#5c6b80] transition-colors whitespace-nowrap shrink-0 cursor-pointer hover:bg-[#eef4fb] hover:text-[#1a5aa8]"
               >
                 السنوات الدراسية
               </button>
@@ -685,7 +685,7 @@ export const App: React.FC = () => {
                   setLogbookInitialTimetable(false);
                   setActiveSection('logbook');
                 }}
-                className="rounded-full px-3 py-1.5 text-[#5c6f6a] transition-colors whitespace-nowrap shrink-0 cursor-pointer hover:bg-[#eef5f2] hover:text-[#0a5f51]"
+                className="rounded-full px-3 py-1.5 text-[#5c6b80] transition-colors whitespace-nowrap shrink-0 cursor-pointer hover:bg-[#eef4fb] hover:text-[#1a5aa8]"
               >
                 الدفتر الرقمي
               </button>
@@ -695,21 +695,21 @@ export const App: React.FC = () => {
                   setLogbookInitialTimetable(true);
                   setActiveSection('logbook');
                 }}
-                className="rounded-full px-3 py-1.5 text-[#5c6f6a] transition-colors whitespace-nowrap shrink-0 cursor-pointer hover:bg-[#eef5f2] hover:text-[#0a5f51]"
+                className="rounded-full px-3 py-1.5 text-[#5c6b80] transition-colors whitespace-nowrap shrink-0 cursor-pointer hover:bg-[#eef4fb] hover:text-[#1a5aa8]"
               >
                 استعمال الزمن
               </button>
               <button
                 type="button"
                 onClick={() => openAssistant()}
-                className="rounded-full px-3 py-1.5 text-[#5c6f6a] transition-colors whitespace-nowrap shrink-0 cursor-pointer hover:bg-[#eef5f2] hover:text-[#0a5f51]"
+                className="rounded-full px-3 py-1.5 text-[#5c6b80] transition-colors whitespace-nowrap shrink-0 cursor-pointer hover:bg-[#eef4fb] hover:text-[#1a5aa8]"
               >
                 المساعد الذكي
               </button>
               <button
                 type="button"
                 onClick={() => setActiveSection('database')}
-                className="rounded-full px-3 py-1.5 text-[#5c6f6a] transition-colors whitespace-nowrap shrink-0 cursor-pointer hover:bg-[#eef5f2] hover:text-[#0a5f51]"
+                className="rounded-full px-3 py-1.5 text-[#5c6b80] transition-colors whitespace-nowrap shrink-0 cursor-pointer hover:bg-[#eef4fb] hover:text-[#1a5aa8]"
               >
                 الموارد التعليمية
               </button>
@@ -727,7 +727,7 @@ export const App: React.FC = () => {
                   className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-xl bg-white border border-slate-300 text-slate-800 text-[12px] font-bold hover:bg-slate-50 shadow-2xs transition cursor-pointer whitespace-nowrap"
                   title="معاينة المذكرة والطباعة"
                 >
-                  <Eye className="w-4 h-4 text-teal-700" />
+                  <Eye className="w-4 h-4 text-emerald-700" />
                   <span className="hidden lg:inline">معاينة وطباعة</span>
                 </button>
                 <ActionMenu label="التصدير والإعدادات" compactLabel="تصدير" items={[
@@ -751,7 +751,7 @@ export const App: React.FC = () => {
               >
                 <Bell className="w-4 h-4" />
                 {platformNotifications.length > 0 && (
-                  <span className="absolute -top-1 -left-1 min-w-[18px] h-[18px] px-1 rounded-full bg-[#0e7a68] text-white text-[10px] font-bold flex items-center justify-center tabular-nums shadow-sm">
+                  <span className="absolute -top-1 -left-1 min-w-[18px] h-[18px] px-1 rounded-full bg-[#1f6fc9] text-white text-[10px] font-bold flex items-center justify-center tabular-nums shadow-sm">
                     {platformNotifications.length}
                   </span>
                 )}
@@ -800,7 +800,7 @@ export const App: React.FC = () => {
                           <button
                             type="button"
                             onClick={item.onAction}
-                            className="text-[11.5px] font-bold text-[#0a5f51] hover:text-[#0b1f1c] cursor-pointer"
+                            className="text-[11.5px] font-bold text-[#1a5aa8] hover:text-[#152344] cursor-pointer"
                           >
                             {item.actionLabel} ←
                           </button>
@@ -841,7 +841,7 @@ export const App: React.FC = () => {
               aria-label="إعدادات الحساب والمؤسسة"
               title="إعدادات الحساب والخاتم والمؤسسة"
               className={`icon-button hidden sm:inline-flex items-center justify-center w-10 h-10 rounded-xl transition cursor-pointer ${
-                activeSection === 'settings' ? 'bg-[#eef5f2] text-[#0a5f51] border-[#cfe3dc]' : 'text-slate-700'
+                activeSection === 'settings' ? 'bg-[#eef4fb] text-[#1a5aa8] border-[#cfe0f5]' : 'text-slate-700'
               }`}
             >
               <Settings className="w-4 h-4" />
@@ -893,7 +893,7 @@ export const App: React.FC = () => {
                   backgroundPosition: 'center',
                   backgroundAttachment: 'scroll',
                   backgroundRepeat: 'no-repeat',
-                  backgroundColor: selectedLevel === '3am' ? '#f0fdfa' : '#f8fafc',
+                  backgroundColor: selectedLevel === '3am' ? '#eff6fe' : '#f8fafc',
                 }
               : undefined
           }
@@ -979,9 +979,9 @@ export const App: React.FC = () => {
 
               {/* أداة التحكم السريعة في وضوح خلفية القسم */}
               {pageStyleTemplate === 'classic' && selectedLevel === '3am' && (
-                <label className="flex items-center gap-2 bg-white/95 px-3 py-1 rounded-full border border-teal-300 text-[11.5px] font-bold shadow-xs no-print text-teal-900">
+                <label className="flex items-center gap-2 bg-white/95 px-3 py-1 rounded-full border border-emerald-300 text-[11.5px] font-bold shadow-xs no-print text-emerald-900">
                   <span>وضوح الخلفية:</span>
-                  <select value={bgClarity} onChange={(event) => setBgClarity(event.target.value as 'vivid' | 'medium' | 'soft')} className="bg-transparent text-teal-900 cursor-pointer focus-visible:outline-2 focus-visible:outline-teal-700">
+                  <select value={bgClarity} onChange={(event) => setBgClarity(event.target.value as 'vivid' | 'medium' | 'soft')} className="bg-transparent text-emerald-900 cursor-pointer focus-visible:outline-2 focus-visible:outline-emerald-700">
                     <option value="vivid">عالي (100%)</option>
                     <option value="medium">متوازن</option>
                     <option value="soft">هادئ</option>

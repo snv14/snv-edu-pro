@@ -37,9 +37,9 @@ const Assessment2AM = () => (
                   </p>
                 </div>
 
-                <div className="bg-teal-50/60 border border-teal-200 rounded-xl p-4 space-y-2">
-                  <h3 className="font-black text-teal-950 text-sm">الكفاءة الختامية لميدان الإنسان والمحيط (2AM)</h3>
-                  <p className="text-xs text-teal-900 leading-relaxed font-medium">
+                <div className="bg-emerald-50/60 border border-emerald-200 rounded-xl p-4 space-y-2">
+                  <h3 className="font-black text-emerald-950 text-sm">الكفاءة الختامية لميدان الإنسان والمحيط (2AM)</h3>
+                  <p className="text-xs text-emerald-900 leading-relaxed font-medium">
                     يقترح سلوكات إيجابية للمحافظة على التنوع البيولوجي وتوازن الأنظمة البيئية اعتماداً على معارفه حول تنظيم الأوساط وتكيف وتكاثر الكائنات الحية وتاريخ الأرض الجيولوجي.
                   </p>
                 </div>

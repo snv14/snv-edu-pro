@@ -99,7 +99,7 @@ export const CorrectionImportRecovery: React.FC<CorrectionImportRecoveryProps> =
   return (
     <div className="fixed inset-0 z-[70] bg-slate-950/55 backdrop-blur-[1px] flex items-start justify-center overflow-y-auto p-3 sm:p-6" dir="rtl">
       <section className="w-full max-w-3xl bg-white rounded-3xl shadow-2xl border border-slate-200 overflow-hidden">
-        <header className="px-4 py-3 bg-gradient-to-l from-teal-900 to-emerald-700 text-white flex items-center justify-between gap-2">
+        <header className="px-4 py-3 bg-gradient-to-l from-emerald-900 to-emerald-700 text-white flex items-center justify-between gap-2">
           <div className="flex items-center gap-2.5 min-w-0">
             <div className="w-9 h-9 rounded-2xl bg-white/15 grid place-items-center shrink-0">
               <FileText className="w-5 h-5" />
@@ -121,7 +121,7 @@ export const CorrectionImportRecovery: React.FC<CorrectionImportRecoveryProps> =
             <span className="text-[10.5px] font-bold text-slate-500">{formatSize(fileSize)}</span>
             <span className="flex-1" />
             {busy && (
-              <span className="inline-flex items-center gap-1.5 text-[10.5px] font-black text-teal-800">
+              <span className="inline-flex items-center gap-1.5 text-[10.5px] font-black text-emerald-800">
                 <Loader2 className="w-3.5 h-3.5 animate-spin" /> جارٍ العمل…
               </span>
             )}
@@ -140,14 +140,14 @@ export const CorrectionImportRecovery: React.FC<CorrectionImportRecoveryProps> =
                   key={step.key}
                   className={`flex items-start gap-2 rounded-xl border px-2.5 py-2 ${
                     state === 'done' ? 'border-emerald-200 bg-emerald-50'
-                      : state === 'active' ? 'border-teal-300 bg-teal-50'
+                      : state === 'active' ? 'border-emerald-300 bg-emerald-50'
                         : state === 'error' ? 'border-red-200 bg-red-50'
                           : 'border-slate-200 bg-white'
                   }`}
                 >
                   <span className="mt-0.5 shrink-0">
                     {state === 'done' ? <CheckCircle2 className="w-4 h-4 text-emerald-600" />
-                      : state === 'active' ? <Loader2 className="w-4 h-4 text-teal-700 animate-spin" />
+                      : state === 'active' ? <Loader2 className="w-4 h-4 text-emerald-700 animate-spin" />
                         : state === 'error' ? <AlertTriangle className="w-4 h-4 text-red-600" />
                           : <span className="block w-4 h-4 rounded-full border-2 border-slate-300" />}
                   </span>
@@ -206,13 +206,13 @@ export const CorrectionImportRecovery: React.FC<CorrectionImportRecoveryProps> =
             </div>
           )}
 
-          <div className="rounded-2xl border border-teal-200 bg-teal-50/60 p-2.5 space-y-1.5">
-            <div className="flex items-center gap-1.5 text-[11px] font-black text-teal-900">
+          <div className="rounded-2xl border border-emerald-200 bg-emerald-50/60 p-2.5 space-y-1.5">
+            <div className="flex items-center gap-1.5 text-[11px] font-black text-emerald-900">
               <Database className="w-3.5 h-3.5" />
               من قاعدة المنصة
-              {matchedLabel && <span className="font-bold text-teal-800 truncate">— {matchedLabel}</span>}
+              {matchedLabel && <span className="font-bold text-emerald-800 truncate">— {matchedLabel}</span>}
             </div>
-            <div className="text-[10.5px] font-bold text-teal-900/90 leading-relaxed">
+            <div className="text-[10.5px] font-bold text-emerald-900/90 leading-relaxed">
               {filled.length ? `عُبّئت: ${filled.slice(0, 10).join(' · ')}${filled.length > 10 ? ' …' : ''}` : 'لم تُعبّأ خانات جديدة: إما أن الحقول معبّأة، أو لا يوجد درس مطابق.'}
             </div>
           </div>

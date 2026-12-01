@@ -29,13 +29,13 @@ const THEMES: Record<string, {
   borderSoft: string;
 }> = {
   '1am': {
-    hex: '#159a8c',
-    headerGrad: 'from-[#f0f9ff]/80 to-white',
-    badgeBg: 'bg-[#0284c7]/10 text-[#0284c7]',
-    boxBg: 'bg-[#f0f9ff]/60 border-[#0284c7]/25',
-    tableHeadBg: 'bg-[#0284c7]',
-    cellHeaderBg: 'bg-[#e0f2fe]/70 text-[#0284c7]',
-    borderSoft: 'border-[#0284c7]/30',
+    hex: '#15539a',
+    headerGrad: 'from-[#eff6fe]/80 to-white',
+    badgeBg: 'bg-[#1f6fc9]/10 text-[#1f6fc9]',
+    boxBg: 'bg-[#eff6fe]/60 border-[#1f6fc9]/25',
+    tableHeadBg: 'bg-[#1f6fc9]',
+    cellHeaderBg: 'bg-[#dcebfc]/70 text-[#1f6fc9]',
+    borderSoft: 'border-[#1f6fc9]/30',
   },
   '2am': {
     hex: '#5b82c4',
@@ -47,13 +47,13 @@ const THEMES: Record<string, {
     borderSoft: 'border-[#7c3aed]/30',
   },
   '3am': {
-    hex: '#159a8c',
-    headerGrad: 'from-[#f0fdfa]/90 via-[#e6fffa]/80 to-white',
-    badgeBg: 'bg-teal-100 text-teal-900 border border-teal-300',
-    boxBg: 'bg-[#f0fdfa]/70 border-teal-300/40',
-    tableHeadBg: 'bg-[#0f766e]',
-    cellHeaderBg: 'bg-[#ccfbf1]/80 text-[#0f766e]',
-    borderSoft: 'border-[#0f766e]/30',
+    hex: '#15539a',
+    headerGrad: 'from-[#eff6fe]/90 via-[#e6f2ff]/80 to-white',
+    badgeBg: 'bg-emerald-100 text-emerald-900 border border-emerald-300',
+    boxBg: 'bg-[#eff6fe]/70 border-emerald-300/40',
+    tableHeadBg: 'bg-[#1f6fc9]',
+    cellHeaderBg: 'bg-[#cce2fb]/80 text-[#1f6fc9]',
+    borderSoft: 'border-[#1f6fc9]/30',
   },
   '4am': {
     hex: '#d46a91',
@@ -219,9 +219,9 @@ export const MemoSheet: React.FC<MemoSheetProps> = ({
       }}
       dir="rtl"
     >
-      <style>{` .editable-cell { padding: 2px; border-radius: 4px; min-height: 1.5em; white-space: pre-wrap; word-break: break-word; outline: none; } .editable-cell:hover { background-color: rgba(0,0,0,0.03); } .editable-cell:focus { outline: 2px solid ${theme.hex}; outline-offset: 1px; background-color: #f0fdfa; } @media print { .editable-cell:focus { outline: none; background-color: transparent; } } `}</style>
+      <style>{` .editable-cell { padding: 2px; border-radius: 4px; min-height: 1.5em; white-space: pre-wrap; word-break: break-word; outline: none; } .editable-cell:hover { background-color: rgba(0,0,0,0.03); } .editable-cell:focus { outline: 2px solid ${theme.hex}; outline-offset: 1px; background-color: #eff6fe; } @media print { .editable-cell:focus { outline: none; background-color: transparent; } } `}</style>
 
-      {onOpenAssessment && <div className="no-print mb-3 text-left" data-html2canvas-ignore="true"><button type="button" onClick={onOpenAssessment} className="rounded-lg border border-teal-300 bg-teal-50 text-teal-900 px-4 py-2 text-sm font-bold">التقويم</button></div>}
+      {onOpenAssessment && <div className="no-print mb-3 text-left" data-html2canvas-ignore="true"><button type="button" onClick={onOpenAssessment} className="rounded-lg border border-emerald-300 bg-emerald-50 text-emerald-900 px-4 py-2 text-sm font-bold">التقويم</button></div>}
       {/* 1. الترويسة العليا للمذكرة */}
       <div
         className={`border-2 rounded-lg p-3.5 mb-4 bg-gradient-to-l ${theme.headerGrad}`}
@@ -274,7 +274,7 @@ export const MemoSheet: React.FC<MemoSheetProps> = ({
 
       {/* 2. الكفاءة الختامية */}
       {lesson.kafaaKhitamiya && (
-        <div className={`mb-3.5 border border-[#cfe7e2] rounded-lg p-2.5 bg-[#f1faf7]/80 text-[12.5px] ${hwActive && hwStyle.ruledLines ? 'hw-ruled-paper' : ''}`}>
+        <div className={`mb-3.5 border border-[#cfe1f6] rounded-lg p-2.5 bg-[#f0f6fe]/80 text-[12.5px] ${hwActive && hwStyle.ruledLines ? 'hw-ruled-paper' : ''}`}>
           <span className="font-extrabold ml-1.5" style={{ color: cDef, textDecoration: hwActive ? 'underline' : undefined }}>
             الكفاءة الختامية:
           </span>
@@ -408,7 +408,7 @@ export const MemoSheet: React.FC<MemoSheetProps> = ({
       </div>
 
       {/* شريط الوسائل والمراجع والزمن الكلي */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-2 p-2.5 mb-4 bg-[#f1faf7] border border-[#cfe7e2] rounded-lg text-[12px]">
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-2 p-2.5 mb-4 bg-[#f0f6fe] border border-[#cfe1f6] rounded-lg text-[12px]">
         <div>
           <span className="font-extrabold" style={{ color: cNote }}>الوسائل: </span>
           <span className="editable-cell text-gray-800" contentEditable="plaintext-only" suppressContentEditableWarning>{lesson.wasail}</span>
@@ -477,7 +477,7 @@ export const MemoSheet: React.FC<MemoSheetProps> = ({
                       settings={hwStyle}
                       active={hwActive}
                       defaultRole="subRed"
-                      className={`editable-cell font-bold mt-1.5 p-2 rounded border border-teal-200/50 bg-teal-50/40 ${situationTextClass}`}
+                      className={`editable-cell font-bold mt-1.5 p-2 rounded border border-emerald-200/50 bg-emerald-50/40 ${situationTextClass}`}
                       style={{ color: cSub }}
                       editable
                     />
@@ -695,7 +695,7 @@ export const MemoSheet: React.FC<MemoSheetProps> = ({
                         settings={hwStyle}
                         active={hwActive}
                         defaultRole="subRed"
-                        className={`editable-cell font-bold mt-1.5 p-2 rounded border border-teal-200/50 bg-teal-50/40 ${situationTextClass}`}
+                        className={`editable-cell font-bold mt-1.5 p-2 rounded border border-emerald-200/50 bg-emerald-50/40 ${situationTextClass}`}
                         style={{ color: cSub }}
                         editable
                       />
@@ -895,7 +895,7 @@ export const MemoSheet: React.FC<MemoSheetProps> = ({
       {/* 5.5. الرسومات والسندات العلمية المرفقة بالمذكرة */}
       {((lesson.diagrams && lesson.diagrams.length > 0) || lesson.diagramSvg || lesson.diagram) && (
         <div
-          className="memo-diagram-block mt-6 p-4 rounded-xl border border-[#cfe7e2] bg-[#f1faf7]/80 print:border-gray-400 print:bg-white page-break-inside-avoid break-inside-avoid"
+          className="memo-diagram-block mt-6 p-4 rounded-xl border border-[#cfe1f6] bg-[#f0f6fe]/80 print:border-gray-400 print:bg-white page-break-inside-avoid break-inside-avoid"
           style={{ position: 'relative', top: 'auto', bottom: 'auto', transform: 'none', float: 'none', clear: 'both' }}
           data-pdf-keep="true"
         >

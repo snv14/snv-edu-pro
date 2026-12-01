@@ -95,7 +95,7 @@ const deepClone = <T,>(value: T): T => {
 
 const Chip: React.FC<{ source: MemoFieldSource; label?: string }> = ({ source, label }) => {
   if (source === 'template') return null;
-  const color = source === 'platform' ? 'bg-teal-100 text-teal-900 border-teal-200'
+  const color = source === 'platform' ? 'bg-emerald-100 text-emerald-900 border-emerald-200'
     : source === 'imported' ? 'bg-blue-100 text-blue-900 border-blue-200'
       : source === 'ai' ? 'bg-amber-100 text-amber-900 border-amber-200'
         : 'bg-slate-100 text-slate-800 border-slate-200';
@@ -408,7 +408,7 @@ export const CorrectionMemoDrawer: React.FC<{
         onClick={event => event.stopPropagation()}
         aria-label="مذكرة التصحيح"
       >
-        <header className="sticky top-0 z-20 px-4 py-3 bg-gradient-to-l from-teal-900 to-emerald-700 text-white flex justify-between items-center gap-2 cm-toolbar">
+        <header className="sticky top-0 z-20 px-4 py-3 bg-gradient-to-l from-emerald-900 to-emerald-700 text-white flex justify-between items-center gap-2 cm-toolbar">
           <div className="flex items-center gap-3 min-w-0">
             <div className="w-9 h-9 rounded-2xl bg-white/15 items-center justify-center shrink-0 hidden sm:flex"><CheckCircle2 className="w-5 h-5" /></div>
             <div className="min-w-0">
@@ -431,8 +431,8 @@ export const CorrectionMemoDrawer: React.FC<{
                 onClick={() => changeExamType(type)}
                 aria-pressed={data.examType === type}
                 className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-[11.5px] font-black border transition ${data.examType === type
-                  ? 'bg-teal-700 text-white border-teal-700'
-                  : 'bg-white text-teal-900 border-teal-200 hover:bg-teal-50'}`}
+                  ? 'bg-emerald-700 text-white border-emerald-700'
+                  : 'bg-white text-emerald-900 border-emerald-200 hover:bg-emerald-50'}`}
               >
                 {type === 'فرض' ? 'فرض — تمارين فقط' : 'اختبار — تمرينان ووضعية إدماجية'}
               </button>
@@ -462,13 +462,13 @@ export const CorrectionMemoDrawer: React.FC<{
             </span>
           </div>
 
-          <div className="flex flex-wrap items-center gap-1.5 bg-white rounded-2xl border border-teal-100 p-2.5">
+          <div className="flex flex-wrap items-center gap-1.5 bg-white rounded-2xl border border-emerald-100 p-2.5">
             <span className="text-[11px] font-black text-slate-500 px-1">استرداد الملف</span>
-            <button type="button" onClick={() => { viaAgentRef.current = false; fileRef.current?.click(); }} disabled={busy !== null} className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-teal-700 text-white text-[11.5px] font-black disabled:opacity-50">
+            <button type="button" onClick={() => { viaAgentRef.current = false; fileRef.current?.click(); }} disabled={busy !== null} className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-700 text-white text-[11.5px] font-black disabled:opacity-50">
               {busy === 'import' ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <FileUp className="w-3.5 h-3.5" />}
               استيراد ورقة الفرض/الاختبار
             </button>
-            <button type="button" onClick={() => { viaAgentRef.current = true; fileRef.current?.click(); }} disabled={busy !== null} className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white border border-teal-300 text-teal-900 text-[11.5px] font-black disabled:opacity-50">
+            <button type="button" onClick={() => { viaAgentRef.current = true; fileRef.current?.click(); }} disabled={busy !== null} className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white border border-emerald-300 text-emerald-900 text-[11.5px] font-black disabled:opacity-50">
               {busy === 'import' ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <FileSearch className="w-3.5 h-3.5" />}
               وكيل المستندات يقرأ ويعبّئ القالب
             </button>
@@ -487,7 +487,7 @@ export const CorrectionMemoDrawer: React.FC<{
             />
             <span className="text-[10px] text-slate-500 font-bold">صورة أو PDF أو Word (.docx) — الوكيل يقرأ ويحلّل ويعبّئ القالب من قاعدة المنصة، وTXT بقراءة محلية</span>
             <span className="flex-1" />
-            <button type="button" onClick={refillFromPlatform} className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white border border-teal-200 text-teal-900 text-[11.5px] font-black">
+            <button type="button" onClick={refillFromPlatform} className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white border border-emerald-200 text-emerald-900 text-[11.5px] font-black">
               <Wand2 className="w-3.5 h-3.5" /> تعبئة من المنصة
             </button>
             <button type="button" onClick={enrichFromDb} className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white border border-emerald-300 text-emerald-900 text-[11.5px] font-black">
@@ -525,7 +525,7 @@ export const CorrectionMemoDrawer: React.FC<{
             <button type="button" onClick={() => sheetRef.current && printCorrectionMemo(sheetRef.current, data.title)} className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-900 text-white text-[11.5px] font-black">
               <Printer className="w-3.5 h-3.5" /> طباعة A4
             </button>
-            <button type="button" onClick={() => sheetRef.current && void exportCorrectionMemoToPdf(sheetRef.current, data.title)} className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-teal-700 text-white text-[11.5px] font-black">
+            <button type="button" onClick={() => sheetRef.current && void exportCorrectionMemoToPdf(sheetRef.current, data.title)} className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-700 text-white text-[11.5px] font-black">
               <FileDown className="w-3.5 h-3.5" /> PDF
             </button>
             <button type="button" onClick={() => void handleExportWord()} className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-blue-700 text-white text-[11.5px] font-black">
@@ -539,7 +539,7 @@ export const CorrectionMemoDrawer: React.FC<{
             <SourceLegend />
           </div>
 
-          {notice && <div className="rounded-xl bg-teal-50 border border-teal-200 px-3 py-2 text-[11.5px] font-bold text-teal-900">{notice}</div>}
+          {notice && <div className="rounded-xl bg-emerald-50 border border-emerald-200 px-3 py-2 text-[11.5px] font-bold text-emerald-900">{notice}</div>}
           {error && <div className="rounded-xl bg-red-50 border border-red-200 px-3 py-2 text-[11.5px] font-bold text-red-800">{error}</div>}
 
           {importMeta && (
@@ -561,8 +561,8 @@ export const CorrectionMemoDrawer: React.FC<{
           )}
 
           {filledFromPlatform.length > 0 && (
-            <div className="rounded-xl bg-white border border-teal-100 px-3 py-2 text-[10.5px] text-slate-600">
-              <span className="font-black text-teal-800">عُبّئ من المنصة: </span>{filledFromPlatform.slice(0, 8).join(' · ')}
+            <div className="rounded-xl bg-white border border-emerald-100 px-3 py-2 text-[10.5px] text-slate-600">
+              <span className="font-black text-emerald-800">عُبّئ من المنصة: </span>{filledFromPlatform.slice(0, 8).join(' · ')}
               {skippedFromPlatform.length > 0 && <span className="block mt-1">لم يُعبّأ لغياب المصدر أو لوجود قيمة يدوية: {skippedFromPlatform.slice(0, 8).join(' · ')}</span>}
             </div>
           )}

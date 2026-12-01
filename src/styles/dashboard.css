@@ -1,7 +1,7 @@
 /* Dashboard skin: deliberately scoped so lesson editing, assessment and print
    layouts retain their existing behaviour. Navigation reuses the platform routes. */
 .is-overview.app-shell {
-  background: #f2f3fc;
+  background: #f1f4fa;
   color: #152344;
 }
 .is-overview .app-header {
@@ -30,7 +30,7 @@
 }
 .overview-home button:focus-visible,
 .overview-sidebar button:focus-visible {
-  outline: 3px solid #2188e9;
+  outline: 3px solid #217ee9;
   outline-offset: 4px;
 }
 .overview-banner {
@@ -44,7 +44,7 @@
   overflow: hidden;
   border-radius: 20px;
   padding: 22px 28px;
-  background: #e7f3e6;
+  background: #e8f1fc;
 }
 .overview-banner::before {
   content: "";
@@ -61,9 +61,9 @@
   inset: 0;
   background: linear-gradient(
     270deg,
-    rgba(245, 249, 241, 0.97),
-    rgba(245, 249, 241, 0.88) 26%,
-    rgba(245, 249, 241, 0.08) 65%
+    rgba(244, 248, 254, 0.97),
+    rgba(244, 248, 254, 0.88) 26%,
+    rgba(244, 248, 254, 0.08) 65%
   );
 }
 .overview-banner__copy {
@@ -462,7 +462,7 @@
     0 4px 8px #54719915;
   display: grid;
   place-items: center;
-  color: #0b9dcc;
+  color: #3b8fe6;
 }
 .overview-robot__arm {
   position: absolute;
@@ -586,7 +586,7 @@
   display: grid;
   place-items: center;
   min-height: 195px;
-  color: #328781;
+  color: #325a87;
 }
 .overview-lab__tabs {
   display: flex;
@@ -656,7 +656,7 @@
     --rail-blue: #3b8fe6;
     --rail-blue-light: #6bb4f7;
     --rail-blue-dark: #1f6fc9;
-    --rail-blue-deep: #134b8f;
+    --rail-blue-deep: #164b8b;
     --rail-white: #ffffff;
     position: relative;
     pointer-events: auto;
@@ -744,7 +744,7 @@
   .overview-rail button[aria-current="page"] {
     background: var(--rail-white);
     color: var(--rail-blue-dark);
-    box-shadow: 0 4px 12px rgba(19, 75, 143, 0.25);
+    box-shadow: 0 4px 12px rgba(22, 75, 139, 0.25);
   }
   /* التسميات تظهر أمام الشريط باتجاه محتوى الصفحة (يسار الشريط) لا خلفه */
   .overview-rail button[data-tooltip]::after {
@@ -762,7 +762,7 @@
     padding: 6px 10px;
     border-radius: 10px;
     white-space: nowrap;
-    box-shadow: 0 8px 20px rgba(19, 75, 143, 0.3);
+    box-shadow: 0 8px 20px rgba(22, 75, 139, 0.3);
     border: 1px solid rgba(255, 255, 255, 0.3);
     opacity: 0;
     visibility: hidden;
@@ -848,8 +848,8 @@
   .overview-banner::after {
     background: linear-gradient(
       270deg,
-      rgba(245, 249, 241, 0.95),
-      rgba(245, 249, 241, 0.7)
+      rgba(244, 248, 254, 0.95),
+      rgba(244, 248, 254, 0.7)
     );
   }
   .overview-banner__subtitle {

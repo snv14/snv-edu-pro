@@ -2248,13 +2248,13 @@ export const DailyLogbook: React.FC<DailyLogbookProps> = ({
 
           <div className="px-6 sm:px-8 pt-3.5">
             {/* Header with Science Graphics and Official Republic text */}
-            <div className="flex items-center justify-between pb-2 border-b-2 border-[#bae6fd]">
+            <div className="flex items-center justify-between pb-2 border-b-2 border-[#bfdaf8]">
               <ScienceHeaderRight compact />
               <div className="text-center px-3 space-y-0.5">
                 <div className="text-[13px] font-extrabold text-zinc-900 flex items-center justify-center gap-1.5">
                   <span>🇩🇿</span> الجمهورية الجزائرية الديمقراطية الشعبية <span>🇩🇿</span>
                 </div>
-                <div className="text-[11.5px] font-extrabold text-[#0369a1]">وزارة التربية الوطنية</div>
+                <div className="text-[11.5px] font-extrabold text-[#1a5aa8]">وزارة التربية الوطنية</div>
                 <div className="text-[10.5px] font-bold text-zinc-600">
                   مديرية التربية لولاية {wilaya || '—'} • متوسطة: {school || '—'}
                 </div>
@@ -2264,7 +2264,7 @@ export const DailyLogbook: React.FC<DailyLogbookProps> = ({
 
             {/* Title Banner */}
             <div className="my-3 text-center">
-              <div className="inline-block bg-gradient-to-r from-[#0369a1] via-[#0284c7] to-[#0369a1] text-white px-8 py-2 rounded-2xl shadow-sm border border-[#38bdf8]">
+              <div className="inline-block bg-gradient-to-r from-[#1a5aa8] via-[#1f6fc9] to-[#1a5aa8] text-white px-8 py-2 rounded-2xl shadow-sm border border-[#61a5ec]">
                 <h1 className="text-[22px] font-black tracking-tight leading-tight">الدفتر اليومي للأستاذ</h1>
                 <div className="text-[12px] font-bold opacity-95 mt-0.5 flex items-center justify-center gap-2">
                   <span>علوم الطبيعة والحياة</span>
@@ -2279,28 +2279,28 @@ export const DailyLogbook: React.FC<DailyLogbookProps> = ({
 
             {/* Teacher and School Info Cards */}
             <div className="grid grid-cols-2 gap-2.5 max-w-[175mm] mx-auto text-[11px]">
-              <div className="rounded-xl border border-[#bae6fd] bg-[#f0f9ff] px-3 py-2 flex items-center justify-between shadow-2xs">
-                <span className="font-bold text-[#0369a1]">الأستاذ(ة):</span>
+              <div className="rounded-xl border border-[#bfdaf8] bg-[#eff6fe] px-3 py-2 flex items-center justify-between shadow-2xs">
+                <span className="font-bold text-[#1a5aa8]">الأستاذ(ة):</span>
                 <span className="font-extrabold text-zinc-900">{teacher || '—'}</span>
               </div>
-              <div className="rounded-xl border border-[#bae6fd] bg-[#f0f9ff] px-3 py-2 flex items-center justify-between shadow-2xs">
-                <span className="font-bold text-[#0369a1]">المتوسطة:</span>
+              <div className="rounded-xl border border-[#bfdaf8] bg-[#eff6fe] px-3 py-2 flex items-center justify-between shadow-2xs">
+                <span className="font-bold text-[#1a5aa8]">المتوسطة:</span>
                 <span className="font-extrabold text-zinc-900">{school || '—'}</span>
               </div>
-              <div className="rounded-xl border border-[#bae6fd] bg-[#f0f9ff] px-3 py-2 flex items-center justify-between shadow-2xs">
-                <span className="font-bold text-[#0369a1]">المديرية الولائية:</span>
+              <div className="rounded-xl border border-[#bfdaf8] bg-[#eff6fe] px-3 py-2 flex items-center justify-between shadow-2xs">
+                <span className="font-bold text-[#1a5aa8]">المديرية الولائية:</span>
                 <span className="font-extrabold text-zinc-900">ولاية {wilaya || '—'}</span>
               </div>
-              <div className="rounded-xl border border-[#bae6fd] bg-[#f0f9ff] px-3 py-2 flex items-center justify-between shadow-2xs">
-                <span className="font-bold text-[#0369a1]">السنة الدراسية:</span>
+              <div className="rounded-xl border border-[#bfdaf8] bg-[#eff6fe] px-3 py-2 flex items-center justify-between shadow-2xs">
+                <span className="font-bold text-[#1a5aa8]">السنة الدراسية:</span>
                 <span className="font-extrabold text-zinc-900 font-mono">{config.schoolYear || '2026-2027'}</span>
               </div>
-              <div className="col-span-2 rounded-xl border-[1.5px] border-[#0284c7] bg-[#e1f0fa] px-3 py-2 flex items-center justify-between shadow-2xs">
-                <span className="font-extrabold text-[#0369a1]">المستويات المسندة:</span>
+              <div className="col-span-2 rounded-xl border-[1.5px] border-[#1f6fc9] bg-[#e1f0fa] px-3 py-2 flex items-center justify-between shadow-2xs">
+                <span className="font-extrabold text-[#1a5aa8]">المستويات المسندة:</span>
                 <div className="flex gap-1.5 flex-wrap">
                   {assignedLevels.length > 0 ? (
                     assignedLevels.map((lvl) => (
-                      <span key={lvl} className="bg-white border border-[#0284c7] text-[#0369a1] px-2.5 py-0.5 rounded-full font-black text-[10.5px] shadow-2xs">
+                      <span key={lvl} className="bg-white border border-[#1f6fc9] text-[#1a5aa8] px-2.5 py-0.5 rounded-full font-black text-[10.5px] shadow-2xs">
                         {lvl}
                       </span>
                     ))
@@ -2319,7 +2319,7 @@ export const DailyLogbook: React.FC<DailyLogbookProps> = ({
             <div className="max-w-[175mm] mx-auto mt-3.5">
               <div className="flex items-center justify-between mb-1.5">
                 <div className="text-[11px] font-black text-zinc-800">ملخص الحجم الساعي الأسبوعي للمستويات المسندة:</div>
-                <div className="text-[9.5px] font-bold text-[#0369a1] bg-[#f0f9ff] border border-[#bae6fd] px-2 py-0.5 rounded-full">
+                <div className="text-[9.5px] font-bold text-[#1a5aa8] bg-[#eff6fe] border border-[#bfdaf8] px-2 py-0.5 rounded-full">
                   {totalAssignedHours} حصة/ساعة أسبوعياً
                 </div>
               </div>
@@ -2342,7 +2342,7 @@ export const DailyLogbook: React.FC<DailyLogbookProps> = ({
             <CornerLeaves compact />
             <div className="text-center text-[9.5px] text-zinc-500 space-y-0.5">
               <div>دفتر بيداغوجي لتدوين محتوى الدرس وسير الحصص اليومية وفق التدرج الرسمي</div>
-              <div className="inline-block bg-[#f0f9ff] border border-[#bae6fd] text-[#0369a1] px-3 py-0.5 rounded-full font-bold">
+              <div className="inline-block bg-[#eff6fe] border border-[#bfdaf8] text-[#1a5aa8] px-3 py-0.5 rounded-full font-bold">
                 الصفحة التعريفية — 🇩🇿
               </div>
             </div>
@@ -2379,20 +2379,20 @@ export const DailyLogbook: React.FC<DailyLogbookProps> = ({
 
         <div style={{ padding: '0 14px' }}>
           {/* Header with Science Graphics and Official Republic text */}
-          <div className="flex items-center justify-between pb-1.5 border-b-2 border-[#bae6fd]">
+          <div className="flex items-center justify-between pb-1.5 border-b-2 border-[#bfdaf8]">
             <ScienceHeaderRight compact />
             <div className="text-center px-3 space-y-0.5">
               <div className="text-[12px] font-extrabold flex items-center justify-center gap-1 text-zinc-900">
                 <span>🇩🇿</span> الجمهورية الجزائرية الديمقراطية الشعبية <span>🇩🇿</span>
               </div>
-              <div className="text-[11px] font-bold text-[#0369a1]">وزارة التربية الوطنية</div>
+              <div className="text-[11px] font-bold text-[#1a5aa8]">وزارة التربية الوطنية</div>
               <div className="text-[10px] font-semibold text-zinc-600">مديرية التربية لولاية {wilaya || '—'} • متوسطة: {school || '—'}</div>
             </div>
             <ScienceHeaderLeft compact />
           </div>
 
           {/* Cover Title */}
-          <div className="my-2 text-center bg-gradient-to-r from-[#0369a1] via-[#0284c7] to-[#0369a1] text-white py-2 rounded-xl shadow-xs border border-[#38bdf8]">
+          <div className="my-2 text-center bg-gradient-to-r from-[#1a5aa8] via-[#1f6fc9] to-[#1a5aa8] text-white py-2 rounded-xl shadow-xs border border-[#61a5ec]">
             <h1 className="text-[18px] font-[800] tracking-tight leading-tight">الدفتر اليومي للأستاذ</h1>
             <div className="text-[10.5px] font-medium opacity-95 mt-0.5 flex flex-wrap items-center justify-center gap-2">
               <span>مرحلة التعليم المتوسط {showSubjectInHeader && subject ? `• مادة ${subject}` : ''}</span>
@@ -2406,8 +2406,8 @@ export const DailyLogbook: React.FC<DailyLogbookProps> = ({
 
           {/* Teacher & Assignment Info Grid in Sky Blue */}
           <div className="grid grid-cols-2 gap-2.5 mb-2 text-[10px]">
-            <div className="bg-[#f0f9ff] border border-[#bae6fd] rounded-lg p-2 space-y-1">
-              <div className="text-[10.5px] font-extrabold text-[#0369a1] border-b border-[#bae6fd] pb-0.5 flex items-center gap-1.5">
+            <div className="bg-[#eff6fe] border border-[#bfdaf8] rounded-lg p-2 space-y-1">
+              <div className="text-[10.5px] font-extrabold text-[#1a5aa8] border-b border-[#bfdaf8] pb-0.5 flex items-center gap-1.5">
                 <GraduationCap className="w-3.5 h-3.5" />
                 <span>معلومات الأستاذ(ة) والإسناد التربوي:</span>
               </div>
@@ -2423,7 +2423,7 @@ export const DailyLogbook: React.FC<DailyLogbookProps> = ({
                 )}
 
                 <span className="text-zinc-500 font-medium">المستويات:</span>
-                <span className="font-extrabold text-[#0284c7]">
+                <span className="font-extrabold text-[#1f6fc9]">
                   {assignedLevels.length > 0 ? assignedLevels.join(' ، ') : '—'}
                 </span>
 
@@ -2434,15 +2434,15 @@ export const DailyLogbook: React.FC<DailyLogbookProps> = ({
               </div>
             </div>
 
-            <div className="bg-[#e1f0fa] border border-[#7dd3fc] rounded-lg p-2 space-y-1">
-              <div className="text-[10.5px] font-extrabold text-[#0369a1] border-b border-[#7dd3fc] pb-0.5 flex items-center gap-1.5">
-                <Layers className="w-3.5 h-3.5 text-[#0284c7]" />
+            <div className="bg-[#e1f0fa] border border-[#93c2f3] rounded-lg p-2 space-y-1">
+              <div className="text-[10.5px] font-extrabold text-[#1a5aa8] border-b border-[#93c2f3] pb-0.5 flex items-center gap-1.5">
+                <Layers className="w-3.5 h-3.5 text-[#1f6fc9]" />
                 <span>ملخص الحجم الساعي والسنوات المسندة:</span>
               </div>
               <div className="space-y-1 text-[10px] text-zinc-800">
-                <div className="flex justify-between items-center bg-white px-2 py-0.5 rounded border border-[#bae6fd]">
+                <div className="flex justify-between items-center bg-white px-2 py-0.5 rounded border border-[#bfdaf8]">
                   <span>إجمالي الحصص الأسبوعية:</span>
-                  <b className="text-[#0369a1] font-mono text-[10px]">{totalFilledTimetableSlots} حصة/أسبوع</b>
+                  <b className="text-[#1a5aa8] font-mono text-[10px]">{totalFilledTimetableSlots} حصة/أسبوع</b>
                 </div>
                 <div className="flex flex-wrap gap-1">
                   {assignedLevels.map((lvl) => (
@@ -2467,8 +2467,8 @@ export const DailyLogbook: React.FC<DailyLogbookProps> = ({
           </div>
 
           {/* Official Weekly Timetable */}
-          <div className="rounded-lg border border-[#bae6fd] overflow-hidden mb-1.5">
-            <div className="bg-[#0284c7] text-white px-2.5 py-1 flex items-center justify-between text-[10px] font-bold">
+          <div className="rounded-lg border border-[#bfdaf8] overflow-hidden mb-1.5">
+            <div className="bg-[#1f6fc9] text-white px-2.5 py-1 flex items-center justify-between text-[10px] font-bold">
               <span className="flex items-center gap-1.5">
                 <TableIcon className="w-3.5 h-3.5" />
                 جدول استعمال الزمن الأسبوعي للأستاذ (الأحد — الخميس)
@@ -2480,10 +2480,10 @@ export const DailyLogbook: React.FC<DailyLogbookProps> = ({
 
             <table className="w-full border-collapse text-[9.5px] leading-tight text-center">
               <thead>
-                <tr className="bg-[#f0f9ff] text-[#0369a1] font-bold border-b border-[#bae6fd]">
-                  <th className="border border-[#bae6fd] px-1.5 py-1 w-[82px]">التوقيت</th>
+                <tr className="bg-[#eff6fe] text-[#1a5aa8] font-bold border-b border-[#bfdaf8]">
+                  <th className="border border-[#bfdaf8] px-1.5 py-1 w-[82px]">التوقيت</th>
                   {WEEK_DAYS.map((day) => (
-                    <th key={day} className="border border-[#bae6fd] px-1.5 py-1 font-bold">
+                    <th key={day} className="border border-[#bfdaf8] px-1.5 py-1 font-bold">
                       {day}
                     </th>
                   ))}
@@ -2571,14 +2571,14 @@ export const DailyLogbook: React.FC<DailyLogbookProps> = ({
       </div>
 
       {/* Cover Page Footer with 4 Signatures & Official Teacher Stamp */}
-      <div style={{ padding: '0 14px' }} className="mt-auto pt-1.5 border-t border-[#bae6fd] shrink-0">
+      <div style={{ padding: '0 14px' }} className="mt-auto pt-1.5 border-t border-[#bfdaf8] shrink-0">
         <div className="grid grid-cols-4 gap-2 text-[9.5px] text-center mb-1 items-center">
           <div className="border border-dashed border-zinc-300 rounded-lg p-1.5 bg-[#f8fafc]">
             <div className="font-bold text-zinc-800">توقيع الأستاذ(ة)</div>
             <div className="mt-3 border-t border-dashed border-zinc-400 h-4" />
           </div>
-          <div className="border border-dashed border-[#bae6fd] rounded-lg p-1 bg-[#f0f9ff] flex flex-col items-center justify-center">
-            <div className="font-bold text-[#0369a1] text-[9px] mb-0.5">الختم الرسمي للأستاذ</div>
+          <div className="border border-dashed border-[#bfdaf8] rounded-lg p-1 bg-[#eff6fe] flex flex-col items-center justify-center">
+            <div className="font-bold text-[#1a5aa8] text-[9px] mb-0.5">الختم الرسمي للأستاذ</div>
             <TeacherOfficialStamp config={config} size="sm" sizeMm={15} />
           </div>
           <div className="border border-dashed border-zinc-300 rounded-lg p-1.5 bg-[#f8fafc]">
@@ -2593,7 +2593,7 @@ export const DailyLogbook: React.FC<DailyLogbookProps> = ({
 
         <div className="flex justify-between items-center text-[8.5px] text-zinc-500 pt-0.5 border-t border-zinc-100">
           <span>الغلاف الرسمي واستعمال الزمن</span>
-          <span className="font-bold text-[#0369a1] bg-[#f0f9ff] border border-[#bae6fd] px-2 py-0 rounded-full">
+          <span className="font-bold text-[#1a5aa8] bg-[#eff6fe] border border-[#bfdaf8] px-2 py-0 rounded-full">
             صفحة الغلاف — 🇩🇿
           </span>
           <span>الجمهورية الجزائرية الديمقراطية الشعبية 🇩🇿</span>
@@ -2617,13 +2617,13 @@ export const DailyLogbook: React.FC<DailyLogbookProps> = ({
   return (
     <div
       dir="rtl"
-      className={`min-h-screen page-desk page-desk--logbook-shell ${pageStyleTemplate === 'classic' ? 'grid-paper-bg' : ''} text-zinc-900 selection:bg-[#006233]/20 ${hwActive ? 'hw-notebook-scope' : ''}`}
+      className={`min-h-screen page-desk page-desk--logbook-shell ${pageStyleTemplate === 'classic' ? 'grid-paper-bg' : ''} text-zinc-900 selection:bg-[#1f6fc9]/20 ${hwActive ? 'hw-notebook-scope' : ''}`}
       style={{ fontFamily: logbookFontFamily }}
     >
       {isAddLessonModalOpen && (
         <div className="fixed inset-0 z-[140] flex items-center justify-center bg-black/50 backdrop-blur-sm p-4" role="dialog" aria-modal="true" aria-label="إضافة حصة أو تسجيل حالة">
           <div className="w-full max-w-xl rounded-2xl bg-white shadow-2xl border border-zinc-200 overflow-hidden">
-            <div className="flex items-center justify-between gap-3 bg-[#064e3b] text-white px-5 py-4">
+            <div className="flex items-center justify-between gap-3 bg-[#164b8b] text-white px-5 py-4">
               <div>
                 <h3 className="font-extrabold text-[16px]">إضافة حصة أو تسجيل تغيير</h3>
                 <p className="text-[11px] text-emerald-100 mt-1">يُحفظ التعديل في سجل الدفتر فقط، ولا يغيّر البرنامج المرجعي.</p>
@@ -2668,7 +2668,7 @@ export const DailyLogbook: React.FC<DailyLogbookProps> = ({
             </div>
             <div className="flex justify-end gap-2 border-t border-zinc-100 p-4">
               <button type="button" onClick={() => setIsAddLessonModalOpen(false)} className="rounded-lg border border-zinc-300 px-4 py-2 text-[12px] font-bold text-zinc-700">إلغاء</button>
-              <button type="button" onClick={handleAddManualLesson} className="rounded-lg bg-[#064e3b] px-5 py-2 text-[12px] font-extrabold text-white hover:bg-[#042f24]">حفظ في الدفتر</button>
+              <button type="button" onClick={handleAddManualLesson} className="rounded-lg bg-[#164b8b] px-5 py-2 text-[12px] font-extrabold text-white hover:bg-[#0d2747]">حفظ في الدفتر</button>
             </div>
           </div>
         </div>
@@ -2774,7 +2774,7 @@ export const DailyLogbook: React.FC<DailyLogbookProps> = ({
           }
           html[data-page-template="classic"] .logbook-content-page,
           html[data-page-template="classic"] [data-logbook-content-page="true"] {
-            border: 2px solid #0284c7 !important;
+            border: 2px solid #1f6fc9 !important;
             border-radius: 12px !important;
           }
           html:not([data-page-template="classic"]) .logbook-content-page,
@@ -2818,7 +2818,7 @@ export const DailyLogbook: React.FC<DailyLogbookProps> = ({
             height: auto !important;
           }
         }
-        html[data-page-template="classic"] .cover-page { background-color: #fffdf7; background-image: radial-gradient(circle at 15% 10%, rgba(6,78,59,.08), transparent 28%), radial-gradient(circle at 85% 20%, rgba(210,16,52,.06), transparent 25%); }
+        html[data-page-template="classic"] .cover-page { background-color: #fffdf7; background-image: radial-gradient(circle at 15% 10%, rgba(22, 75, 139,.08), transparent 28%), radial-gradient(circle at 85% 20%, rgba(210,16,52,.06), transparent 25%); }
         .logbook-table { border-collapse: collapse !important; }
         .logbook-table th, .logbook-table td { border: 1.5px solid #64748b !important; }
         .preview-scroll::-webkit-scrollbar { width: 8px; height: 8px; }
@@ -2835,15 +2835,15 @@ export const DailyLogbook: React.FC<DailyLogbookProps> = ({
       {/* Modern Unified Logbook Workspace (No Legacy Duplicate Header or Sidebar) */}
       <div className="max-w-7xl mx-auto px-3 sm:px-6 py-4 md:py-6 space-y-4">
         {/* Top Streamlined Control Bar */}
-        <section className="no-print bg-white rounded-2xl border border-[#dce7e2] p-4 shadow-xs space-y-3.5">
+        <section className="no-print bg-white rounded-2xl border border-[#dce6f2] p-4 shadow-xs space-y-3.5">
           <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-4">
             {/* Right: Title & Assigned Levels Summary */}
             <div className="space-y-1 min-w-0">
               <div className="flex flex-wrap items-center gap-2">
-                <h1 className="text-lg sm:text-xl font-black text-[#0b1f1c] tracking-tight">
+                <h1 className="text-lg sm:text-xl font-black text-[#152344] tracking-tight">
                   الدفتر اليومي للأستاذ
                 </h1>
-                <span className="inline-flex items-center gap-1 bg-[#eef5f2] border border-[#cfe3dc] text-[#0a5f51] px-2.5 py-0.5 rounded-full text-[11px] font-extrabold">
+                <span className="inline-flex items-center gap-1 bg-[#eef4fb] border border-[#cfe0f5] text-[#1a5aa8] px-2.5 py-0.5 rounded-full text-[11px] font-extrabold">
                   {totalFilledTimetableSlots} حصة/أسبوع
                 </span>
                 {assignedLevels.map((lvl) => (
@@ -2876,7 +2876,7 @@ export const DailyLogbook: React.FC<DailyLogbookProps> = ({
                 type="button"
                 id="btn-generate-logbook"
                 onClick={handleGenerateSmartLogbook}
-                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-[#064e3b] via-[#0a5f51] to-emerald-700 hover:from-[#042f24] hover:to-emerald-800 text-white text-xs sm:text-[13px] font-black shadow-sm transition cursor-pointer"
+                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-[#164b8b] via-[#1a5aa8] to-emerald-700 hover:from-[#0d2747] hover:to-emerald-800 text-white text-xs sm:text-[13px] font-black shadow-sm transition cursor-pointer"
               >
                 <Sparkles className="w-4 h-4 text-emerald-200" />
                 <span>{hasGeneratedPages ? 'إعادة توليد الدفتر' : 'توليد الدفتر'}</span>
@@ -2886,7 +2886,7 @@ export const DailyLogbook: React.FC<DailyLogbookProps> = ({
                 <button
                   type="button"
                   onClick={handleGenerateNextWeek}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-[#064e3b] border border-emerald-300 text-xs font-extrabold transition cursor-pointer"
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-[#164b8b] border border-emerald-300 text-xs font-extrabold transition cursor-pointer"
                   title={`إضافة الأسبوع الموالي انطلاقاً من ${generatedThrough}`}
                 >
                   <Plus className="w-4 h-4" />
@@ -2900,7 +2900,7 @@ export const DailyLogbook: React.FC<DailyLogbookProps> = ({
                 aria-expanded={isSetupPanelOpen}
                 className={`inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl border text-xs font-extrabold transition cursor-pointer ${
                   isSetupPanelOpen
-                    ? 'bg-[#0b1f1c] text-white border-[#0b1f1c]'
+                    ? 'bg-[#152344] text-white border-[#152344]'
                     : 'bg-white hover:bg-slate-50 text-slate-800 border-slate-300'
                 }`}
               >
@@ -2911,7 +2911,7 @@ export const DailyLogbook: React.FC<DailyLogbookProps> = ({
               <button
                 type="button"
                 onClick={() => handleOpenPreview('all')}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-[#0284c7] hover:bg-[#0369a1] text-white text-xs font-extrabold shadow-xs transition cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-[#1f6fc9] hover:bg-[#1a5aa8] text-white text-xs font-extrabold shadow-xs transition cursor-pointer"
               >
                 <Eye className="w-4 h-4" />
                 <span>معاينة وطباعة</span>
@@ -2985,8 +2985,8 @@ export const DailyLogbook: React.FC<DailyLogbookProps> = ({
           {/* Quick Inline Controls Strip */}
           <div className="pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-3 text-xs">
             <div className="flex flex-wrap items-center gap-3">
-              <label className="inline-flex items-center gap-2 bg-[#f7faf9] border border-[#dce7e2] rounded-xl px-3 py-1.5">
-                <Calendar className="w-3.5 h-3.5 text-[#0a5f51]" />
+              <label className="inline-flex items-center gap-2 bg-[#f6f9fd] border border-[#dce6f2] rounded-xl px-3 py-1.5">
+                <Calendar className="w-3.5 h-3.5 text-[#1a5aa8]" />
                 <span className="font-bold text-slate-600">تاريخ البداية:</span>
                 <input
                   type="date"
@@ -3012,12 +3012,12 @@ export const DailyLogbook: React.FC<DailyLogbookProps> = ({
                       showToast('تم تحديث تاريخ البداية — اضغط «توليد الدفتر» لإظهار صفحات الحصص.');
                     }
                   }}
-                  className="bg-transparent font-mono font-extrabold text-[#064e3b] outline-none cursor-pointer"
+                  className="bg-transparent font-mono font-extrabold text-[#164b8b] outline-none cursor-pointer"
                 />
               </label>
 
-              <label className="inline-flex items-center gap-2 bg-[#f7faf9] border border-[#dce7e2] rounded-xl px-3 py-1.5">
-                <ListFilter className="w-3.5 h-3.5 text-[#0a5f51]" />
+              <label className="inline-flex items-center gap-2 bg-[#f6f9fd] border border-[#dce6f2] rounded-xl px-3 py-1.5">
+                <ListFilter className="w-3.5 h-3.5 text-[#1a5aa8]" />
                 <span className="font-bold text-slate-600">ترتيب الحصص:</span>
                 <select
                   value={sessionSortMode}
@@ -3029,7 +3029,7 @@ export const DailyLogbook: React.FC<DailyLogbookProps> = ({
                 </select>
               </label>
 
-              <label className="inline-flex items-center gap-2 bg-[#f7faf9] border border-[#dce7e2] rounded-xl px-3 py-1.5">
+              <label className="inline-flex items-center gap-2 bg-[#f6f9fd] border border-[#dce6f2] rounded-xl px-3 py-1.5">
                 <span className="font-bold text-slate-600">اتجاه الورقة:</span>
                 <select
                   value={orientation}
@@ -3041,7 +3041,7 @@ export const DailyLogbook: React.FC<DailyLogbookProps> = ({
                 </select>
               </label>
 
-              <label htmlFor="logbook-page-template" className="inline-flex items-center gap-2 bg-[#f7faf9] border border-[#dce7e2] rounded-xl px-3 py-1.5">
+              <label htmlFor="logbook-page-template" className="inline-flex items-center gap-2 bg-[#f6f9fd] border border-[#dce6f2] rounded-xl px-3 py-1.5">
                 <span className="font-bold text-slate-600">نموذج صفحات الدفتر:</span>
                 <select
                   id="logbook-page-template"
@@ -3080,10 +3080,10 @@ export const DailyLogbook: React.FC<DailyLogbookProps> = ({
 
         {/* On-Demand Collapsible Setup Panel (Timetable, Holidays & Institution Fields) */}
         {isSetupPanelOpen && (
-          <section className="no-print bg-white rounded-2xl border border-[#dce7e2] p-4 sm:p-5 shadow-sm space-y-5">
+          <section className="no-print bg-white rounded-2xl border border-[#dce6f2] p-4 sm:p-5 shadow-sm space-y-5">
             <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-100">
               <div className="flex items-center gap-2">
-                <TableIcon className="w-4 h-4 text-[#0a5f51]" />
+                <TableIcon className="w-4 h-4 text-[#1a5aa8]" />
                 <h2 className="text-sm font-black text-slate-900">إعداد استعمال الزمن والرزنامة والبيانات</h2>
               </div>
               <div className="flex flex-wrap items-center gap-2">
@@ -3331,7 +3331,7 @@ export const DailyLogbook: React.FC<DailyLogbookProps> = ({
                     <button
                       type="button"
                       onClick={handleLoadOfficialCalendar}
-                      className="text-[10.5px] bg-emerald-50 hover:bg-emerald-100 text-[#064e3b] border border-emerald-300 font-bold px-2.5 py-1 rounded-lg cursor-pointer"
+                      className="text-[10.5px] bg-emerald-50 hover:bg-emerald-100 text-[#164b8b] border border-emerald-300 font-bold px-2.5 py-1 rounded-lg cursor-pointer"
                     >
                       تحميل الرزنامة الرسمية
                     </button>
@@ -3416,7 +3416,7 @@ export const DailyLogbook: React.FC<DailyLogbookProps> = ({
         <main id="pages-start" className={`page-desk page-desk--logbook rounded-2xl p-2 md:p-6 lg:p-8 ${isPreviewModalOpen ? 'print:hidden' : ''}`}>
           {hasGeneratedPages && orderedRows.length > 0 && (
             <details className="no-print mb-5 rounded-xl border border-emerald-200 bg-white shadow-2xs overflow-hidden">
-              <summary className="cursor-pointer px-4 py-3 flex flex-wrap items-center justify-between gap-2 bg-gradient-to-l from-emerald-50 to-white text-[12.5px] font-extrabold text-[#064e3b] select-none">
+              <summary className="cursor-pointer px-4 py-3 flex flex-wrap items-center justify-between gap-2 bg-gradient-to-l from-emerald-50 to-white text-[12.5px] font-extrabold text-[#164b8b] select-none">
                 <span className="flex items-center gap-2">
                   <Layers className="w-4 h-4 text-emerald-700" />
                   <span>متابعة تنفيذ التدرج السنوي وإدارة الحصص ({orderedRows.length} حصة)</span>
@@ -3441,7 +3441,7 @@ export const DailyLogbook: React.FC<DailyLogbookProps> = ({
                   <button
                     type="button"
                     onClick={() => { setManualLessonDate(startDate || getDefaultNotebookStartDate(config.schoolYear || '2026-2027')); setIsAddLessonModalOpen(true); }}
-                    className="shrink-0 inline-flex items-center gap-1.5 bg-[#064e3b] hover:bg-[#042f24] text-white rounded-lg px-3 py-1.5 text-[11px] font-black shadow-xs transition cursor-pointer"
+                    className="shrink-0 inline-flex items-center gap-1.5 bg-[#164b8b] hover:bg-[#0d2747] text-white rounded-lg px-3 py-1.5 text-[11px] font-black shadow-xs transition cursor-pointer"
                     title="إضافة حصة يدوية أو تسجيل غياب الأستاذ أو تغيير"
                   >
                     <Plus className="w-3.5 h-3.5" />
@@ -3453,7 +3453,7 @@ export const DailyLogbook: React.FC<DailyLogbookProps> = ({
                     <div key={`tracker-${r.id}`} className="p-2.5 bg-white hover:bg-emerald-50/30 flex flex-wrap items-center justify-between gap-2 text-[11px]">
                       <div className="space-y-0.5 min-w-[240px] flex-1">
                         <div className="flex flex-wrap items-center gap-1.5 font-bold text-zinc-900">
-                          <span className="bg-[#064e3b] text-white px-2 py-0.5 rounded text-[10px]">{r.section}</span>
+                          <span className="bg-[#164b8b] text-white px-2 py-0.5 rounded text-[10px]">{r.section}</span>
                           <span className="font-mono text-[10px] text-zinc-600">{r.dayName} {r.dateStr}</span>
                           {r.weekNumber && (
                             <span className="bg-sky-50 text-sky-800 border border-sky-200 px-1.5 py-0.5 rounded text-[9.5px]">
@@ -3569,8 +3569,8 @@ export const DailyLogbook: React.FC<DailyLogbookProps> = ({
               ))}
 
               {!hasGeneratedPages && (
-                <div className="no-print w-full rounded-2xl border border-dashed border-[#b8d4c9] bg-white/95 p-6 text-center space-y-3 shadow-xs">
-                  <div className="text-sm font-black text-[#0b1f1c]">
+                <div className="no-print w-full rounded-2xl border border-dashed border-[#b8c5d4] bg-white/95 p-6 text-center space-y-3 shadow-xs">
+                  <div className="text-sm font-black text-[#152344]">
                     صفحات الحصص اليومية مخفية بانتظار التوليد
                   </div>
                   <p className="text-xs text-slate-600 max-w-xl mx-auto leading-6">
@@ -3580,7 +3580,7 @@ export const DailyLogbook: React.FC<DailyLogbookProps> = ({
                     <button
                       type="button"
                       onClick={handleGenerateSmartLogbook}
-                      className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-to-r from-[#064e3b] via-[#0a5f51] to-emerald-700 hover:from-[#042f24] hover:to-emerald-800 text-white text-xs font-black shadow-sm transition cursor-pointer"
+                      className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-to-r from-[#164b8b] via-[#1a5aa8] to-emerald-700 hover:from-[#0d2747] hover:to-emerald-800 text-white text-xs font-black shadow-sm transition cursor-pointer"
                     >
                       <Sparkles className="w-4 h-4 text-emerald-200" />
                       <span>توليد صفحات الدفتر الآن</span>
@@ -3687,7 +3687,7 @@ export const DailyLogbook: React.FC<DailyLogbookProps> = ({
               <button
                 type="button"
                 onClick={() => setShowBooklet(true)}
-                className="inline-flex items-center gap-1.5 bg-[#006233] hover:bg-[#0f7f74] text-white px-2.5 sm:px-3 py-1.5 rounded-full text-[11px] font-bold transition shadow-sm cursor-pointer"
+                className="inline-flex items-center gap-1.5 bg-[#1f6fc9] hover:bg-[#1a5aa8] text-white px-2.5 sm:px-3 py-1.5 rounded-full text-[11px] font-bold transition shadow-sm cursor-pointer"
                 title="كتاب الدفتر: غلاف، معلومات واستعمال الزمن، إحصائيات، وأسبوع لكل صفحة أو صفحتين — بالختم بحجمه الطبيعي"
               >
                 <BookOpen className="w-3.5 h-3.5" />
@@ -3696,7 +3696,7 @@ export const DailyLogbook: React.FC<DailyLogbookProps> = ({
               <button
                 type="button"
                 onClick={handlePrintLogbook}
-                className="inline-flex items-center gap-1.5 bg-white hover:bg-zinc-100 text-[#064e3b] px-2.5 sm:px-3 py-1.5 rounded-full text-[11px] font-bold transition shadow-sm cursor-pointer"
+                className="inline-flex items-center gap-1.5 bg-white hover:bg-zinc-100 text-[#164b8b] px-2.5 sm:px-3 py-1.5 rounded-full text-[11px] font-bold transition shadow-sm cursor-pointer"
                 title="طباعة الدفتر مباشرة"
               >
                 <Printer className="w-3.5 h-3.5" />
@@ -3705,7 +3705,7 @@ export const DailyLogbook: React.FC<DailyLogbookProps> = ({
               <button
                 type="button"
                 onClick={handleExportPdf}
-                className="inline-flex items-center gap-1.5 bg-[#006233] hover:bg-[#0f7f74] text-white px-2.5 sm:px-3 py-1.5 rounded-full text-[11px] font-bold transition shadow-sm cursor-pointer"
+                className="inline-flex items-center gap-1.5 bg-[#1f6fc9] hover:bg-[#1a5aa8] text-white px-2.5 sm:px-3 py-1.5 rounded-full text-[11px] font-bold transition shadow-sm cursor-pointer"
                 title="تصدير كملف PDF عالي الجودة"
               >
                 <FileText className="w-3.5 h-3.5" />
@@ -3839,7 +3839,7 @@ export const DailyLogbook: React.FC<DailyLogbookProps> = ({
               <button
                 type="button"
                 onClick={handlePrintTimetable}
-                className="inline-flex items-center gap-1.5 bg-white hover:bg-zinc-100 text-[#064e3b] px-3.5 py-1.5 rounded-full text-[11px] font-bold shadow-sm transition cursor-pointer"
+                className="inline-flex items-center gap-1.5 bg-white hover:bg-zinc-100 text-[#164b8b] px-3.5 py-1.5 rounded-full text-[11px] font-bold shadow-sm transition cursor-pointer"
               >
                 <Printer className="w-3.5 h-3.5" />
                 <span>طباعة</span>
@@ -3847,7 +3847,7 @@ export const DailyLogbook: React.FC<DailyLogbookProps> = ({
               <button
                 type="button"
                 onClick={handleExportTimetablePdf}
-                className="inline-flex items-center gap-1.5 bg-[#006233] hover:bg-[#0f7f74] text-white px-3.5 py-1.5 rounded-full text-[11px] font-bold shadow-sm transition cursor-pointer"
+                className="inline-flex items-center gap-1.5 bg-[#1f6fc9] hover:bg-[#1a5aa8] text-white px-3.5 py-1.5 rounded-full text-[11px] font-bold shadow-sm transition cursor-pointer"
               >
                 <Download className="w-3.5 h-3.5" />
                 <span>تحميل PDF</span>
@@ -3923,12 +3923,12 @@ export const DailyLogbook: React.FC<DailyLogbookProps> = ({
                   </div>
                   <div>
                     <span className="text-zinc-500 font-medium">الحجم الساعي الأسبوعي:</span>{' '}
-                    <b className="text-[#064e3b] font-mono text-[12px]">{totalFilledTimetableSlots} ساعة</b>
+                    <b className="text-[#164b8b] font-mono text-[12px]">{totalFilledTimetableSlots} ساعة</b>
                   </div>
                 </div>
 
                 {/* Document Title Banner */}
-                <div className="bg-[#064e3b] text-white text-center py-2 px-4 rounded-lg font-black text-[14px] mb-4 shadow-sm flex items-center justify-between">
+                <div className="bg-[#164b8b] text-white text-center py-2 px-4 rounded-lg font-black text-[14px] mb-4 shadow-sm flex items-center justify-between">
                   <span>جدول استعمال الزمن الأسبوعي الرسمي للأستاذ</span>
                   <span className="text-[11px] bg-white/20 px-3 py-0.5 rounded-full font-bold">
                     نظام الدوام بفترتين: صباحية ومسائية
@@ -3938,7 +3938,7 @@ export const DailyLogbook: React.FC<DailyLogbookProps> = ({
                 {/* Timetable Table */}
                 <table className="w-full border-collapse border-2 border-emerald-900/30 text-[11px] text-center mb-5">
                   <thead>
-                    <tr className="bg-[#064e3b] text-white font-extrabold text-[11px]">
+                    <tr className="bg-[#164b8b] text-white font-extrabold text-[11px]">
                       <th className="border border-emerald-800 px-3 py-2 w-[120px]">اليوم \ التوقيت</th>
                       {gridRows.map((r) => (
                         <th key={r.id} className="border border-emerald-800 px-2 py-2 font-mono">
@@ -3985,7 +3985,7 @@ export const DailyLogbook: React.FC<DailyLogbookProps> = ({
                   ))}
                   <div className="rounded-lg border border-emerald-300 bg-emerald-50 p-2 text-emerald-950">
                     <div className="font-black text-[12px]">المجموع الكلي</div>
-                    <div className="font-extrabold text-[13px] text-[#064e3b] mt-0.5 font-mono">{totalFilledTimetableSlots} ساعة</div>
+                    <div className="font-extrabold text-[13px] text-[#164b8b] mt-0.5 font-mono">{totalFilledTimetableSlots} ساعة</div>
                     <div className="text-[9px] text-emerald-700">{assignedSectionsList.length} أقسام مسندة</div>
                   </div>
                 </div>
