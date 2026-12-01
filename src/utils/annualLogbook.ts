@@ -87,6 +87,148 @@ interface Slot { date: string; day: string; time: string; section: string; base:
 const days = ['الأحد', 'الإثنين', 'الثلاثاء', 'الأربعاء', 'الخميس'];
 const timeRank = (time: string) => { const m = time.match(/(\d{1,2})[:h](\d{2})/i); return m ? +m[1] * 60 + +m[2] : 9999; };
 
+export type LogbookSessionSortMode = 'progression' | 'chronological';
+
+/** استخراج أول تاريخ بصيغة YYYY-MM-DD من خانة التاريخ حتى في الحصص المدمجة للأفواج. */
+export function extractPrimaryIsoDate(dateStr?: string): string {
+  const match = String(dateStr || '').match(/\d{4}-\d{2}-\d{2}/);
+  return match ? match[0] : String(dateStr || '').trim();
+}
+
+function getLevelOrderRank(level?: string): number {
+  const s = String(level || '').trim();
+  if (s.startsWith('1')) return 1;
+  if (s.startsWith('2')) return 2;
+  if (s.startsWith('3')) return 3;
+  if (s.startsWith('4')) return 4;
+  return 9;
+}
+
+function compareSectionNatural(aSection?: string, bSection?: string): number {
+  const aBase = extractGroupInfo(String(aSection || '')).baseSection;
+  const bBase = extractGroupInfo(String(bSection || '')).baseSection;
+  const aNumMatch = aBase.match(/م(\d+)/);
+  const bNumMatch = bBase.match(/م(\d+)/);
+  if (aNumMatch && bNumMatch && aBase[0] === bBase[0]) {
+    const diff = Number(aNumMatch[1]) - Number(bNumMatch[1]);
+    if (diff !== 0) return diff;
+  }
+  return String(aSection || '').localeCompare(String(bSection || ''), 'ar');
+}
+
+/**
+ * إعادة ترتيب حصص الدفتر اليومي وفق التدرجات السنوية:
+ * - في وضع 'progression' (الافتراضي): الأسبوع الدراسي ← المستوى (1م..4م) ← ترتيب الوحدة/الأسبوع في التدرج ← الحصة 1 ثم الحصة 2 ← القسم ← التاريخ والتوقيت.
+ * - في وضع 'chronological': الأسبوع الدراسي ← التاريخ الأساسي ← التوقيت ← المستوى ← ترتيب التدرج ← الحصة 1 ثم الحصة 2 ← القسم.
+ */
+export function orderLogbookRowsByProgression<T extends LogEntry>(
+  rows: T[],
+  mode: LogbookSessionSortMode = 'progression'
+): T[] {
+  const weekOf = (row: T) => {
+    const iso = extractPrimaryIsoDate(row.dateStr);
+    return /^\d{4}-\d{2}-\d{2}$/.test(iso) ? sundayOf(iso) : iso;
+  };
+  const progRank = (row: T) =>
+    typeof row.progressionOrder === 'number'
+      ? row.progressionOrder
+      : typeof row.weekNumber === 'number'
+      ? row.weekNumber
+      : 9999;
+  const sessionRank = (row: T) =>
+    typeof row.sourceAnnualSession === 'number'
+      ? row.sourceAnnualSession
+      : typeof row.sessionNumberInUnit === 'number'
+      ? row.sessionNumberInUnit
+      : typeof row.resourceIndex === 'number'
+      ? row.resourceIndex
+      : 99;
+
+  return [...rows].sort((a, b) => {
+    const weekDiff = weekOf(a).localeCompare(weekOf(b));
+    if (weekDiff !== 0) return weekDiff;
+
+    if (mode === 'progression') {
+      const levelDiff = getLevelOrderRank(a.level) - getLevelOrderRank(b.level);
+      if (levelDiff !== 0) return levelDiff;
+
+      const progDiff = progRank(a) - progRank(b);
+      if (progDiff !== 0) return progDiff;
+
+      const sessDiff = sessionRank(a) - sessionRank(b);
+      if (sessDiff !== 0) return sessDiff;
+
+      const secDiff = compareSectionNatural(a.section, b.section);
+      if (secDiff !== 0) return secDiff;
+
+      const dateDiff = extractPrimaryIsoDate(a.dateStr).localeCompare(extractPrimaryIsoDate(b.dateStr));
+      if (dateDiff !== 0) return dateDiff;
+
+      return timeRank(a.time || '') - timeRank(b.time || '');
+    }
+
+    const dateDiff = extractPrimaryIsoDate(a.dateStr).localeCompare(extractPrimaryIsoDate(b.dateStr));
+    if (dateDiff !== 0) return dateDiff;
+
+    const timeDiff = timeRank(a.time || '') - timeRank(b.time || '');
+    if (timeDiff !== 0) return timeDiff;
+
+    const levelDiff = getLevelOrderRank(a.level) - getLevelOrderRank(b.level);
+    if (levelDiff !== 0) return levelDiff;
+
+    const progDiff = progRank(a) - progRank(b);
+    if (progDiff !== 0) return progDiff;
+
+    const sessDiff = sessionRank(a) - sessionRank(b);
+    if (sessDiff !== 0) return sessDiff;
+
+    return compareSectionNatural(a.section, b.section);
+  });
+}
+
+/** تحديد أحد أول أسبوع فعلي في التدرج السنوي للمستويات المسندة في استعمال الزمن. */
+export function resolveProgressionAlignedStartDate(params: {
+  schoolYear: string;
+  gridRows: TimetableGridRow[];
+  plan?: AnnualPlan;
+}): string {
+  const { schoolYear, gridRows } = params;
+  const plan = params.plan || readAnnualPlan(schoolYear);
+  const assigned = new Set<AnnualLevel>();
+  for (const grid of gridRows) {
+    for (const day of days) {
+      const sec = grid.cells?.[day]?.trim();
+      if (!sec) continue;
+      const lvl = detectLevelFromSection(sec);
+      if (lvl) assigned.add(`${lvl[0]}am` as AnnualLevel);
+    }
+  }
+  const targetLevels = assigned.size > 0 ? [...assigned] : ANNUAL_LEVELS;
+  const firstWeeks: string[] = [];
+  for (const level of targetLevels) {
+    const levelRows = plan.rows[level] || [];
+    for (let i = 0; i < levelRows.length; i++) {
+      const row = levelRows[i];
+      if (row.sourceYear && row.sourceYear !== schoolYear) continue;
+      if (row.isHoliday || row.lessonType === 'holiday') continue;
+      const wk = annualRowWeek(row, i, plan.settingsByLevel[level] || plan.settings);
+      if (wk) {
+        firstWeeks.push(wk);
+        break;
+      }
+    }
+  }
+  if (firstWeeks.length > 0) {
+    firstWeeks.sort();
+    return firstWeeks[0];
+  }
+  const match = String(schoolYear || '').match(/(20\d{2})/);
+  const year = match ? Number(match[1]) : 2026;
+  const sepDate = new Date(year, 8, 20, 12, 0, 0);
+  while (sepDate.getDay() !== 0) sepDate.setDate(sepDate.getDate() + 1);
+  return formatDateToIsoString(sepDate);
+}
+
 /** Match timetable jobs to the two sessions of their actual annual-plan school week. */
 export function generateAnnualLogbookWeek(params: {
   startDate: string; gridRows: TimetableGridRow[]; holidays: HolidayEntry[]; plan: AnnualPlan; schoolYear: string;
@@ -106,6 +248,14 @@ export function generateAnnualLogbookWeek(params: {
       group.push(row);
       byWeek[level].set(key, group);
     });
+    for (const [key, group] of byWeek[level].entries()) {
+      if (group.length > 1) {
+        const teaching = group.filter(r => !r.isHoliday && r.lessonType !== 'holiday');
+        if (teaching.length > 0 && teaching.length < group.length) {
+          byWeek[level].set(key, teaching);
+        }
+      }
+    }
   }
   let week = sundayOf(startDate);
   while (week < end) {
@@ -189,5 +339,5 @@ export function generateAnnualLogbookWeek(params: {
     }
     week = plusDays(week, 7);
   }
-  return { rows, warnings: [...warnings] };
+  return { rows: orderLogbookRowsByProgression(rows, 'progression'), warnings: [...warnings] };
 }

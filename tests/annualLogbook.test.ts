@@ -1,9 +1,17 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { generateAnnualLogbookWeek, readAnnualPlan, annualRowWeek } from '../src/utils/annualLogbook';
+import React from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import {
+  generateAnnualLogbookWeek,
+  readAnnualPlan,
+  annualRowWeek,
+  orderLogbookRowsByProgression,
+  resolveProgressionAlignedStartDate,
+} from '../src/utils/annualLogbook';
 import { annualDistributionVersion } from '../src/utils/annualDistributionMigration';
 import { collectPreservedRows } from '../src/utils/logbookPreservation';
-import type { TimetableGridRow } from '../src/components/DailyLogbook';
+import { DailyLogbook, AUTO_FILLED_TIMETABLE_ROWS, type TimetableGridRow } from '../src/components/DailyLogbook';
 
 const schoolYear = '2026-2027';
 const grid: TimetableGridRow[] = [
@@ -90,3 +98,87 @@ test('synchronization replaces only matching automatic rows and keeps manual wor
   assert.equal(result.some(r => r.id === two.id), false);
   assert.equal(result.length, current.length);
 });
+
+test('orders sessions strictly by annual progressions and resolves merged group date sorting', () => {
+  const plan = readAnnualPlan(schoolYear);
+  const { rows } = generateAnnualLogbookWeek({
+    startDate: '2026-10-11',
+    gridRows: AUTO_FILLED_TIMETABLE_ROWS,
+    holidays: [],
+    plan,
+    schoolYear,
+  });
+  assert.ok(rows.length > 0);
+  // Every section (1م1..1م5) must have Session 1 (حصة جماعية) strictly before Session 2 (الأفواج)
+  for (const sec of ['1م1', '1م2', '1م3', '1م4', '1م5']) {
+    const secRows = rows.filter(r => r.section.startsWith(sec));
+    assert.equal(secRows.length, 2, `Expected 2 progression rows for ${sec}`);
+    assert.deepEqual(secRows.map(r => r.sourceAnnualSession), [1, 2]);
+  }
+
+  // Verify orderLogbookRowsByProgression keeps progression sequence across levels & sessions even if input is scrambled
+  const multiResult = generate('2026-10-11', plan);
+  const reversed = [...multiResult.rows].reverse();
+  const byProgression = orderLogbookRowsByProgression(reversed, 'progression');
+  const levels = byProgression.map(r => r.level);
+  const levelRank = (l: string) => ({ '1م': 1, '2م': 2, '3م': 3, '4م': 4 }[l] ?? 9);
+  for (let i = 1; i < levels.length; i++) {
+    assert.ok(levelRank(levels[i]) >= levelRank(levels[i - 1]), 'Levels must be ordered 1م -> 2م -> 3م -> 4م');
+  }
+
+  // Verify chronological mode never puts "2026-10-11" session 2 ahead of "2026-10-11 (ف1) / 2026-10-12 (ف2)" session 1 on the same day/slot
+  const syntheticPair = [
+    { ...byProgression[0], id: 's2', dateStr: '2026-10-11', time: '08:00 ➔ 09:00', sessionNumberInUnit: 2, sourceAnnualSession: 2 as const },
+    { ...byProgression[0], id: 's1', dateStr: '2026-10-11 (ف1) / 2026-10-12 (ف2)', time: '08:00 ➔ 09:00', sessionNumberInUnit: 1, sourceAnnualSession: 1 as const },
+  ];
+  const chrono = orderLogbookRowsByProgression(syntheticPair, 'chronological');
+  assert.deepEqual(chrono.map(r => r.id), ['s1', 's2']);
+});
+
+test('3am and 4am week-6 (2026-10-25) generates teaching sessions without colliding with adjacent autumn holiday row', () => {
+  const plan = readAnnualPlan(schoolYear);
+  const { rows, warnings } = generate('2026-10-25', plan);
+  const rows3am = rows.filter(r => r.level === '3م');
+  const rows4am = rows.filter(r => r.level === '4م');
+  assert.equal(rows3am.length, 2);
+  assert.equal(rows4am.length, 2);
+  assert.equal(warnings.some(w => w.includes('متعارضة')), false);
+});
+
+test('resolveProgressionAlignedStartDate snaps 1am-only schedule to first active progression week while preserving 2am-4am week 1', () => {
+  const only1am: TimetableGridRow[] = [{ id: '1', time: '08:00 - 09:00', cells: { الأحد: '1م1', الإثنين: '1م1 ف1' } }];
+  const with2am: TimetableGridRow[] = [{ id: '1', time: '08:00 - 09:00', cells: { الأحد: '1م1', الإثنين: '2م1' } }];
+  assert.equal(resolveProgressionAlignedStartDate({ schoolYear, gridRows: only1am }), '2026-09-27');
+  assert.equal(resolveProgressionAlignedStartDate({ schoolYear, gridRows: with2am }), '2026-09-20');
+});
+
+test('DailyLogbook renders Page 1 and Page 2 initially, hides session pages until generation, and omits legacy duplicate sidebar', () => {
+  const html = renderToStaticMarkup(
+    React.createElement(DailyLogbook, {
+      config: {
+        teacherName: 'أستاذ العلوم',
+        schoolName: 'متوسطة الرائد',
+        directorate: 'تيارت',
+        schoolYear,
+        academicLevel: '1am',
+        sections: '1م1',
+      } as any,
+      showToast: () => {},
+    })
+  );
+
+  // 1. Legacy duplicate sidebar (<aside>) and duplicate <header> must NOT exist
+  assert.equal(html.includes('<aside'), false, 'Legacy duplicate sidebar must be removed');
+  assert.equal(html.includes('<header'), false, 'Legacy duplicate header banner must be removed');
+
+  // 2. Page 1 (Intro Cover) and Page 2 (Official Cover + Weekly Timetable) MUST be rendered
+  assert.ok(html.includes('الصفحة التعريفية'), 'Page 1 intro sheet must be visible');
+  assert.ok(html.includes('page-sheet--logbook-cover'), 'Page 2 cover sheet must be visible');
+  assert.ok(html.includes('معلومات الأستاذ(ة) والإسناد التربوي:'), 'Page 2 teacher assignment & timetable cover must be visible');
+
+  // 3. Logbook session sheets (DailyLogSheetTemplate / TealLogSheetTemplate) MUST NOT be rendered before generation
+  assert.equal(html.includes('المحتوى المفاهيمي والأنشطة'), false, 'Session table header must stay hidden before generation');
+  assert.equal(html.includes('page-sheet--logbook-session'), false, 'Session sheets must not render before generation');
+  assert.ok(html.includes('توليد الدفتر'), 'Primary generate button must be visible');
+});
+
