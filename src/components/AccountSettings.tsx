@@ -152,7 +152,7 @@ export const AccountSettings: React.FC<AccountSettingsProps> = ({
       {/* Top Banner */}
       <div className="bg-white rounded-2xl border border-slate-200 p-4 mb-4 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-3">
         <div className="flex items-center gap-3">
-          <div className="w-11 h-11 rounded-xl bg-gradient-to-br from-teal-700 to-emerald-800 text-white flex items-center justify-center shadow-xs shrink-0">
+          <div className="w-11 h-11 rounded-xl bg-gradient-to-br from-emerald-700 to-emerald-800 text-white flex items-center justify-center shadow-xs shrink-0">
             <Settings className="w-5 h-5" />
           </div>
           <div>
@@ -177,7 +177,7 @@ export const AccountSettings: React.FC<AccountSettingsProps> = ({
         <div className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 shadow-xs space-y-4">
           <div className="flex items-center justify-between pb-3 border-b border-gray-100">
             <div className="flex items-center gap-2">
-              <GraduationCap className="w-5 h-5 text-teal-700" />
+              <GraduationCap className="w-5 h-5 text-emerald-700" />
               <h3 className="font-extrabold text-[15px] text-gray-900">
                 المعلومات البيداغوجية الأساسية
               </h3>
@@ -199,7 +199,7 @@ export const AccountSettings: React.FC<AccountSettingsProps> = ({
                 value={formData.teacherName}
                 onChange={(e) => handleChange('teacherName', e.target.value)}
                 placeholder="مثال: الأستاذ(ة) فلان بن فلان"
-                className="w-full border border-gray-300 rounded-xl px-3.5 py-2.5 text-[13px] focus:outline-none focus:border-teal-700 focus:ring-2 focus:ring-teal-700/15 bg-white font-semibold text-gray-900"
+                className="w-full border border-gray-300 rounded-xl px-3.5 py-2.5 text-[13px] focus:outline-none focus:border-emerald-700 focus:ring-2 focus:ring-emerald-700/15 bg-white font-semibold text-gray-900"
               />
             </div>
 
@@ -214,7 +214,7 @@ export const AccountSettings: React.FC<AccountSettingsProps> = ({
                 value={formData.schoolName}
                 onChange={(e) => handleChange('schoolName', e.target.value)}
                 placeholder="متوسطة الشهيد ..."
-                className="w-full border border-gray-300 rounded-xl px-3.5 py-2.5 text-[13px] focus:outline-none focus:border-teal-700 focus:ring-2 focus:ring-teal-700/15 bg-white font-semibold text-gray-900"
+                className="w-full border border-gray-300 rounded-xl px-3.5 py-2.5 text-[13px] focus:outline-none focus:border-emerald-700 focus:ring-2 focus:ring-emerald-700/15 bg-white font-semibold text-gray-900"
               />
             </div>
 
@@ -229,7 +229,7 @@ export const AccountSettings: React.FC<AccountSettingsProps> = ({
                 value={formData.directorate}
                 onChange={(e) => handleChange('directorate', e.target.value)}
                 placeholder="مديرية التربية لولاية ..."
-                className="w-full border border-gray-300 rounded-xl px-3.5 py-2.5 text-[13px] focus:outline-none focus:border-teal-700 focus:ring-2 focus:ring-teal-700/15 bg-white font-semibold text-gray-900"
+                className="w-full border border-gray-300 rounded-xl px-3.5 py-2.5 text-[13px] focus:outline-none focus:border-emerald-700 focus:ring-2 focus:ring-emerald-700/15 bg-white font-semibold text-gray-900"
               />
             </div>
 
@@ -241,7 +241,7 @@ export const AccountSettings: React.FC<AccountSettingsProps> = ({
               <select
                 value={formData.teacherGrade || 'أستاذ التعليم المتوسط'}
                 onChange={(e) => handleChange('teacherGrade', e.target.value)}
-                className="w-full border border-gray-300 rounded-xl px-3.5 py-2.5 text-[13px] focus:outline-none focus:border-teal-700 bg-white font-medium text-gray-900"
+                className="w-full border border-gray-300 rounded-xl px-3.5 py-2.5 text-[13px] focus:outline-none focus:border-emerald-700 bg-white font-medium text-gray-900"
               >
                 <option value="أستاذ التعليم المتوسط">أستاذ التعليم المتوسط</option>
                 <option value="أستاذ رئيسي للتعليم المتوسط">أستاذ رئيسي للتعليم المتوسط</option>
@@ -256,7 +256,7 @@ export const AccountSettings: React.FC<AccountSettingsProps> = ({
                 <label className="block text-[12.5px] font-bold text-gray-700">
                   الأقسام والأفواج المسندة (تُنقل آلياً للدفتر اليومي)
                 </label>
-                <span className="text-[11px] text-teal-700 font-bold">
+                <span className="text-[11px] text-emerald-700 font-bold">
                   افصل بين الأقسام بفاصلة (،)
                 </span>
               </div>
@@ -265,7 +265,7 @@ export const AccountSettings: React.FC<AccountSettingsProps> = ({
                 value={formData.assignedClasses ? formData.assignedClasses.join('، ') : ''}
                 onChange={(e) => handleClassesChange(e.target.value)}
                 placeholder="مثال: 4 م 1، 4 م 2، 3 م 1، 2 م 2، 1 م 1"
-                className="w-full border border-gray-300 rounded-xl px-3.5 py-2.5 text-[13px] focus:outline-none focus:border-teal-700 focus:ring-2 focus:ring-teal-700/15 bg-white font-medium text-gray-900"
+                className="w-full border border-gray-300 rounded-xl px-3.5 py-2.5 text-[13px] focus:outline-none focus:border-emerald-700 focus:ring-2 focus:ring-emerald-700/15 bg-white font-medium text-gray-900"
               />
               {formData.assignedClasses && formData.assignedClasses.length > 0 && (
                 <div className="flex flex-wrap items-center gap-1.5 mt-2">
@@ -273,7 +273,7 @@ export const AccountSettings: React.FC<AccountSettingsProps> = ({
                   {formData.assignedClasses.map((cls) => (
                     <span
                       key={cls}
-                      className="px-2 py-0.5 rounded-lg bg-teal-50 border border-teal-200 text-teal-800 text-[11.5px] font-black"
+                      className="px-2 py-0.5 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-800 text-[11.5px] font-black"
                     >
                       {cls}
                     </span>
@@ -294,7 +294,7 @@ export const AccountSettings: React.FC<AccountSettingsProps> = ({
                   max={30}
                   value={formData.weeklyHours || 18}
                   onChange={(e) => handleChange('weeklyHours', parseInt(e.target.value) || 18)}
-                  className="w-full border border-gray-300 rounded-xl px-3.5 py-2.5 text-[13px] focus:outline-none focus:border-teal-700 bg-white font-bold text-gray-900 pl-12"
+                  className="w-full border border-gray-300 rounded-xl px-3.5 py-2.5 text-[13px] focus:outline-none focus:border-emerald-700 bg-white font-bold text-gray-900 pl-12"
                 />
                 <span className="absolute left-3.5 top-2.5 text-[12px] text-gray-500 font-bold">
                   ساعة/أسبوع
@@ -312,7 +312,7 @@ export const AccountSettings: React.FC<AccountSettingsProps> = ({
                 value={formData.schoolYear}
                 onChange={(e) => handleChange('schoolYear', e.target.value)}
                 placeholder="2025 - 2026"
-                className="w-full border border-gray-300 rounded-xl px-3.5 py-2.5 text-[13px] focus:outline-none focus:border-teal-700 bg-white font-medium text-gray-900"
+                className="w-full border border-gray-300 rounded-xl px-3.5 py-2.5 text-[13px] focus:outline-none focus:border-emerald-700 bg-white font-medium text-gray-900"
               />
             </div>
 
@@ -326,7 +326,7 @@ export const AccountSettings: React.FC<AccountSettingsProps> = ({
                 value={formData.principalName || ''}
                 onChange={(e) => handleChange('principalName', e.target.value)}
                 placeholder="اسم ولقب مدير المؤسسة"
-                className="w-full border border-gray-300 rounded-xl px-3.5 py-2.5 text-[13px] focus:outline-none focus:border-teal-700 bg-white font-medium text-gray-900"
+                className="w-full border border-gray-300 rounded-xl px-3.5 py-2.5 text-[13px] focus:outline-none focus:border-emerald-700 bg-white font-medium text-gray-900"
               />
             </div>
 
@@ -340,7 +340,7 @@ export const AccountSettings: React.FC<AccountSettingsProps> = ({
                 value={formData.inspectorName || ''}
                 onChange={(e) => handleChange('inspectorName', e.target.value)}
                 placeholder="اسم ولقب مفتش المقاطعة"
-                className="w-full border border-gray-300 rounded-xl px-3.5 py-2.5 text-[13px] focus:outline-none focus:border-teal-700 bg-white font-medium text-gray-900"
+                className="w-full border border-gray-300 rounded-xl px-3.5 py-2.5 text-[13px] focus:outline-none focus:border-emerald-700 bg-white font-medium text-gray-900"
               />
             </div>
           </div>
@@ -350,7 +350,7 @@ export const AccountSettings: React.FC<AccountSettingsProps> = ({
         <div className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 shadow-xs space-y-4">
           <div className="flex items-center justify-between pb-2.5 border-b border-slate-100">
             <div className="flex items-center gap-2">
-              <Stamp className="w-5 h-5 text-teal-700 shrink-0" />
+              <Stamp className="w-5 h-5 text-emerald-700 shrink-0" />
               <div>
                 <h3 className="font-extrabold text-[15px] text-slate-900">
                   الختم الرسمي وتوقيع الأستاذ
@@ -373,7 +373,7 @@ export const AccountSettings: React.FC<AccountSettingsProps> = ({
                 />
               </div>
               <div className="text-[11.5px] font-bold text-slate-700">
-                معاينة الختم باسم: <span className="text-teal-800">{formData.teacherName || '—'}</span>
+                معاينة الختم باسم: <span className="text-emerald-800">{formData.teacherName || '—'}</span>
               </div>
             </div>
 
@@ -599,7 +599,7 @@ export const AccountSettings: React.FC<AccountSettingsProps> = ({
             )}
             <button
               type="submit"
-              className="inline-flex items-center gap-2 px-6 py-2.5 rounded-xl bg-teal-800 hover:bg-teal-900 text-white text-[13px] font-black transition shadow-sm cursor-pointer"
+              className="inline-flex items-center gap-2 px-6 py-2.5 rounded-xl bg-emerald-800 hover:bg-emerald-900 text-white text-[13px] font-black transition shadow-sm cursor-pointer"
             >
               <Save className="w-4 h-4" />
               <span>حفظ وتطبيق على كافة المنصة</span>

@@ -39,9 +39,9 @@ interface PlatformNavigationDrawerProps {
 const rowBase =
   "group w-full flex items-center justify-between gap-2 rounded-xl px-2.5 py-2 text-[12px] font-bold transition cursor-pointer border";
 const rowIdle =
-  "border-transparent text-[#334842] hover:bg-white hover:border-[#e2e8e5]";
+  "border-transparent text-[#33425a] hover:bg-white hover:border-[#e2e8f0]";
 const rowActive =
-  "bg-white border-[#cfe3dc] text-[#0a5f51] shadow-[0_6px_18px_-16px_rgba(11,31,28,0.8)]";
+  "bg-white border-[#cfe0f5] text-[#1a5aa8] shadow-[0_6px_18px_-16px_rgba(21, 35, 68,0.8)]";
 
 export const PlatformNavigationDrawer: React.FC<
   PlatformNavigationDrawerProps
@@ -64,7 +64,7 @@ export const PlatformNavigationDrawer: React.FC<
       id: "1am",
       title: "السنة الأولى متوسط",
       code: "1AM",
-      icon: <Sprout className="w-4 h-4 text-[#0e7a68]" />,
+      icon: <Sprout className="w-4 h-4 text-[#1f6fc9]" />,
     },
     {
       id: "2am",
@@ -94,7 +94,7 @@ export const PlatformNavigationDrawer: React.FC<
   const GroupLabel: React.FC<{ children: React.ReactNode }> = ({
     children,
   }) => (
-    <div className="px-2 pb-1.5 text-[10px] font-extrabold uppercase tracking-[0.12em] text-[#8fa39d]">
+    <div className="px-2 pb-1.5 text-[10px] font-extrabold uppercase tracking-[0.12em] text-[#8d9bb0]">
       {children}
     </div>
   );
@@ -259,21 +259,21 @@ export const PlatformNavigationDrawer: React.FC<
   return (
     <div
       id="platform-nav-drawer"
-      className="fixed inset-0 z-50 flex justify-start overflow-hidden bg-[#04110e]/55 backdrop-blur-[3px] animate-in fade-in duration-200"
+      className="fixed inset-0 z-50 flex justify-start overflow-hidden bg-[#0b1630]/55 backdrop-blur-[3px] animate-in fade-in duration-200"
       onClick={onClose}
     >
       <div
-        className="flex h-full w-full max-w-[336px] flex-col border-l border-[#0b1f1c]/10 bg-[#f6f9f8] shadow-2xl animate-in slide-in-from-right-4 duration-200"
+        className="flex h-full w-full max-w-[336px] flex-col border-l border-[#152344]/10 bg-[#f5f8fc] shadow-2xl animate-in slide-in-from-right-4 duration-200"
         onClick={(e) => e.stopPropagation()}
       >
         {/* ترويسة اللوحة */}
-        <div className="relative overflow-hidden bg-[#0b1f1c] px-4 pb-4 pt-4 text-white">
+        <div className="relative overflow-hidden bg-[#152344] px-4 pb-4 pt-4 text-white">
           <div
             className="pointer-events-none absolute inset-0 opacity-70"
             aria-hidden="true"
             style={{
               background:
-                "radial-gradient(120% 120% at 100% 0%, rgba(18,160,138,.45), transparent 60%), radial-gradient(90% 90% at 0% 100%, rgba(226,190,99,.18), transparent 60%)",
+                "radial-gradient(120% 120% at 100% 0%, rgba(59, 143, 230,.45), transparent 60%), radial-gradient(90% 90% at 0% 100%, rgba(226,190,99,.18), transparent 60%)",
             }}
           />
           <div className="relative flex items-center justify-between gap-2">
@@ -360,7 +360,7 @@ export const PlatformNavigationDrawer: React.FC<
                   <span className="truncate">{lvl.title}</span>
                 </span>
                 <span className="flex items-center gap-1.5 shrink-0">
-                  <span className="rounded-md border border-[#e2e8e5] bg-white px-1.5 py-0.5 text-[9px] font-extrabold tabular-nums text-[#7b8d88]">
+                  <span className="rounded-md border border-[#e2e8f0] bg-white px-1.5 py-0.5 text-[9px] font-extrabold tabular-nums text-[#7b889c]">
                     {lvl.code}
                   </span>
                   <ChevronLeft className="w-4 h-4 opacity-40" />
@@ -369,7 +369,7 @@ export const PlatformNavigationDrawer: React.FC<
             ))}
           </div>
 
-          <div className="space-y-1 border-t border-[#e2e8e5] pt-3">
+          <div className="space-y-1 border-t border-[#e2e8f0] pt-3">
             <GroupLabel>التنظيم المدرسي والموارد</GroupLabel>
 
             <button
@@ -378,7 +378,7 @@ export const PlatformNavigationDrawer: React.FC<
               className={`${rowBase} ${activeSection === "logbook" ? rowActive : rowIdle}`}
             >
               <span className="flex items-center gap-2.5">
-                <BookOpenCheck className="w-4 h-4 text-[#0e7a68]" />
+                <BookOpenCheck className="w-4 h-4 text-[#1f6fc9]" />
                 <span>الدفتر الرقمي ودفتر النصوص</span>
               </span>
               <ChevronLeft className="w-4 h-4 opacity-40" />
@@ -414,7 +414,7 @@ export const PlatformNavigationDrawer: React.FC<
             </button>
           </div>
 
-          <div className="space-y-1 border-t border-[#e2e8e5] pt-3">
+          <div className="space-y-1 border-t border-[#e2e8f0] pt-3">
             <GroupLabel>التقويم والمساعد الذكي</GroupLabel>
 
             <button
@@ -423,11 +423,11 @@ export const PlatformNavigationDrawer: React.FC<
               className={`${rowBase} ${activeSection === "assessment" ? rowActive : rowIdle}`}
             >
               <span className="flex items-center gap-2.5">
-                <ClipboardCheck className="w-4 h-4 text-[#0e7a68]" />
+                <ClipboardCheck className="w-4 h-4 text-[#1f6fc9]" />
                 <span>التقويم</span>
               </span>
               <span className="flex items-center gap-1.5 shrink-0">
-                <span className="rounded-md border border-[#e2e8e5] bg-white px-1.5 py-0.5 text-[8.5px] font-extrabold text-[#7b8d88]">
+                <span className="rounded-md border border-[#e2e8f0] bg-white px-1.5 py-0.5 text-[8.5px] font-extrabold text-[#7b889c]">
                   اختبارات · نتائج
                 </span>
                 <ChevronLeft className="w-4 h-4 opacity-40" />
@@ -444,7 +444,7 @@ export const PlatformNavigationDrawer: React.FC<
                 <span>المساعد الذكي</span>
               </span>
               <span className="flex items-center gap-1.5 shrink-0">
-                <span className="rounded-md border border-[#e2e8e5] bg-white px-1.5 py-0.5 text-[8.5px] font-extrabold text-[#7b8d88]">
+                <span className="rounded-md border border-[#e2e8f0] bg-white px-1.5 py-0.5 text-[8.5px] font-extrabold text-[#7b889c]">
                   بحث · ملفات
                 </span>
                 <ChevronLeft className="w-4 h-4 opacity-40" />
@@ -452,7 +452,7 @@ export const PlatformNavigationDrawer: React.FC<
             </button>
           </div>
 
-          <div className="space-y-1 border-t border-[#e2e8e5] pt-3">
+          <div className="space-y-1 border-t border-[#e2e8f0] pt-3">
             <GroupLabel>إدارة الأستاذ والدعم</GroupLabel>
 
             <button
@@ -474,7 +474,7 @@ export const PlatformNavigationDrawer: React.FC<
                   onClose();
                   onOpenInfoModal("about");
                 }}
-                className="flex cursor-pointer flex-col items-center justify-center gap-1 rounded-xl border border-[#e2e8e5] bg-white p-2 text-[10.5px] font-bold text-[#334842] transition hover:border-[#0e7a68]/35 hover:text-[#0a5f51]"
+                className="flex cursor-pointer flex-col items-center justify-center gap-1 rounded-xl border border-[#e2e8f0] bg-white p-2 text-[10.5px] font-bold text-[#33425a] transition hover:border-[#1f6fc9]/35 hover:text-[#1a5aa8]"
               >
                 <Info className="w-3.5 h-3.5 text-[#0d6f8f]" />
                 <span>حول المنصة</span>
@@ -485,9 +485,9 @@ export const PlatformNavigationDrawer: React.FC<
                   onClose();
                   onOpenInfoModal("guide");
                 }}
-                className="flex cursor-pointer flex-col items-center justify-center gap-1 rounded-xl border border-[#e2e8e5] bg-white p-2 text-[10.5px] font-bold text-[#334842] transition hover:border-[#0e7a68]/35 hover:text-[#0a5f51]"
+                className="flex cursor-pointer flex-col items-center justify-center gap-1 rounded-xl border border-[#e2e8f0] bg-white p-2 text-[10.5px] font-bold text-[#33425a] transition hover:border-[#1f6fc9]/35 hover:text-[#1a5aa8]"
               >
-                <HelpCircle className="w-3.5 h-3.5 text-[#0e7a68]" />
+                <HelpCircle className="w-3.5 h-3.5 text-[#1f6fc9]" />
                 <span>الدليل</span>
               </button>
               <button
@@ -496,18 +496,18 @@ export const PlatformNavigationDrawer: React.FC<
                   onClose();
                   onOpenInfoModal("contact");
                 }}
-                className="flex cursor-pointer flex-col items-center justify-center gap-1 rounded-xl border border-[#e2e8e5] bg-white p-2 text-[10.5px] font-bold text-[#334842] transition hover:border-[#0e7a68]/35 hover:text-[#0a5f51]"
+                className="flex cursor-pointer flex-col items-center justify-center gap-1 rounded-xl border border-[#e2e8f0] bg-white p-2 text-[10.5px] font-bold text-[#33425a] transition hover:border-[#1f6fc9]/35 hover:text-[#1a5aa8]"
               >
-                <Mail className="w-3.5 h-3.5 text-[#7b8d88]" />
+                <Mail className="w-3.5 h-3.5 text-[#7b889c]" />
                 <span>تواصل</span>
               </button>
             </div>
           </div>
         </div>
 
-        <div className="border-t border-[#e2e8e5] bg-white px-4 py-2.5 text-center text-[10.5px] text-[#7b8d88]">
+        <div className="border-t border-[#e2e8f0] bg-white px-4 py-2.5 text-center text-[10.5px] text-[#7b889c]">
           تصميم وتطوير:{" "}
-          <strong className="text-[#0b1f1c]">الأستاذ بغداد الطيب</strong>
+          <strong className="text-[#152344]">الأستاذ بغداد الطيب</strong>
         </div>
       </div>
     </div>

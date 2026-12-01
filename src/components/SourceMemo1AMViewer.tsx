@@ -283,13 +283,13 @@ export const SourceMemo1AMViewer: React.FC<Props> = ({
   <title>مذكرات السنة الأولى متوسط كاملة — الأرشيف العلمي الرقمي</title>
   <style>
     body { font-family: system-ui, -apple-system, sans-serif; line-height: 1.7; padding: 24px; color: #0f172a; background: #fff; }
-    h1, h2, h3, h4 { color: #064e3b; margin-top: 1.2em; }
+    h1, h2, h3, h4 { color: #164b8b; margin-top: 1.2em; }
     .memo-card { border: 1px solid #cbd5e1; border-radius: 10px; padding: 20px; margin-bottom: 24px; page-break-inside: avoid; }
     .badge { display: inline-block; padding: 3px 8px; border-radius: 4px; font-size: 12px; font-weight: bold; background: #e2e8f0; margin-left: 6px; }
     table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 13px; }
     th, td { border: 1px solid #94a3b8; padding: 8px; text-align: right; }
-    th { background: #ecfdf5; }
-    .activity-box { background: #f8fafc; border-right: 4px solid #0284c7; padding: 12px; margin: 10px 0; border-radius: 4px; }
+    th { background: #ecf4fd; }
+    .activity-box { background: #f8fafc; border-right: 4px solid #1f6fc9; padding: 12px; margin: 10px 0; border-radius: 4px; }
   </style>
 </head>
 <body>
@@ -531,7 +531,7 @@ export const SourceMemo1AMViewer: React.FC<Props> = ({
               <button
                 type="button"
                 onClick={handleExportJson}
-                className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-teal-700 hover:bg-teal-800 text-white text-xs font-black shadow-xs transition cursor-pointer"
+                className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-black shadow-xs transition cursor-pointer"
               >
                 <FileJson className="w-3.5 h-3.5" />
                 <span>تصدير JSON</span>

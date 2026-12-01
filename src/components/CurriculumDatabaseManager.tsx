@@ -35,7 +35,7 @@ const newLesson = (level: LessonMemo['level']): LessonMemo => ({
 const clone = <T,>(v: T): T => JSON.parse(JSON.stringify(v));
 
 const inputClass =
-  'w-full rounded-xl border border-[#e2e8e5] bg-white px-3 py-2 text-[12px] font-medium text-[#0b1f1c] outline-none transition focus:border-[#0e7a68] focus:ring-2 focus:ring-[#0e7a68]/15';
+  'w-full rounded-xl border border-[#e2e8f0] bg-white px-3 py-2 text-[12px] font-medium text-[#152344] outline-none transition focus:border-[#1f6fc9] focus:ring-2 focus:ring-[#1f6fc9]/15';
 
 export const CurriculumDatabaseManager: React.FC<Props> = ({ lessons, setLessons, showToast }) => {
   const [level, setLevel] = useState<LessonMemo['level']>('1am');
@@ -121,7 +121,7 @@ export const CurriculumDatabaseManager: React.FC<Props> = ({ lessons, setLessons
 
   const field = (key: keyof LessonMemo, label: string) => (
     <label className="block" key={String(key)}>
-      <span className="mb-1 block text-[11px] font-bold text-[#5c6f6a]">{label}</span>
+      <span className="mb-1 block text-[11px] font-bold text-[#5c6b80]">{label}</span>
       <textarea
         value={String(editing?.[key] ?? '')}
         onChange={e => editing && setEditing({ ...editing, [key]: e.target.value } as LessonMemo)}
@@ -131,7 +131,7 @@ export const CurriculumDatabaseManager: React.FC<Props> = ({ lessons, setLessons
   );
 
   const stats = [
-    { id: 'records', label: 'السجلات', value: lessons.length, icon: Database, tint: '#eef5f2', ink: '#0a5f51' },
+    { id: 'records', label: 'السجلات', value: lessons.length, icon: Database, tint: '#eef4fb', ink: '#1a5aa8' },
     { id: 'custom', label: 'مضاف / معدّل', value: diagnostics.custom, icon: Sparkles, tint: '#f7f2e2', ink: '#8a6a14' },
     { id: 'dupes', label: 'تكرارات محتملة', value: diagnostics.duplicates, icon: AlertTriangle, tint: '#fbeeee', ink: '#a33b3b' },
     { id: 'empty', label: 'بدون نشاط', value: diagnostics.emptyActivities, icon: ListChecks, tint: '#eef2f5', ink: '#3f5a6b' },
@@ -150,7 +150,7 @@ export const CurriculumDatabaseManager: React.FC<Props> = ({ lessons, setLessons
               </span>
               <div>
                 <span className="snv-kicker">قاعدة العمل</span>
-                <h1 className="text-base font-extrabold text-[#0b1f1c] sm:text-lg">
+                <h1 className="text-base font-extrabold text-[#152344] sm:text-lg">
                   إدارة قاعدة البيانات والموارد التعليمية
                 </h1>
               </div>
@@ -160,7 +160,7 @@ export const CurriculumDatabaseManager: React.FC<Props> = ({ lessons, setLessons
               <button
                 type="button"
                 onClick={handleNewDatabase}
-                className="snv-btn !bg-[#0e7a68] !px-3.5 !py-2 !text-[11.5px] !text-white hover:!brightness-110"
+                className="snv-btn !bg-[#1f6fc9] !px-3.5 !py-2 !text-[11.5px] !text-white hover:!brightness-110"
               >
                 <Plus className="h-4 w-4" aria-hidden="true" />
                 <span>قاعدة بيانات جديدة</span>
@@ -168,7 +168,7 @@ export const CurriculumDatabaseManager: React.FC<Props> = ({ lessons, setLessons
               <button
                 type="button"
                 onClick={exportDb}
-                className="inline-flex cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-xl border border-[#e2e8e5] bg-white px-3.5 py-2 text-[11.5px] font-bold text-[#334842] transition hover:border-[#0e7a68]/35 hover:text-[#0a5f51]"
+                className="inline-flex cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-xl border border-[#e2e8f0] bg-white px-3.5 py-2 text-[11.5px] font-bold text-[#33425a] transition hover:border-[#1f6fc9]/35 hover:text-[#1a5aa8]"
               >
                 <Download className="h-4 w-4" aria-hidden="true" />
                 <span>تصدير JSON</span>
@@ -180,12 +180,12 @@ export const CurriculumDatabaseManager: React.FC<Props> = ({ lessons, setLessons
             {stats.map(({ id, label, value, icon: Icon, tint, ink }) => (
               <div
                 key={id}
-                className="flex items-center justify-between gap-2 rounded-xl border border-[#e2e8e5] px-3 py-2.5"
+                className="flex items-center justify-between gap-2 rounded-xl border border-[#e2e8f0] px-3 py-2.5"
                 style={{ backgroundColor: tint }}
               >
                 <div>
                   <div className="text-[10.5px] font-bold" style={{ color: ink }}>{label}</div>
-                  <div className="text-lg font-extrabold tabular-nums text-[#0b1f1c]">{value}</div>
+                  <div className="text-lg font-extrabold tabular-nums text-[#152344]">{value}</div>
                 </div>
                 <Icon className="h-4 w-4 opacity-50" style={{ color: ink }} aria-hidden="true" />
               </div>
@@ -196,15 +196,15 @@ export const CurriculumDatabaseManager: React.FC<Props> = ({ lessons, setLessons
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-[340px_minmax(0,1fr)]">
           {/* قائمة السجلات */}
           <section className="snv-service-panel !gap-0 overflow-hidden !p-0">
-            <div className="space-y-2.5 border-b border-[#eef2f0] p-3">
-              <div className="grid grid-cols-4 gap-1 rounded-xl border border-[#e2e8e5] bg-[#f4f7f6] p-1">
+            <div className="space-y-2.5 border-b border-[#eef2f8] p-3">
+              <div className="grid grid-cols-4 gap-1 rounded-xl border border-[#e2e8f0] bg-[#f4f7f6] p-1">
                 {(['1am', '2am', '3am', '4am'] as LessonMemo['level'][]).map(l => (
                   <button
                     key={l}
                     type="button"
                     onClick={() => { setLevel(l); setEditing(null); setSelectedKey(''); }}
                     className={`cursor-pointer rounded-lg py-1.5 text-[11px] font-extrabold tabular-nums transition ${
-                      level === l ? 'bg-[#0e7a68] text-white shadow-sm' : 'text-[#5c6f6a] hover:bg-white'
+                      level === l ? 'bg-[#1f6fc9] text-white shadow-sm' : 'text-[#5c6b80] hover:bg-white'
                     }`}
                   >
                     {l.toUpperCase()}
@@ -213,7 +213,7 @@ export const CurriculumDatabaseManager: React.FC<Props> = ({ lessons, setLessons
               </div>
 
               <div className="relative">
-                <Search className="pointer-events-none absolute right-3 top-2.5 h-4 w-4 text-[#9db3ad]" aria-hidden="true" />
+                <Search className="pointer-events-none absolute right-3 top-2.5 h-4 w-4 text-[#9daabd]" aria-hidden="true" />
                 <input
                   value={query}
                   onChange={e => setQuery(e.target.value)}
@@ -222,7 +222,7 @@ export const CurriculumDatabaseManager: React.FC<Props> = ({ lessons, setLessons
                 />
               </div>
 
-              <div className="flex items-center justify-between px-1 text-[10.5px] font-bold text-[#7b8d88]">
+              <div className="flex items-center justify-between px-1 text-[10.5px] font-bold text-[#7b889c]">
                 <span>{LABELS[level]}</span>
                 <span className="tabular-nums">{list.length} سجل</span>
               </div>
@@ -230,7 +230,7 @@ export const CurriculumDatabaseManager: React.FC<Props> = ({ lessons, setLessons
 
             <div className="max-h-[560px] overflow-y-auto p-2">
               {list.length === 0 ? (
-                <div className="px-4 py-10 text-center text-[11.5px] font-bold text-[#8fa39d]">
+                <div className="px-4 py-10 text-center text-[11.5px] font-bold text-[#8d9bb0]">
                   لا توجد سجلات مطابقة في هذه السنة.
                 </div>
               ) : list.map(l => {
@@ -240,17 +240,17 @@ export const CurriculumDatabaseManager: React.FC<Props> = ({ lessons, setLessons
                   <div
                     key={key}
                     className={`mb-1 flex items-start gap-1 rounded-xl border px-2 py-2 transition ${
-                      isActive ? 'border-[#0e7a68]/40 bg-[#eef5f2]' : 'border-transparent hover:bg-[#f6faf8]'
+                      isActive ? 'border-[#1f6fc9]/40 bg-[#eef4fb]' : 'border-transparent hover:bg-[#f5f9fe]'
                     }`}
                   >
                     <button type="button" className="w-full cursor-pointer text-right" onClick={() => open(l)}>
-                      <div className="text-[10px] text-[#9db3ad] tabular-nums">
+                      <div className="text-[10px] text-[#9daabd] tabular-nums">
                         مذكرة {l.memoNumber || '—'} • {l.maqta || 'بدون مقطع'}
                       </div>
-                      <div className="mt-0.5 text-[12px] font-extrabold text-[#0b1f1c]">
+                      <div className="mt-0.5 text-[12px] font-extrabold text-[#152344]">
                         {l.ta3alom || 'تعلم مورد بدون عنوان'}
                       </div>
-                      <div className="mt-0.5 text-[10px] text-[#7b8d88]">
+                      <div className="mt-0.5 text-[10px] text-[#7b889c]">
                         {l.anshita.length} نشاط • {l.sourceOfficial ? 'مصدر رسمي' : 'مضاف/معدل'}
                       </div>
                     </button>
@@ -268,11 +268,11 @@ export const CurriculumDatabaseManager: React.FC<Props> = ({ lessons, setLessons
               })}
             </div>
 
-            <div className="border-t border-[#eef2f0] p-2.5">
+            <div className="border-t border-[#eef2f8] p-2.5">
               <button
                 type="button"
                 onClick={add}
-                className="inline-flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-xl bg-[#0e7a68] py-2.5 text-[11.5px] font-extrabold text-white transition hover:brightness-110"
+                className="inline-flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-xl bg-[#1f6fc9] py-2.5 text-[11.5px] font-extrabold text-white transition hover:brightness-110"
               >
                 <Plus className="h-4 w-4" aria-hidden="true" />
                 إضافة تعلم مورد
@@ -283,25 +283,25 @@ export const CurriculumDatabaseManager: React.FC<Props> = ({ lessons, setLessons
           {/* محرر السجل */}
           <section className="snv-service-panel !p-4 sm:!p-5">
             {!editing ? (
-              <div className="flex min-h-[460px] flex-col items-center justify-center text-center text-[#9db3ad]">
-                <span className="mb-3 grid h-14 w-14 place-items-center rounded-2xl bg-[#eef5f2] text-[#0e7a68]">
+              <div className="flex min-h-[460px] flex-col items-center justify-center text-center text-[#9daabd]">
+                <span className="mb-3 grid h-14 w-14 place-items-center rounded-2xl bg-[#eef4fb] text-[#1f6fc9]">
                   <Edit3 className="h-6 w-6" aria-hidden="true" />
                 </span>
-                <p className="text-[13px] font-extrabold text-[#334842]">اختر سجلًا لتعديله</p>
+                <p className="text-[13px] font-extrabold text-[#33425a]">اختر سجلًا لتعديله</p>
                 <p className="mt-1 max-w-xs text-[11.5px] leading-relaxed">
                   يمكن تعديل الحقول والأنشطة وإضافة أو حذف الأنشطة، ثم الحفظ في قاعدة العمل.
                 </p>
               </div>
             ) : (
               <div>
-                <div className="mb-4 flex flex-wrap items-start justify-between gap-2 border-b border-[#eef2f0] pb-3">
+                <div className="mb-4 flex flex-wrap items-start justify-between gap-2 border-b border-[#eef2f8] pb-3">
                   <div className="flex items-start gap-2.5">
                     <span className="snv-icon-tile !h-9 !w-9">
                       <Layers className="h-4 w-4" aria-hidden="true" />
                     </span>
                     <div>
-                      <h2 className="text-[13.5px] font-extrabold text-[#0b1f1c]">تعديل قاعدة البيانات</h2>
-                      <p className="text-[10.5px] text-[#7b8d88]">
+                      <h2 className="text-[13.5px] font-extrabold text-[#152344]">تعديل قاعدة البيانات</h2>
+                      <p className="text-[10.5px] text-[#7b889c]">
                         {LABELS[editing.level]} • {editing.sourceOfficial ? 'مرتبط بالمصدر الرسمي' : 'سجل عمل'}
                       </p>
                     </div>
@@ -310,7 +310,7 @@ export const CurriculumDatabaseManager: React.FC<Props> = ({ lessons, setLessons
                     <button
                       type="button"
                       onClick={() => setEditing(null)}
-                      className="inline-flex cursor-pointer items-center gap-1 rounded-xl border border-[#e2e8e5] bg-white px-3 py-2 text-[11.5px] font-bold text-[#5c6f6a] transition hover:bg-[#f6faf8]"
+                      className="inline-flex cursor-pointer items-center gap-1 rounded-xl border border-[#e2e8f0] bg-white px-3 py-2 text-[11.5px] font-bold text-[#5c6b80] transition hover:bg-[#f5f9fe]"
                     >
                       <X className="h-3.5 w-3.5" aria-hidden="true" />
                       إلغاء
@@ -318,7 +318,7 @@ export const CurriculumDatabaseManager: React.FC<Props> = ({ lessons, setLessons
                     <button
                       type="button"
                       onClick={save}
-                      className="inline-flex cursor-pointer items-center gap-1 rounded-xl bg-[#0e7a68] px-3.5 py-2 text-[11.5px] font-extrabold text-white transition hover:brightness-110"
+                      className="inline-flex cursor-pointer items-center gap-1 rounded-xl bg-[#1f6fc9] px-3.5 py-2 text-[11.5px] font-extrabold text-white transition hover:brightness-110"
                     >
                       <Save className="h-3.5 w-3.5" aria-hidden="true" />
                       حفظ
@@ -333,15 +333,15 @@ export const CurriculumDatabaseManager: React.FC<Props> = ({ lessons, setLessons
                   {field('irsae', 'إرساء الموارد')}{field('taqwim', 'التقويم')}
                 </div>
 
-                <div className="mt-5 border-t border-[#eef2f0] pt-4">
+                <div className="mt-5 border-t border-[#eef2f8] pt-4">
                   <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-                    <h3 className="text-[12.5px] font-extrabold text-[#0b1f1c]">
-                      الأنشطة <span className="tabular-nums text-[#7b8d88]">({editing.anshita.length})</span>
+                    <h3 className="text-[12.5px] font-extrabold text-[#152344]">
+                      الأنشطة <span className="tabular-nums text-[#7b889c]">({editing.anshita.length})</span>
                     </h3>
                     <button
                       type="button"
                       onClick={() => setEditing({ ...editing, anshita: [...editing.anshita, newActivity()] })}
-                      className="inline-flex cursor-pointer items-center gap-1 rounded-xl border border-[#cfe3dc] bg-[#eef5f2] px-3 py-1.5 text-[11px] font-extrabold text-[#0a5f51] transition hover:bg-[#e3efe9]"
+                      className="inline-flex cursor-pointer items-center gap-1 rounded-xl border border-[#cfe0f5] bg-[#eef4fb] px-3 py-1.5 text-[11px] font-extrabold text-[#1a5aa8] transition hover:bg-[#e3e9ef]"
                     >
                       <Plus className="h-3.5 w-3.5" aria-hidden="true" />
                       إضافة نشاط
@@ -350,9 +350,9 @@ export const CurriculumDatabaseManager: React.FC<Props> = ({ lessons, setLessons
 
                   <div className="space-y-3">
                     {editing.anshita.map((a, i) => (
-                      <div key={i} className="rounded-xl border border-[#e2e8e5] bg-[#f9fbfa] p-3.5">
+                      <div key={i} className="rounded-xl border border-[#e2e8f0] bg-[#f9fbfe] p-3.5">
                         <div className="mb-2.5 flex items-center justify-between gap-2">
-                          <span className="rounded-md bg-white px-2 py-0.5 text-[10.5px] font-extrabold tabular-nums text-[#334842] border border-[#e2e8e5]">
+                          <span className="rounded-md bg-white px-2 py-0.5 text-[10.5px] font-extrabold tabular-nums text-[#33425a] border border-[#e2e8f0]">
                             النشاط {i + 1}
                           </span>
                           <button
@@ -366,7 +366,7 @@ export const CurriculumDatabaseManager: React.FC<Props> = ({ lessons, setLessons
                         </div>
 
                         <label className="mb-3 block">
-                          <span className="mb-1 block text-[11px] font-bold text-[#5c6f6a]">عنوان النشاط</span>
+                          <span className="mb-1 block text-[11px] font-bold text-[#5c6b80]">عنوان النشاط</span>
                           <input
                             value={a.title}
                             onChange={e => { const x = [...editing.anshita]; x[i] = { ...a, title: e.target.value }; setEditing({ ...editing, anshita: x }); }}
@@ -376,7 +376,7 @@ export const CurriculumDatabaseManager: React.FC<Props> = ({ lessons, setLessons
 
                         <div className="grid gap-3 md:grid-cols-2">
                           <label>
-                            <span className="mb-1 block text-[11px] font-bold text-[#5c6f6a]">نشاط الأستاذ / الأسئلة</span>
+                            <span className="mb-1 block text-[11px] font-bold text-[#5c6b80]">نشاط الأستاذ / الأسئلة</span>
                             <textarea
                               value={a.asila}
                               onChange={e => { const x = [...editing.anshita]; x[i] = { ...a, asila: e.target.value }; setEditing({ ...editing, anshita: x }); }}
@@ -384,7 +384,7 @@ export const CurriculumDatabaseManager: React.FC<Props> = ({ lessons, setLessons
                             />
                           </label>
                           <label>
-                            <span className="mb-1 block text-[11px] font-bold text-[#5c6f6a]">نشاط المتعلم / الأجوبة</span>
+                            <span className="mb-1 block text-[11px] font-bold text-[#5c6b80]">نشاط المتعلم / الأجوبة</span>
                             <textarea
                               value={a.ajwiba}
                               onChange={e => { const x = [...editing.anshita]; x[i] = { ...a, ajwiba: e.target.value }; setEditing({ ...editing, anshita: x }); }}
@@ -392,7 +392,7 @@ export const CurriculumDatabaseManager: React.FC<Props> = ({ lessons, setLessons
                             />
                           </label>
                           <label>
-                            <span className="mb-1 block text-[11px] font-bold text-[#5c6f6a]">المدة</span>
+                            <span className="mb-1 block text-[11px] font-bold text-[#5c6b80]">المدة</span>
                             <input
                               value={a.zaman || ''}
                               onChange={e => { const x = [...editing.anshita]; x[i] = { ...a, zaman: e.target.value }; setEditing({ ...editing, anshita: x }); }}
@@ -400,7 +400,7 @@ export const CurriculumDatabaseManager: React.FC<Props> = ({ lessons, setLessons
                             />
                           </label>
                           <label>
-                            <span className="mb-1 block text-[11px] font-bold text-[#5c6f6a]">ملاحظات</span>
+                            <span className="mb-1 block text-[11px] font-bold text-[#5c6b80]">ملاحظات</span>
                             <textarea
                               value={a.mola7adha || ''}
                               onChange={e => { const x = [...editing.anshita]; x[i] = { ...a, mola7adha: e.target.value }; setEditing({ ...editing, anshita: x }); }}

@@ -26,7 +26,7 @@ export class ErrorBoundary extends React.Component<Props, State> {
           </p>
           <pre className="text-[11px] bg-gray-50 border border-gray-200 rounded-lg p-2 overflow-auto max-h-32 text-left" dir="ltr">{this.state.message}</pre>
           <div className="flex gap-2">
-            <button type="button" onClick={() => window.location.reload()} className="px-4 py-2 rounded-xl bg-teal-700 text-white text-sm font-bold cursor-pointer">إعادة التحميل</button>
+            <button type="button" onClick={() => window.location.reload()} className="px-4 py-2 rounded-xl bg-emerald-700 text-white text-sm font-bold cursor-pointer">إعادة التحميل</button>
             <button type="button" onClick={() => this.setState({ hasError: false, message: '' })} className="px-4 py-2 rounded-xl bg-gray-100 text-gray-800 text-sm font-bold cursor-pointer">محاولة المتابعة</button>
           </div>
         </div>

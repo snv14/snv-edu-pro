@@ -92,7 +92,7 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
                 : selectedLevel === '2am'
                 ? 'text-purple-600'
                 : selectedLevel === '3am'
-                ? 'text-teal-700'
+                ? 'text-emerald-700'
                 : 'text-[#c2185b]'
             }`}
           />
@@ -107,7 +107,7 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
               : selectedLevel === '2am'
               ? 'bg-purple-600'
               : selectedLevel === '3am'
-              ? 'bg-teal-700'
+              ? 'bg-emerald-700'
               : 'bg-[#c2185b]'
           }`}
         >
@@ -183,7 +183,7 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
                   : selectedLevel === '2am'
                   ? 'bg-purple-100 text-purple-800'
                   : selectedLevel === '3am'
-                  ? 'bg-teal-100 text-teal-900 border border-teal-300'
+                  ? 'bg-emerald-100 text-emerald-900 border border-emerald-300'
                   : 'bg-[#c2185b]/10 text-[#c2185b]'
               }`}
             >
@@ -202,7 +202,7 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
                     : selectedLevel === '2am'
                     ? 'bg-purple-600'
                     : selectedLevel === '3am'
-                    ? 'bg-teal-600'
+                    ? 'bg-emerald-600'
                     : 'bg-[#c2185b]'
                 }`}
               />

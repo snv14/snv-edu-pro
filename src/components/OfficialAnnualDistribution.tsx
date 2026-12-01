@@ -577,7 +577,7 @@ export const OfficialAnnualDistribution: React.FC<Props> = ({ level, config, set
       )}
       <style>{`
         .editable-cell:hover { background-color: rgba(0,0,0,0.02); }
-        .editable-cell:focus { outline: 2px solid #0f766e; outline-offset: 1px; background-color: #f0fdfa; }
+        .editable-cell:focus { outline: 2px solid #1f6fc9; outline-offset: 1px; background-color: #eff6fe; }
         @media print { .editable-cell:focus { outline: none; background-color: transparent; } }
       `}</style>
 
@@ -592,19 +592,19 @@ export const OfficialAnnualDistribution: React.FC<Props> = ({ level, config, set
                 <h2 className="text-sm font-bold mb-2">وزارة التربية الوطنية</h2>
                 
                 <div className="flex justify-center items-center gap-4 mb-2">
-                  <div className="w-12 h-12 bg-[#e9f8f5] rounded-full flex items-center justify-center border border-[#bfe7df] print:hidden">
+                  <div className="w-12 h-12 bg-[#eaf3fd] rounded-full flex items-center justify-center border border-[#c3daf5] print:hidden">
                     <span className="text-xl">🔬</span>
                   </div>
                   <div className="text-center">
-                    <h1 className="text-2xl font-black text-[#075e57] drop-shadow-sm">التدرج السنوي لبناء التعلمات</h1>
-                    <h3 className="text-sm font-bold text-[#28756f] mt-1">مادة علوم الطبيعة والحياة - السنة {level === "4am" ? "الرابعة" : level === "3am" ? "الثالثة" : level === "2am" ? "الثانية" : "الأولى"} متوسط</h3>
+                    <h1 className="text-2xl font-black text-[#164b8b] drop-shadow-sm">التدرج السنوي لبناء التعلمات</h1>
+                    <h3 className="text-sm font-bold text-[#1f6fc9] mt-1">مادة علوم الطبيعة والحياة - السنة {level === "4am" ? "الرابعة" : level === "3am" ? "الثالثة" : level === "2am" ? "الثانية" : "الأولى"} متوسط</h3>
                   </div>
                   <div className="w-12 h-12 bg-rose-50 rounded-full flex items-center justify-center border border-rose-100 print:hidden">
                     <span className="text-xl">🧠</span>
                   </div>
                 </div>
                 
-                <div className="flex justify-between items-center border border-[#b8dcd6] bg-[#f7fcfa] p-2 font-bold text-[12px]">
+                <div className="flex justify-between items-center border border-[#bcd6f3] bg-[#f7fcfa] p-2 font-bold text-[12px]">
                   <div>الأستاذ(ة): <span>{config.teacherName}</span></div>
                   <div 
                     onClick={() => { if (!isReferenceLevel) setIsCalendarModalOpen(true); }}
@@ -631,14 +631,14 @@ export const OfficialAnnualDistribution: React.FC<Props> = ({ level, config, set
             <thead>
                 <>
                   <tr className="bg-[#f0f0f0]">
-                    <th colSpan={8} className="border border-[#b8dcd6] p-2 text-sm font-black bg-[#dff6f0] text-[#075e57]">
+                    <th colSpan={8} className="border border-[#bcd6f3] p-2 text-sm font-black bg-[#e3effd] text-[#164b8b]">
                       الميدان: {Array.from(new Set(page.map(row => row.midan).filter(Boolean))).join('  |  ') || '—'}
                     </th>
                   </tr>
                   <tr className="bg-[#f8f8f8]">
                     <th className="border border-black p-1 w-[8%]">الشهر</th>
                     <th className="border border-black p-1 w-[12%]">التاريخ</th>
-                    <th className="border border-black p-1 w-[13%] bg-[#e5f7f3] text-[#075e57]">الميدان</th>
+                    <th className="border border-black p-1 w-[13%] bg-[#e8f2fe] text-[#164b8b]">الميدان</th>
                     <th className="border border-black p-1 w-[17%] bg-[#fff1d6] text-[#8a5a00]">المقطع التعلمي</th>
                     <th className="border border-black p-1 w-[15%]">المورد المعرفي</th>
                     <th className="border border-black p-1 w-[20%]">الحصة الأولى</th>
@@ -824,7 +824,7 @@ export const OfficialAnnualDistribution: React.FC<Props> = ({ level, config, set
                         contentEditable="plaintext-only"
                         suppressContentEditableWarning
                         onBlur={(e) => handleCellBlur(row.id, 'midan', e.currentTarget.textContent || '')}
-                        className="border border-black p-1 font-bold align-middle editable-cell outline-none bg-[#e5f7f3]/70 text-[#075e57] text-center"
+                        className="border border-black p-1 font-bold align-middle editable-cell outline-none bg-[#e8f2fe]/70 text-[#164b8b] text-center"
                         style={{ writingMode: 'horizontal-tb', whiteSpace: 'normal', wordBreak: 'normal', overflowWrap: 'break-word' }}
                         title="الميدان المدمج حسب تتابع الأسابيع"
                       >
@@ -909,15 +909,15 @@ export const OfficialAnnualDistribution: React.FC<Props> = ({ level, config, set
           >
             <thead>
                 <>
-                  <tr className="bg-[#dff6f0] text-[#075e57] font-black">
-                    <th colSpan={8} className="border border-[#b8dcd6] p-2 text-center">
+                  <tr className="bg-[#e3effd] text-[#164b8b] font-black">
+                    <th colSpan={8} className="border border-[#bcd6f3] p-2 text-center">
                       الميدان: {Array.from(new Set(page.map(row => row.midan).filter(Boolean))).join('  |  ') || '—'}
                     </th>
                   </tr>
                   <tr className="bg-[#f8f8f8] font-black">
                     <th className="border border-black p-1">الشهر</th>
                     <th className="border border-black p-1">التاريخ</th>
-                    <th className="border border-black p-1 bg-[#e5f7f3] text-[#075e57]">الميدان</th>
+                    <th className="border border-black p-1 bg-[#e8f2fe] text-[#164b8b]">الميدان</th>
                     <th className="border border-black p-1 bg-[#fff1d6] text-[#8a5a00]">المقطع التعلمي</th>
                     <th className="border border-black p-1">المورد المعرفي</th>
                     <th className="border border-black p-1">الحصة الأولى</th>
@@ -959,7 +959,7 @@ export const OfficialAnnualDistribution: React.FC<Props> = ({ level, config, set
                   <tr key={`print-row-${row.id || i}`}>
                     <td className={`${cellBase}`}>{row.month || '—'}</td>
                     <td className={`${cellBase}`}>{row.dates || '—'}{rawWeek != null ? ` — ${rawWeek}` : ''}</td>
-                    <td className={`${cellBase} bg-[#e5f7f3]/70 text-[#075e57] font-bold`}>{row.midan || '—'}</td>
+                    <td className={`${cellBase} bg-[#e8f2fe]/70 text-[#164b8b] font-bold`}>{row.midan || '—'}</td>
                     <td className={`${cellBase} bg-[#fff1d6]/70 text-[#8a5a00] font-bold`}>{row.maqta || '—'}</td>
                     <td className={`${cellBase} font-bold text-gray-900`}>{row.mawrid || '—'}</td>
                     <td className={`${cellBase} text-right whitespace-pre-line`}>{(row.session1 || '').trim() || (row.taqwim ? `تقويم: ${row.taqwim}` : '—')}</td>
@@ -1009,7 +1009,7 @@ export const OfficialAnnualDistribution: React.FC<Props> = ({ level, config, set
           ['عدد تعلم المورد', distributionStats.ta3alomCount],
           ['عدد الأنشطة', distributionStats.activityCount],
         ].map(([label, value]) => (
-          <div key={String(label)} className="rounded-xl border-2 border-[#bfe7df] bg-[#e5f7f3] px-4 py-3 text-center">
+          <div key={String(label)} className="rounded-xl border-2 border-[#c3daf5] bg-[#e8f2fe] px-4 py-3 text-center">
             <div className="text-[11px] font-bold text-emerald-700">{label}</div>
             <div className="text-2xl font-black text-emerald-900 mt-1">{value}</div>
           </div>
@@ -1072,7 +1072,7 @@ export const OfficialAnnualDistribution: React.FC<Props> = ({ level, config, set
           {!isReferenceLevel && <button
             type="button"
             onClick={() => setIsCalendarModalOpen(true)}
-            className="flex items-center gap-2 px-3.5 py-2 bg-gradient-to-r from-emerald-600 via-teal-600 to-emerald-700 text-white rounded-xl font-black hover:from-emerald-700 hover:to-teal-800 shadow-sm transition cursor-pointer"
+            className="flex items-center gap-2 px-3.5 py-2 bg-gradient-to-r from-emerald-600 via-emerald-600 to-emerald-700 text-white rounded-xl font-black hover:from-emerald-700 hover:to-emerald-800 shadow-sm transition cursor-pointer"
             title="تعديل تاريخ الدخول المدرسي، العطل المدرسية، وفترات الاختبارات"
           >
             <CalendarDays size={17} />
@@ -1104,7 +1104,7 @@ export const OfficialAnnualDistribution: React.FC<Props> = ({ level, config, set
       </div>
 
       {/* Interactive Quick Calendar & School Year Master Bar */}
-      {!isReferenceLevel && <div className="bg-gradient-to-r from-[#f0fdf9] via-[#f7fcfb] to-[#ecfdf5] border-2 border-emerald-300/80 rounded-2xl p-4 shadow-xs space-y-3.5 print:hidden">
+      {!isReferenceLevel && <div className="bg-gradient-to-r from-[#f0f6fd] via-[#f7f9fc] to-[#ecf4fd] border-2 border-emerald-300/80 rounded-2xl p-4 shadow-xs space-y-3.5 print:hidden">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 border-b border-emerald-200/60 pb-3">
           <div className="flex items-center gap-2.5">
             <div className="w-9 h-9 rounded-xl bg-emerald-600 text-white flex items-center justify-center shadow-xs">
@@ -1238,8 +1238,8 @@ export const OfficialAnnualDistribution: React.FC<Props> = ({ level, config, set
 
       }
       {isReferenceLevel && (
-        <div className="rounded-2xl border border-emerald-200 bg-gradient-to-r from-[#f0fdf9] via-[#f7fcfb] to-[#ecfdf5] p-3.5 text-xs text-emerald-950 shadow-2xs space-y-2 print:hidden">
-          <div className="flex flex-wrap items-center justify-between gap-2 font-black text-[#075e57]">
+        <div className="rounded-2xl border border-emerald-200 bg-gradient-to-r from-[#f0f6fd] via-[#f7f9fc] to-[#ecf4fd] p-3.5 text-xs text-emerald-950 shadow-2xs space-y-2 print:hidden">
+          <div className="flex flex-wrap items-center justify-between gap-2 font-black text-[#164b8b]">
             <span className="flex items-center gap-1.5">
               <CalendarCheck size={16} className="text-emerald-700" />
               <span>رزنامة العطل والاختبارات المدرسية المعتمدة للموسم الدراسي 2026–2027</span>
@@ -1261,7 +1261,7 @@ export const OfficialAnnualDistribution: React.FC<Props> = ({ level, config, set
             <span className="bg-indigo-100/90 text-indigo-950 font-bold px-2.5 py-1 rounded-lg border border-indigo-200">
               📝 اختبارات الفصل 2: {level === '2am' ? '07 – 11 مارس 2027' : '28 فيفري – 04 مارس 2027'}
             </span>
-            <span className="bg-teal-100/90 text-teal-950 font-bold px-2.5 py-1 rounded-lg border border-teal-200">
+            <span className="bg-emerald-100/90 text-emerald-950 font-bold px-2.5 py-1 rounded-lg border border-emerald-200">
               🌸 عطلة الربيع: مساء 18 مارس إلى صباح 04 أفريل 2027
             </span>
             <span className="bg-rose-100/90 text-rose-950 font-bold px-2.5 py-1 rounded-lg border border-rose-200">

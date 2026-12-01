@@ -31,7 +31,7 @@ import {
 } from '../types/knowledge';
 
 const KIND_STYLE: Record<KnowledgeSourceKind, string> = {
-  curriculum: 'bg-teal-100 text-teal-900 border-teal-300',
+  curriculum: 'bg-emerald-100 text-emerald-900 border-emerald-300',
   progression: 'bg-cyan-100 text-cyan-900 border-cyan-300',
   companionDocument: 'bg-indigo-100 text-indigo-900 border-indigo-300',
   teacherGuide: 'bg-violet-100 text-violet-900 border-violet-300',
@@ -214,16 +214,16 @@ export const KnowledgeBasePanel: React.FC<Props> = ({
         </span>
       </p>
 
-      <section className="rounded-xl border border-teal-200 bg-teal-50/60 p-2.5 space-y-1.5">
-        <h4 className="text-[11.5px] font-black text-teal-900">
+      <section className="rounded-xl border border-emerald-200 bg-emerald-50/60 p-2.5 space-y-1.5">
+        <h4 className="text-[11.5px] font-black text-emerald-900">
           الوثائق الرسمية المفهرسة
-          <span className="mr-1 font-bold text-teal-700">
+          <span className="mr-1 font-bold text-emerald-700">
             ({OFFICIAL_SOURCES_TOTAL.pages} صفحة · {Math.round(OFFICIAL_SOURCES_TOTAL.chars / 1000)} ألف حرف)
           </span>
         </h4>
         <ul className="space-y-1">
           {getOfficialSourcesManifest().map(entry => (
-            <li key={entry.id} className="flex items-start gap-1.5 text-[10.5px] leading-snug text-teal-900">
+            <li key={entry.id} className="flex items-start gap-1.5 text-[10.5px] leading-snug text-emerald-900">
               <span className={`mt-0.5 shrink-0 rounded border px-1 py-px font-black ${KIND_STYLE[entry.kind] || 'bg-white text-slate-700 border-slate-300'}`}>
                 {KNOWLEDGE_KIND_LABELS[entry.kind] || entry.kind}
               </span>
@@ -232,7 +232,7 @@ export const KnowledgeBasePanel: React.FC<Props> = ({
                   {entry.title}
                   <ExternalLink className="inline-block w-3 h-3 mr-1" aria-hidden="true" />
                 </a>
-                <span className="block font-bold text-teal-700">
+                <span className="block font-bold text-emerald-700">
                   {entry.pages} صفحة · مطابقة {entry.quality}%
                   {entry.level !== 'all' ? ` · ${KNOWLEDGE_LEVEL_LABELS[entry.level as KnowledgeLevel]}` : ''}
                 </span>

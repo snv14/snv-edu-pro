@@ -70,9 +70,9 @@ const splitKeywords = (value: string): string[] =>
     .filter(Boolean);
 
 const inputClass =
-  'w-full rounded-xl border border-[#dbe6e2] bg-white px-2.5 py-1.5 text-[12px] font-semibold text-[#20332e] outline-none transition focus:border-[#0e7a68] focus:ring-2 focus:ring-[#0e7a68]/15';
+  'w-full rounded-xl border border-[#dbe4f0] bg-white px-2.5 py-1.5 text-[12px] font-semibold text-[#1f2c45] outline-none transition focus:border-[#1f6fc9] focus:ring-2 focus:ring-[#1f6fc9]/15';
 
-const labelClass = 'mb-1 block text-[10.5px] font-extrabold text-[#5c716b]';
+const labelClass = 'mb-1 block text-[10.5px] font-extrabold text-[#5c6671]';
 
 const emptyQuestion = (points = '2'): QuestionDraft => ({
   id: `qd-${Math.random().toString(36).slice(2, 8)}`,
@@ -343,17 +343,17 @@ export const TeacherAssistantDrawer: React.FC<TeacherAssistantDrawerProps> = ({
   return (
     <div
       dir="rtl"
-      className="fixed inset-0 z-50 flex justify-start bg-[#04110e]/55 backdrop-blur-[3px] animate-in fade-in duration-200"
+      className="fixed inset-0 z-50 flex justify-start bg-[#0b1630]/55 backdrop-blur-[3px] animate-in fade-in duration-200"
       onClick={onClose}
       role="dialog"
       aria-modal="true"
       aria-label="المساعد التربوي"
     >
       <div
-        className="flex h-full w-full max-w-[580px] flex-col border-l border-[#0b1f1c]/10 bg-[#f6f9f8] shadow-2xl animate-in slide-in-from-right-4 duration-200"
+        className="flex h-full w-full max-w-[580px] flex-col border-l border-[#152344]/10 bg-[#f5f8fc] shadow-2xl animate-in slide-in-from-right-4 duration-200"
         onClick={event => event.stopPropagation()}
       >
-        <div className="relative overflow-hidden bg-[#0b1f1c] px-4 pb-3 pt-4 text-white">
+        <div className="relative overflow-hidden bg-[#152344] px-4 pb-3 pt-4 text-white">
           <div className="flex items-start justify-between gap-3">
             <div className="flex min-w-0 items-center gap-2.5">
               <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-white/15 bg-white/10 text-[#f0d492]">
@@ -376,7 +376,7 @@ export const TeacherAssistantDrawer: React.FC<TeacherAssistantDrawerProps> = ({
 
           <div className="mt-3 flex flex-wrap items-center gap-2 text-[10.5px]">
             <span className="flex items-center gap-1 rounded-full border border-white/15 bg-white/10 px-2 py-1 font-bold text-white/85">
-              <ShieldCheck className="h-3.5 w-3.5 text-[#8fe0ce]" />
+              <ShieldCheck className="h-3.5 w-3.5 text-[#8fb5e0]" />
               {teacher ? `${teacher.name || teacherName} · ${teacher.role === 'admin' ? 'مسؤول' : 'أستاذ'}` : 'بانتظار التحقق من الدور'}
             </span>
             <span className="rounded-full border border-white/10 bg-white/5 px-2 py-1 text-white/65 tabular-nums">
@@ -390,7 +390,7 @@ export const TeacherAssistantDrawer: React.FC<TeacherAssistantDrawerProps> = ({
               type="button"
               onClick={() => setTab('chat')}
               className={`flex cursor-pointer items-center justify-center gap-1.5 rounded-lg px-2 py-1.5 text-[11.5px] font-extrabold transition ${
-                tab === 'chat' ? 'bg-white text-[#0b5f51]' : 'text-white/70 hover:text-white'
+                tab === 'chat' ? 'bg-white text-[#1a5aa8]' : 'text-white/70 hover:text-white'
               }`}
             >
               <ClipboardCheck className="h-3.5 w-3.5" />
@@ -400,7 +400,7 @@ export const TeacherAssistantDrawer: React.FC<TeacherAssistantDrawerProps> = ({
               type="button"
               onClick={() => setTab('data')}
               className={`flex cursor-pointer items-center justify-center gap-1.5 rounded-lg px-2 py-1.5 text-[11.5px] font-extrabold transition ${
-                tab === 'data' ? 'bg-white text-[#0b5f51]' : 'text-white/70 hover:text-white'
+                tab === 'data' ? 'bg-white text-[#1a5aa8]' : 'text-white/70 hover:text-white'
               }`}
             >
               <Database className="h-3.5 w-3.5" />
@@ -410,7 +410,7 @@ export const TeacherAssistantDrawer: React.FC<TeacherAssistantDrawerProps> = ({
         </div>
 
         {loading ? (
-          <div className="flex flex-1 items-center justify-center gap-2 text-[12px] font-bold text-[#0e7a68]">
+          <div className="flex flex-1 items-center justify-center gap-2 text-[12px] font-bold text-[#1f6fc9]">
             <Loader2 className="h-4 w-4 animate-spin" />
             جاري تحميل سجلاتك…
           </div>
@@ -425,8 +425,8 @@ export const TeacherAssistantDrawer: React.FC<TeacherAssistantDrawerProps> = ({
                   <div
                     className={`max-w-[92%] whitespace-pre-line rounded-2xl px-3 py-2 text-[12px] leading-6 shadow-sm ${
                       message.role === 'teacher'
-                        ? 'rounded-tr-md border border-[#cfe3dc] bg-white text-[#20332e]'
-                        : 'rounded-tl-md bg-[#0b5f51] text-white/95'
+                        ? 'rounded-tr-md border border-[#cfe0f5] bg-white text-[#1f2c45]'
+                        : 'rounded-tl-md bg-[#1a5aa8] text-white/95'
                     }`}
                   >
                     {message.text}
@@ -435,13 +435,13 @@ export const TeacherAssistantDrawer: React.FC<TeacherAssistantDrawerProps> = ({
               ))}
 
               {proposal && proposalStudent && proposalAssignment ? (
-                <div className="rounded-2xl border border-[#dbe6e2] bg-white p-3 shadow-sm">
+                <div className="rounded-2xl border border-[#dbe4f0] bg-white p-3 shadow-sm">
                   <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
                     <div className="min-w-0">
-                      <div className="truncate text-[12px] font-extrabold text-[#0b1f1c]">
+                      <div className="truncate text-[12px] font-extrabold text-[#152344]">
                         {proposalStudent.fullName} — {proposalAssignment.title}
                       </div>
-                      <div className="text-[10.5px] text-[#6b807a]">
+                      <div className="text-[10.5px] text-[#6b7580]">
                         {proposal.status === 'pending'
                           ? 'اقتراح بانتظار قرارك'
                           : proposal.status === 'approved'
@@ -476,30 +476,30 @@ export const TeacherAssistantDrawer: React.FC<TeacherAssistantDrawerProps> = ({
                   <div className="overflow-x-auto">
                     <table className="w-full border-collapse text-right text-[11px]">
                       <thead>
-                        <tr className="bg-[#f1f6f4] text-[10px] font-extrabold text-[#4d625c]">
-                          <th className="border border-[#e2ebe8] px-1.5 py-1">السؤال</th>
-                          <th className="border border-[#e2ebe8] px-1.5 py-1">ما وجد في الإجابة</th>
-                          <th className="border border-[#e2ebe8] px-1.5 py-1">المقترحة</th>
-                          <th className="border border-[#e2ebe8] px-1.5 py-1">من أصل</th>
-                          <th className="border border-[#e2ebe8] px-1.5 py-1">سبب الدرجة</th>
+                        <tr className="bg-[#f1f6f4] text-[10px] font-extrabold text-[#4d5c72]">
+                          <th className="border border-[#e2e9f3] px-1.5 py-1">السؤال</th>
+                          <th className="border border-[#e2e9f3] px-1.5 py-1">ما وجد في الإجابة</th>
+                          <th className="border border-[#e2e9f3] px-1.5 py-1">المقترحة</th>
+                          <th className="border border-[#e2e9f3] px-1.5 py-1">من أصل</th>
+                          <th className="border border-[#e2e9f3] px-1.5 py-1">سبب الدرجة</th>
                         </tr>
                       </thead>
                       <tbody>
                         {proposal.perQuestion.map(entry => (
                           <tr key={entry.questionNumber} className="align-top">
-                            <td className="border border-[#e2ebe8] px-1.5 py-1 font-extrabold tabular-nums text-[#0b1f1c]">
+                            <td className="border border-[#e2e9f3] px-1.5 py-1 font-extrabold tabular-nums text-[#152344]">
                               {entry.questionNumber}
                             </td>
-                            <td className="border border-[#e2ebe8] px-1.5 py-1 text-[#4d625c]">
+                            <td className="border border-[#e2e9f3] px-1.5 py-1 text-[#4d5c72]">
                               {entry.matched.length ? entry.matched.join('، ') : 'لا عنصر محقّق'}
                               {entry.missing.length ? (
                                 <span className="block text-[10px] text-rose-700">غاب: {entry.missing.join('، ')}</span>
                               ) : null}
                             </td>
-                            <td className="border border-[#e2ebe8] px-1 py-1">
+                            <td className="border border-[#e2e9f3] px-1 py-1">
                               <input
                                 aria-label={`درجة السؤال ${entry.questionNumber}`}
-                                className="w-14 rounded-md border border-[#dbe6e2] px-1 py-0.5 text-center text-[11px] font-extrabold tabular-nums outline-none focus:border-[#0e7a68]"
+                                className="w-14 rounded-md border border-[#dbe4f0] px-1 py-0.5 text-center text-[11px] font-extrabold tabular-nums outline-none focus:border-[#1f6fc9]"
                                 inputMode="decimal"
                                 value={draftScores[entry.questionNumber] ?? formatScore(entry.score)}
                                 disabled={proposal.status !== 'pending'}
@@ -508,18 +508,18 @@ export const TeacherAssistantDrawer: React.FC<TeacherAssistantDrawerProps> = ({
                                 }
                               />
                             </td>
-                            <td className="border border-[#e2ebe8] px-1.5 py-1 text-center tabular-nums">{formatScore(entry.maxPoints)}</td>
-                            <td className="border border-[#e2ebe8] px-1.5 py-1 text-[10.5px] leading-5 text-[#4d625c]">{entry.rationale}</td>
+                            <td className="border border-[#e2e9f3] px-1.5 py-1 text-center tabular-nums">{formatScore(entry.maxPoints)}</td>
+                            <td className="border border-[#e2e9f3] px-1.5 py-1 text-[10.5px] leading-5 text-[#4d5c72]">{entry.rationale}</td>
                           </tr>
                         ))}
-                        <tr className="bg-[#f7faf9] font-extrabold">
-                          <td className="border border-[#e2ebe8] px-1.5 py-1" colSpan={2}>
+                        <tr className="bg-[#f6f9fd] font-extrabold">
+                          <td className="border border-[#e2e9f3] px-1.5 py-1" colSpan={2}>
                             المجموع
                           </td>
-                          <td className="border border-[#e2ebe8] px-1.5 py-1 text-center tabular-nums text-[#0b5f51]" colSpan={2}>
+                          <td className="border border-[#e2e9f3] px-1.5 py-1 text-center tabular-nums text-[#1a5aa8]" colSpan={2}>
                             {formatScore(proposal.totalProposed)} / {formatScore(proposal.totalMax)}
                           </td>
-                          <td className="border border-[#e2ebe8] px-1.5 py-1 text-[10px] font-bold text-[#6b807a]">
+                          <td className="border border-[#e2e9f3] px-1.5 py-1 text-[10px] font-bold text-[#6b7580]">
                             {finalGradeForProposal
                               ? `مثبّتة: ${formatScore(finalGradeForProposal.total)}/${formatScore(finalGradeForProposal.totalMax)}`
                               : 'لا تُثبَّت إلا بتأكيدك'}
@@ -535,7 +535,7 @@ export const TeacherAssistantDrawer: React.FC<TeacherAssistantDrawerProps> = ({
                         <button
                           type="button"
                           onClick={() => void updateProposalScores()}
-                          className="cursor-pointer rounded-lg border border-[#0e7a68]/30 bg-[#e8f5f1] px-2.5 py-1 text-[11px] font-extrabold text-[#0b5f51] transition hover:bg-[#d8efe8]"
+                          className="cursor-pointer rounded-lg border border-[#1f6fc9]/30 bg-[#e8eef5] px-2.5 py-1 text-[11px] font-extrabold text-[#1a5aa8] transition hover:bg-[#d8e3ef]"
                         >
                           تحديث الاقتراح بالدرجات المعدّلة
                         </button>
@@ -543,7 +543,7 @@ export const TeacherAssistantDrawer: React.FC<TeacherAssistantDrawerProps> = ({
                       <button
                         type="button"
                         onClick={() => void decide('approved')}
-                        className="flex cursor-pointer items-center gap-1 rounded-lg bg-[#0b5f51] px-2.5 py-1 text-[11px] font-extrabold text-white transition hover:bg-[#0a5145]"
+                        className="flex cursor-pointer items-center gap-1 rounded-lg bg-[#1a5aa8] px-2.5 py-1 text-[11px] font-extrabold text-white transition hover:bg-[#164b8b]"
                       >
                         <CheckCircle2 className="h-3.5 w-3.5" />
                         اعتماد الاقتراح
@@ -556,7 +556,7 @@ export const TeacherAssistantDrawer: React.FC<TeacherAssistantDrawerProps> = ({
                         <XCircle className="h-3.5 w-3.5" />
                         رفض
                       </button>
-                      <span className="self-center text-[10px] font-semibold text-[#7b8d88]">لا تُثبَّت أي درجة قبل اعتمادك.</span>
+                      <span className="self-center text-[10px] font-semibold text-[#7b889c]">لا تُثبَّت أي درجة قبل اعتمادك.</span>
                     </div>
                   ) : proposal.status === 'approved' && !finalGradeForProposal ? (
                     confirmingFinalize ? (
@@ -568,14 +568,14 @@ export const TeacherAssistantDrawer: React.FC<TeacherAssistantDrawerProps> = ({
                           <button
                             type="button"
                             onClick={() => void finalize()}
-                            className="cursor-pointer rounded-lg bg-[#0b5f51] px-2.5 py-1 text-[11px] font-extrabold text-white hover:bg-[#0a5145]"
+                            className="cursor-pointer rounded-lg bg-[#1a5aa8] px-2.5 py-1 text-[11px] font-extrabold text-white hover:bg-[#164b8b]"
                           >
                             تأكيد التثبيت النهائي
                           </button>
                           <button
                             type="button"
                             onClick={() => setConfirmingFinalize(false)}
-                            className="cursor-pointer rounded-lg border border-[#dbe6e2] bg-white px-2.5 py-1 text-[11px] font-extrabold text-[#4d625c]"
+                            className="cursor-pointer rounded-lg border border-[#dbe4f0] bg-white px-2.5 py-1 text-[11px] font-extrabold text-[#4d5c72]"
                           >
                             إلغاء
                           </button>
@@ -586,12 +586,12 @@ export const TeacherAssistantDrawer: React.FC<TeacherAssistantDrawerProps> = ({
                         <button
                           type="button"
                           onClick={() => setConfirmingFinalize(true)}
-                          className="flex cursor-pointer items-center gap-1 rounded-lg bg-[#0b5f51] px-2.5 py-1 text-[11px] font-extrabold text-white transition hover:bg-[#0a5145]"
+                          className="flex cursor-pointer items-center gap-1 rounded-lg bg-[#1a5aa8] px-2.5 py-1 text-[11px] font-extrabold text-white transition hover:bg-[#164b8b]"
                         >
                           <GraduationCap className="h-3.5 w-3.5" />
                           تأكيد التثبيت النهائي
                         </button>
-                        <span className="text-[10px] font-semibold text-[#7b8d88]">اعتُمد الاقتراح، والدرجة النهائية بانتظار تأكيدك الصريح.</span>
+                        <span className="text-[10px] font-semibold text-[#7b889c]">اعتُمد الاقتراح، والدرجة النهائية بانتظار تأكيدك الصريح.</span>
                       </div>
                     )
                   ) : finalGradeForProposal ? (
@@ -606,14 +606,14 @@ export const TeacherAssistantDrawer: React.FC<TeacherAssistantDrawerProps> = ({
               ) : null}
             </div>
 
-            <div className="border-t border-[#e2ebe8] bg-white p-2.5">
+            <div className="border-t border-[#e2e9f3] bg-white p-2.5">
               <div className="mb-1.5 flex flex-wrap gap-1">
                 {quickActions.map(action => (
                   <button
                     key={action}
                     type="button"
                     onClick={() => send(action)}
-                    className="cursor-pointer rounded-full border border-[#dbe6e2] bg-[#f6f9f8] px-2 py-0.5 text-[10px] font-bold text-[#4d625c] transition hover:border-[#0e7a68]/40 hover:text-[#0b5f51]"
+                    className="cursor-pointer rounded-full border border-[#dbe4f0] bg-[#f5f8fc] px-2 py-0.5 text-[10px] font-bold text-[#4d5c72] transition hover:border-[#1f6fc9]/40 hover:text-[#1a5aa8]"
                   >
                     {action}
                   </button>
@@ -631,19 +631,19 @@ export const TeacherAssistantDrawer: React.FC<TeacherAssistantDrawerProps> = ({
                   }}
                   rows={2}
                   placeholder="مثال: صحح سليم في الفرض الأول"
-                  className="min-h-[38px] flex-1 resize-none rounded-xl border border-[#dbe6e2] bg-white px-2.5 py-1.5 text-[12px] font-semibold text-[#20332e] outline-none transition focus:border-[#0e7a68] focus:ring-2 focus:ring-[#0e7a68]/15"
+                  className="min-h-[38px] flex-1 resize-none rounded-xl border border-[#dbe4f0] bg-white px-2.5 py-1.5 text-[12px] font-semibold text-[#1f2c45] outline-none transition focus:border-[#1f6fc9] focus:ring-2 focus:ring-[#1f6fc9]/15"
                 />
                 <button
                   type="button"
                   onClick={() => send()}
                   disabled={!input.trim()}
-                  className="flex h-[38px] w-[38px] shrink-0 cursor-pointer items-center justify-center rounded-xl bg-[#0b5f51] text-white transition hover:bg-[#0a5145] disabled:cursor-not-allowed disabled:opacity-40"
+                  className="flex h-[38px] w-[38px] shrink-0 cursor-pointer items-center justify-center rounded-xl bg-[#1a5aa8] text-white transition hover:bg-[#164b8b] disabled:cursor-not-allowed disabled:opacity-40"
                   aria-label="إرسال"
                 >
                   <Send className="h-4 w-4" />
                 </button>
               </div>
-              <p className="mt-1 text-[9.5px] leading-4 text-[#8fa39d]">
+              <p className="mt-1 text-[9.5px] leading-4 text-[#8d9bb0]">
                 لا معلومة من خارج سجلاتك، ولا درجة نهائية دون تأكيد صريح. الصور والملفات تُقرأ عبر وكيل المستندات.
               </p>
             </div>
@@ -656,9 +656,9 @@ export const TeacherAssistantDrawer: React.FC<TeacherAssistantDrawerProps> = ({
               </div>
             ) : null}
 
-            <section className="rounded-2xl border border-[#dbe6e2] bg-white p-3">
-              <h4 className="mb-2 flex items-center gap-1.5 text-[12px] font-extrabold text-[#0b1f1c]">
-                <UserRound className="h-4 w-4 text-[#0e7a68]" />
+            <section className="rounded-2xl border border-[#dbe4f0] bg-white p-3">
+              <h4 className="mb-2 flex items-center gap-1.5 text-[12px] font-extrabold text-[#152344]">
+                <UserRound className="h-4 w-4 text-[#1f6fc9]" />
                 إضافة طالب
               </h4>
               <div className="grid grid-cols-2 gap-2">
@@ -706,18 +706,18 @@ export const TeacherAssistantDrawer: React.FC<TeacherAssistantDrawerProps> = ({
               <button
                 type="button"
                 onClick={() => void addStudent()}
-                className="mt-2 flex cursor-pointer items-center gap-1 rounded-lg bg-[#0b5f51] px-2.5 py-1 text-[11px] font-extrabold text-white transition hover:bg-[#0a5145]"
+                className="mt-2 flex cursor-pointer items-center gap-1 rounded-lg bg-[#1a5aa8] px-2.5 py-1 text-[11px] font-extrabold text-white transition hover:bg-[#164b8b]"
               >
                 <Plus className="h-3.5 w-3.5" />
                 إضافة الطالب
               </button>
 
               {data?.students.length ? (
-                <ul className="mt-2 max-h-32 space-y-1 overflow-y-auto border-t border-[#eef4f2] pt-2 text-[10.5px] text-[#4d625c]">
+                <ul className="mt-2 max-h-32 space-y-1 overflow-y-auto border-t border-[#eef4fb] pt-2 text-[10.5px] text-[#4d5c72]">
                   {data.students.slice(-12).reverse().map(student => (
                     <li key={student.id} className="flex items-center justify-between gap-2">
-                      <span className="truncate font-bold text-[#20332e]">{student.fullName}</span>
-                      <span className="shrink-0 text-[#7b8d88]">
+                      <span className="truncate font-bold text-[#1f2c45]">{student.fullName}</span>
+                      <span className="shrink-0 text-[#7b889c]">
                         {student.classId} · {LEVEL_LABELS[student.level] || student.level}
                       </span>
                     </li>
@@ -726,9 +726,9 @@ export const TeacherAssistantDrawer: React.FC<TeacherAssistantDrawerProps> = ({
               ) : null}
             </section>
 
-            <section className="rounded-2xl border border-[#dbe6e2] bg-white p-3">
-              <h4 className="mb-2 flex items-center gap-1.5 text-[12px] font-extrabold text-[#0b1f1c]">
-                <ClipboardCheck className="h-4 w-4 text-[#0e7a68]" />
+            <section className="rounded-2xl border border-[#dbe4f0] bg-white p-3">
+              <h4 className="mb-2 flex items-center gap-1.5 text-[12px] font-extrabold text-[#152344]">
+                <ClipboardCheck className="h-4 w-4 text-[#1f6fc9]" />
                 فرض أو اختبار وسلّم تصحيحه
               </h4>
               <div className="grid grid-cols-2 gap-2">
@@ -785,9 +785,9 @@ export const TeacherAssistantDrawer: React.FC<TeacherAssistantDrawerProps> = ({
 
               <div className="mt-2 space-y-1.5">
                 {questionDrafts.map((draft, index) => (
-                  <div key={draft.id} className="rounded-xl border border-[#eef4f2] bg-[#f9fbfa] p-2">
+                  <div key={draft.id} className="rounded-xl border border-[#eef4fb] bg-[#f9fbfe] p-2">
                     <div className="mb-1 flex items-center justify-between">
-                      <span className="text-[10.5px] font-extrabold text-[#5c716b]">السؤال {index + 1}</span>
+                      <span className="text-[10.5px] font-extrabold text-[#5c6671]">السؤال {index + 1}</span>
                       {questionDrafts.length > 1 ? (
                         <button
                           type="button"
@@ -837,7 +837,7 @@ export const TeacherAssistantDrawer: React.FC<TeacherAssistantDrawerProps> = ({
                 <button
                   type="button"
                   onClick={() => setQuestionDrafts(previous => [...previous, emptyQuestion('1')])}
-                  className="flex cursor-pointer items-center gap-1 rounded-lg border border-[#dbe6e2] bg-white px-2 py-1 text-[10.5px] font-extrabold text-[#4d625c]"
+                  className="flex cursor-pointer items-center gap-1 rounded-lg border border-[#dbe4f0] bg-white px-2 py-1 text-[10.5px] font-extrabold text-[#4d5c72]"
                 >
                   <Plus className="h-3 w-3" />
                   سؤال آخر
@@ -847,18 +847,18 @@ export const TeacherAssistantDrawer: React.FC<TeacherAssistantDrawerProps> = ({
               <button
                 type="button"
                 onClick={() => void addAssignment()}
-                className="mt-2 flex cursor-pointer items-center gap-1 rounded-lg bg-[#0b5f51] px-2.5 py-1 text-[11px] font-extrabold text-white transition hover:bg-[#0a5145]"
+                className="mt-2 flex cursor-pointer items-center gap-1 rounded-lg bg-[#1a5aa8] px-2.5 py-1 text-[11px] font-extrabold text-white transition hover:bg-[#164b8b]"
               >
                 <Plus className="h-3.5 w-3.5" />
                 حفظ الفرض والسلّم
               </button>
 
               {data?.assignments.length ? (
-                <ul className="mt-2 space-y-1 border-t border-[#eef4f2] pt-2 text-[10.5px] text-[#4d625c]">
+                <ul className="mt-2 space-y-1 border-t border-[#eef4fb] pt-2 text-[10.5px] text-[#4d5c72]">
                   {data.assignments.slice(-8).reverse().map(assignment => (
                     <li key={assignment.id} className="flex items-center justify-between gap-2">
-                      <span className="truncate font-bold text-[#20332e]">{assignment.title}</span>
-                      <span className="shrink-0 text-[#7b8d88]">
+                      <span className="truncate font-bold text-[#1f2c45]">{assignment.title}</span>
+                      <span className="shrink-0 text-[#7b889c]">
                         {assignment.questions.length} سؤالًا · {formatScore(assignment.totalPoints)} ن
                       </span>
                     </li>
@@ -867,9 +867,9 @@ export const TeacherAssistantDrawer: React.FC<TeacherAssistantDrawerProps> = ({
               ) : null}
             </section>
 
-            <section className="rounded-2xl border border-[#dbe6e2] bg-white p-3">
-              <h4 className="mb-2 flex items-center gap-1.5 text-[12px] font-extrabold text-[#0b1f1c]">
-                <Database className="h-4 w-4 text-[#0e7a68]" />
+            <section className="rounded-2xl border border-[#dbe4f0] bg-white p-3">
+              <h4 className="mb-2 flex items-center gap-1.5 text-[12px] font-extrabold text-[#152344]">
+                <Database className="h-4 w-4 text-[#1f6fc9]" />
                 تسجيل إجابة طالب
               </h4>
               <div className="grid grid-cols-2 gap-2">
@@ -916,30 +916,30 @@ export const TeacherAssistantDrawer: React.FC<TeacherAssistantDrawerProps> = ({
               <button
                 type="button"
                 onClick={() => void addSubmission()}
-                className="mt-2 flex cursor-pointer items-center gap-1 rounded-lg bg-[#0b5f51] px-2.5 py-1 text-[11px] font-extrabold text-white transition hover:bg-[#0a5145]"
+                className="mt-2 flex cursor-pointer items-center gap-1 rounded-lg bg-[#1a5aa8] px-2.5 py-1 text-[11px] font-extrabold text-white transition hover:bg-[#164b8b]"
               >
                 <Plus className="h-3.5 w-3.5" />
                 تسجيل الإجابة
               </button>
-              <p className="mt-1.5 text-[10px] leading-5 text-[#7b8d88]">
+              <p className="mt-1.5 text-[10px] leading-5 text-[#7b889c]">
                 {data?.submissions.length || 0} إجابة مسجّلة. للصور والملفات استعمل وكيل المستندات ثم الصق النص هنا.
               </p>
             </section>
 
-            <section className="rounded-2xl border border-[#dbe6e2] bg-white p-3">
-              <h4 className="mb-2 flex items-center gap-1.5 text-[12px] font-extrabold text-[#0b1f1c]">
-                <ShieldCheck className="h-4 w-4 text-[#0e7a68]" />
+            <section className="rounded-2xl border border-[#dbe4f0] bg-white p-3">
+              <h4 className="mb-2 flex items-center gap-1.5 text-[12px] font-extrabold text-[#152344]">
+                <ShieldCheck className="h-4 w-4 text-[#1f6fc9]" />
                 آخر القرارات والتنبيهات
               </h4>
-              <ul className="space-y-1 text-[10.5px] text-[#4d625c]">
+              <ul className="space-y-1 text-[10.5px] text-[#4d5c72]">
                 {data?.notifications.slice(0, 5).map(notification => (
-                  <li key={notification.id} className="rounded-lg border border-[#eef4f2] bg-[#f9fbfa] px-2 py-1">
+                  <li key={notification.id} className="rounded-lg border border-[#eef4fb] bg-[#f9fbfe] px-2 py-1">
                     {notification.message}
                   </li>
                 ))}
-                {!data?.notifications.length ? <li className="text-[#8fa39d]">لا تنبيهات بعد.</li> : null}
+                {!data?.notifications.length ? <li className="text-[#8d9bb0]">لا تنبيهات بعد.</li> : null}
               </ul>
-              <ul className="mt-1.5 space-y-1 text-[10px] text-[#7b8d88]">
+              <ul className="mt-1.5 space-y-1 text-[10px] text-[#7b889c]">
                 {data?.audit.slice(0, 5).map(entry => (
                   <li key={entry.id} className="flex items-center justify-between gap-2">
                     <span className="truncate">{entry.action}</span>

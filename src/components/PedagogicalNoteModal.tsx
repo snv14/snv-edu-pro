@@ -312,7 +312,7 @@ export const PedagogicalNoteModal: React.FC<Props> = ({
       <div className="bg-white rounded-2xl shadow-2xl border border-gray-200 w-full max-w-5xl my-4 flex flex-col max-h-[94vh] overflow-hidden">
         
         {/* Modal Header */}
-        <div className="bg-gradient-to-r from-[#0d544c] via-[#106b61] to-[#0d544c] text-white p-4 sm:p-5 flex items-center justify-between shadow-xs print:hidden">
+        <div className="bg-gradient-to-r from-[#164b8b] via-[#103a6b] to-[#164b8b] text-white p-4 sm:p-5 flex items-center justify-between shadow-xs print:hidden">
           <div className="flex items-center gap-3">
             <div className="w-10 h-10 rounded-xl bg-white/15 flex items-center justify-center text-amber-300 backdrop-blur-md">
               <Sparkles size={24} />
@@ -439,7 +439,7 @@ export const PedagogicalNoteModal: React.FC<Props> = ({
                 type="button"
                 onClick={handleGenerate}
                 disabled={isLoading}
-                className="w-full flex items-center justify-center gap-2 py-2 px-4 bg-gradient-to-r from-emerald-600 to-teal-700 text-white text-xs font-black rounded-xl hover:from-emerald-700 hover:to-teal-800 shadow-md transition disabled:opacity-50 cursor-pointer"
+                className="w-full flex items-center justify-center gap-2 py-2 px-4 bg-gradient-to-r from-emerald-600 to-emerald-700 text-white text-xs font-black rounded-xl hover:from-emerald-700 hover:to-emerald-800 shadow-md transition disabled:opacity-50 cursor-pointer"
               >
                 {isLoading ? (
                   <>

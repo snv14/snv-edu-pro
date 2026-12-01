@@ -113,7 +113,7 @@ export const KnowledgeSpacePanel: React.FC<{
   return (
     <div dir="rtl" className="flex-1 min-h-0 overflow-y-auto bg-[#eef3f1]">
       <div className="mx-auto w-full max-w-4xl px-3 sm:px-5 py-4 space-y-4">
-        <div className="rounded-2xl border border-teal-100 bg-white p-4">
+        <div className="rounded-2xl border border-emerald-100 bg-white p-4">
           <div className="flex flex-wrap items-start justify-between gap-2">
             <div className="min-w-0 flex-1">
               <label htmlFor="space-title" className="text-[10px] font-black text-slate-400">اسم المساحة</label>
@@ -122,7 +122,7 @@ export const KnowledgeSpacePanel: React.FC<{
                 value={title}
                 onChange={event => setTitle(event.target.value)}
                 onBlur={commitMeta}
-                className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-[15px] font-black text-slate-900 focus:outline-none focus:ring-2 focus:ring-teal-600"
+                className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-[15px] font-black text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-600"
               />
               <label htmlFor="space-description" className="mt-2 block text-[10px] font-black text-slate-400">وصف مختصر</label>
               <textarea
@@ -132,7 +132,7 @@ export const KnowledgeSpacePanel: React.FC<{
                 onChange={event => setDescription(event.target.value)}
                 onBlur={commitMeta}
                 placeholder="مثال: التغذية عند الإنسان — 4AM"
-                className="mt-1 w-full resize-none rounded-xl border border-slate-200 px-3 py-2 text-[12px] text-slate-700 focus:outline-none focus:ring-2 focus:ring-teal-600"
+                className="mt-1 w-full resize-none rounded-xl border border-slate-200 px-3 py-2 text-[12px] text-slate-700 focus:outline-none focus:ring-2 focus:ring-emerald-600"
               />
               <p className="mt-1 text-[10px] text-slate-500">{spaceSizeLabel(space)} · محفوظة على جهازك فقط</p>
             </div>
@@ -161,7 +161,7 @@ export const KnowledgeSpacePanel: React.FC<{
                 type="button"
                 onClick={() => fileRef.current?.click()}
                 disabled={busy}
-                className="inline-flex items-center gap-1 rounded-xl bg-teal-700 px-3 py-2 text-[11px] font-black text-white hover:bg-teal-800 disabled:opacity-50"
+                className="inline-flex items-center gap-1 rounded-xl bg-emerald-700 px-3 py-2 text-[11px] font-black text-white hover:bg-emerald-800 disabled:opacity-50"
               >
                 {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Upload className="h-4 w-4" />}
                 إضافة مصدر
@@ -245,9 +245,9 @@ export const KnowledgeSpacePanel: React.FC<{
                     onAsk(`استخرج لي هذا المقطع من المصدر «${hit.source.name}»${hit.chunk.page ? ` (ص ${hit.chunk.page})` : ''} واشرح كيف أوظفه في الحصة: ${hit.snippet}`);
                     onClose();
                   }}
-                  className="block w-full rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-2 text-right hover:border-teal-300 hover:bg-teal-50"
+                  className="block w-full rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-2 text-right hover:border-emerald-300 hover:bg-emerald-50"
                 >
-                  <p className="text-[10.5px] font-black text-teal-900">{hit.source.name}{hit.chunk.page ? ` — ص ${hit.chunk.page}` : ''}</p>
+                  <p className="text-[10.5px] font-black text-emerald-900">{hit.source.name}{hit.chunk.page ? ` — ص ${hit.chunk.page}` : ''}</p>
                   <p className="mt-0.5 line-clamp-2 text-[10.5px] text-slate-600">{hit.snippet}</p>
                 </button>
               ))}
@@ -256,10 +256,10 @@ export const KnowledgeSpacePanel: React.FC<{
         </div>
 
         <div className="flex flex-wrap gap-1.5">
-          <button type="button" onClick={summarize} className="inline-flex items-center gap-1.5 rounded-xl bg-teal-700 px-3 py-2 text-[11px] font-black text-white hover:bg-teal-800">
+          <button type="button" onClick={summarize} className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-700 px-3 py-2 text-[11px] font-black text-white hover:bg-emerald-800">
             <Sparkles className="h-4 w-4" /> تلخيص جميع المصادر
           </button>
-          <button type="button" onClick={compare} className="inline-flex items-center gap-1.5 rounded-xl border border-teal-200 bg-teal-50 px-3 py-2 text-[11px] font-black text-teal-900 hover:bg-teal-100">
+          <button type="button" onClick={compare} className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-[11px] font-black text-emerald-900 hover:bg-emerald-100">
             <Layers className="h-4 w-4" /> مقارنة المصادر
           </button>
           <button

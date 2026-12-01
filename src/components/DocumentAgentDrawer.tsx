@@ -223,7 +223,7 @@ export const DocumentAgentDrawer: React.FC<DocumentAgentDrawerProps> = ({
       <aside className="hidden lg:flex w-80 shrink-0 flex-col border-l border-slate-200 bg-white">
         <div className="px-4 py-4 border-b border-slate-100">
           <div className="flex items-center gap-2.5">
-            <div className="w-10 h-10 rounded-xl bg-[#0b1f1c] text-[#f0d492] flex items-center justify-center">
+            <div className="w-10 h-10 rounded-xl bg-[#152344] text-[#f0d492] flex items-center justify-center">
               <Bot className="w-5 h-5" />
             </div>
             <div className="min-w-0">
@@ -234,18 +234,18 @@ export const DocumentAgentDrawer: React.FC<DocumentAgentDrawerProps> = ({
         </div>
 
         <div className="p-3 space-y-2 overflow-y-auto">
-          <div className="rounded-xl border border-teal-200 bg-teal-50 px-3 py-2">
-            <p className="flex items-center gap-1.5 text-[10.5px] font-black text-teal-900">
+          <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2">
+            <p className="flex items-center gap-1.5 text-[10.5px] font-black text-emerald-900">
               <BrainCircuit className="w-3.5 h-3.5" /> قراءة محلية دائمة
             </p>
             <div className="mt-1 flex flex-wrap gap-1">
               {(status?.localFormats || ['pdf', 'docx', 'text']).map(format => (
-                <span key={format} className="rounded-md border border-teal-200 bg-white px-1.5 py-0.5 text-[9.5px] font-bold text-teal-800">
+                <span key={format} className="rounded-md border border-emerald-200 bg-white px-1.5 py-0.5 text-[9.5px] font-bold text-emerald-800">
                   {FORMAT_LABELS[format] || format}
                 </span>
               ))}
             </div>
-            <p className="mt-1.5 text-[9.5px] leading-relaxed text-teal-800/80">
+            <p className="mt-1.5 text-[9.5px] leading-relaxed text-emerald-800/80">
               {status?.visionConfigured ? 'مزوّد رؤية متاح للصور والوثائق المصوّرة.' : 'الصور والوثائق المصوّرة تقبل نصًا بديلًا يدويًا.'}
             </p>
           </div>
@@ -279,7 +279,7 @@ export const DocumentAgentDrawer: React.FC<DocumentAgentDrawerProps> = ({
                   value={memoryQuery}
                   onChange={event => setMemoryQuery(event.target.value)}
                   placeholder="ابحث فيما تعلّمه الوكيل…"
-                  className="w-full rounded-lg border border-slate-200 bg-slate-50 py-1.5 pr-7 pl-2 text-[10.5px] font-bold text-slate-700 outline-none focus:border-teal-500"
+                  className="w-full rounded-lg border border-slate-200 bg-slate-50 py-1.5 pr-7 pl-2 text-[10.5px] font-bold text-slate-700 outline-none focus:border-emerald-500"
                 />
               </div>
               <div className="mt-1.5 max-h-64 space-y-1 overflow-y-auto">
@@ -319,7 +319,7 @@ export const DocumentAgentDrawer: React.FC<DocumentAgentDrawerProps> = ({
       <main className="flex min-w-0 flex-1 flex-col">
         <header className="flex items-center justify-between gap-3 border-b border-slate-200 bg-white px-4 py-3">
           <div className="flex min-w-0 items-center gap-2">
-            <FileSearch className="h-5 w-5 shrink-0 text-teal-700" />
+            <FileSearch className="h-5 w-5 shrink-0 text-emerald-700" />
             <div className="min-w-0">
               <h2 className="truncate text-[14px] font-black text-slate-900">وكيل المستندات المستقل</h2>
               <p className="truncate text-[10px] text-slate-500">قراءة محلية · تحليل تربوي · تعلّم من قاعدة المنصة</p>
@@ -351,7 +351,7 @@ export const DocumentAgentDrawer: React.FC<DocumentAgentDrawerProps> = ({
                     id="agent-exam-type"
                     value={examType}
                     onChange={event => setExamType(event.target.value as '' | 'فرض' | 'اختبار')}
-                    className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-[12px] font-bold text-slate-800 outline-none focus:border-teal-500"
+                    className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-[12px] font-bold text-slate-800 outline-none focus:border-emerald-500"
                   >
                     <option value="">تعرّف تلقائي</option>
                     <option value="فرض">فرض</option>
@@ -364,7 +364,7 @@ export const DocumentAgentDrawer: React.FC<DocumentAgentDrawerProps> = ({
                     id="agent-level"
                     value={level}
                     onChange={event => setLevel(event.target.value)}
-                    className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-[12px] font-bold text-slate-800 outline-none focus:border-teal-500"
+                    className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-[12px] font-bold text-slate-800 outline-none focus:border-emerald-500"
                   >
                     <option value="">تعرّف تلقائي</option>
                     {Object.entries(AGENT_LEVEL_LABELS).map(([key, label]) => (
@@ -382,9 +382,9 @@ export const DocumentAgentDrawer: React.FC<DocumentAgentDrawerProps> = ({
                   setDragging(false);
                   pickFile(event.dataTransfer.files?.[0] || null);
                 }}
-                className={`mt-3 rounded-2xl border-2 border-dashed p-5 text-center transition ${dragging ? 'border-teal-500 bg-teal-50' : 'border-slate-200 bg-slate-50'}`}
+                className={`mt-3 rounded-2xl border-2 border-dashed p-5 text-center transition ${dragging ? 'border-emerald-500 bg-emerald-50' : 'border-slate-200 bg-slate-50'}`}
               >
-                <Upload className="mx-auto h-7 w-7 text-teal-700" />
+                <Upload className="mx-auto h-7 w-7 text-emerald-700" />
                 <p className="mt-2 text-[12.5px] font-black text-slate-800">أفلت الملف هنا أو اختره من جهازك</p>
                 <p className="mt-1 text-[10px] leading-relaxed text-slate-500">
                   PDF نصي · Word (.docx) · TXT · HTML · صور (تُقرأ بمزوّد رؤية أو بنص بديل)
@@ -399,22 +399,22 @@ export const DocumentAgentDrawer: React.FC<DocumentAgentDrawerProps> = ({
                 <button
                   type="button"
                   onClick={() => fileInputRef.current?.click()}
-                  className="mt-3 inline-flex items-center gap-2 rounded-xl bg-teal-700 px-4 py-2 text-[12px] font-black text-white transition hover:bg-teal-800"
+                  className="mt-3 inline-flex items-center gap-2 rounded-xl bg-emerald-700 px-4 py-2 text-[12px] font-black text-white transition hover:bg-emerald-800"
                 >
                   <FileUp className="h-4 w-4" /> اختيار ملف
                 </button>
               </div>
 
               {file && (
-                <div className="mt-3 flex items-center justify-between gap-2 rounded-xl border border-teal-200 bg-teal-50 px-3 py-2">
+                <div className="mt-3 flex items-center justify-between gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2">
                   <div className="flex min-w-0 items-center gap-2">
-                    <FileText className="h-4 w-4 shrink-0 text-teal-700" />
+                    <FileText className="h-4 w-4 shrink-0 text-emerald-700" />
                     <div className="min-w-0">
-                      <p className="truncate text-[11.5px] font-black text-teal-900">{file.name}</p>
-                      <p className="text-[9.5px] font-bold text-teal-700/70">{formatBytes(file.size)} · {file.type || 'صيغة غير معروفة'}</p>
+                      <p className="truncate text-[11.5px] font-black text-emerald-900">{file.name}</p>
+                      <p className="text-[9.5px] font-bold text-emerald-700/70">{formatBytes(file.size)} · {file.type || 'صيغة غير معروفة'}</p>
                     </div>
                   </div>
-                  <button type="button" onClick={() => pickFile(null)} aria-label="إزالة الملف" className="rounded p-1 text-teal-700 hover:bg-white">
+                  <button type="button" onClick={() => pickFile(null)} aria-label="إزالة الملف" className="rounded p-1 text-emerald-700 hover:bg-white">
                     <X className="h-3.5 w-3.5" />
                   </button>
                 </div>
@@ -425,7 +425,7 @@ export const DocumentAgentDrawer: React.FC<DocumentAgentDrawerProps> = ({
                   type="button"
                   onClick={() => runAnalysis(false)}
                   disabled={working || !file}
-                  className="inline-flex items-center gap-2 rounded-xl bg-[#0b1f1c] px-4 py-2 text-[12px] font-black text-white transition hover:bg-[#123a33] disabled:opacity-40"
+                  className="inline-flex items-center gap-2 rounded-xl bg-[#152344] px-4 py-2 text-[12px] font-black text-white transition hover:bg-[#12253a] disabled:opacity-40"
                 >
                   {working ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4 text-[#f0d492]" />}
                   {working ? 'الوكيل يعمل…' : 'اقرأ وحلّل'}
@@ -460,13 +460,13 @@ export const DocumentAgentDrawer: React.FC<DocumentAgentDrawerProps> = ({
                     rows={6}
                     dir="rtl"
                     placeholder={'التمرين الأول (6 نقاط)\n1) …\nالتمرين الثاني (6 نقاط)\n1) …\nالوضعية الإدماجية (8 نقاط)…'}
-                    className="w-full rounded-lg border border-slate-200 bg-white p-2 text-[12px] leading-relaxed text-slate-800 outline-none focus:border-teal-500"
+                    className="w-full rounded-lg border border-slate-200 bg-white p-2 text-[12px] leading-relaxed text-slate-800 outline-none focus:border-emerald-500"
                   />
                   <button
                     type="button"
                     onClick={() => runAnalysis(true)}
                     disabled={working || manualText.trim().length < 10}
-                    className="mt-2 inline-flex items-center gap-2 rounded-lg bg-teal-700 px-3 py-1.5 text-[11px] font-black text-white transition hover:bg-teal-800 disabled:opacity-40"
+                    className="mt-2 inline-flex items-center gap-2 rounded-lg bg-emerald-700 px-3 py-1.5 text-[11px] font-black text-white transition hover:bg-emerald-800 disabled:opacity-40"
                   >
                     {working ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Sparkles className="h-3.5 w-3.5" />}
                     حلّل النص
@@ -490,8 +490,8 @@ export const DocumentAgentDrawer: React.FC<DocumentAgentDrawerProps> = ({
                     const active = stage === index && working;
                     return (
                       <li key={label} className="flex items-center gap-2 text-[11px] font-bold">
-                        {done ? <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" /> : active ? <Loader2 className="h-3.5 w-3.5 animate-spin text-teal-700" /> : <span className="h-3.5 w-3.5 rounded-full border border-slate-300" />}
-                        <span className={done ? 'text-slate-700' : active ? 'text-teal-800' : 'text-slate-400'}>{label}</span>
+                        {done ? <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" /> : active ? <Loader2 className="h-3.5 w-3.5 animate-spin text-emerald-700" /> : <span className="h-3.5 w-3.5 rounded-full border border-slate-300" />}
+                        <span className={done ? 'text-slate-700' : active ? 'text-emerald-800' : 'text-slate-400'}>{label}</span>
                       </li>
                     );
                   })}
@@ -503,7 +503,7 @@ export const DocumentAgentDrawer: React.FC<DocumentAgentDrawerProps> = ({
               <>
                 <section className="rounded-2xl border border-slate-200 bg-white p-4">
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="rounded-full border border-teal-200 bg-teal-50 px-2.5 py-1 text-[10.5px] font-black text-teal-900">
+                    <span className="rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-[10.5px] font-black text-emerald-900">
                       {analysis.examType}
                     </span>
                     {analysis.levelLabel && (
@@ -538,7 +538,7 @@ export const DocumentAgentDrawer: React.FC<DocumentAgentDrawerProps> = ({
                       type="button"
                       onClick={handleLearn}
                       disabled={learned || !result.read.text.trim()}
-                      className="inline-flex items-center gap-1.5 rounded-xl bg-teal-700 px-3 py-1.5 text-[11px] font-black text-white transition hover:bg-teal-800 disabled:opacity-50"
+                      className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-700 px-3 py-1.5 text-[11px] font-black text-white transition hover:bg-emerald-800 disabled:opacity-50"
                     >
                       {learned ? <CheckCircle2 className="h-3.5 w-3.5" /> : <BrainCircuit className="h-3.5 w-3.5" />}
                       {learned ? 'تعلّمه الوكيل' : 'تعلّم من هذا الملف'}
@@ -559,7 +559,7 @@ export const DocumentAgentDrawer: React.FC<DocumentAgentDrawerProps> = ({
 
                 <section className="rounded-2xl border border-slate-200 bg-white p-4">
                   <h3 className="mb-2 flex items-center gap-1.5 text-[12px] font-black text-slate-800">
-                    <BookOpen className="h-4 w-4 text-teal-700" /> البنية المقروءة
+                    <BookOpen className="h-4 w-4 text-emerald-700" /> البنية المقروءة
                   </h3>
                   {!analysis.exercises.length && (
                     <p className="rounded-xl border border-dashed border-slate-200 bg-slate-50 px-3 py-4 text-center text-[11px] font-bold text-slate-500">
@@ -571,7 +571,7 @@ export const DocumentAgentDrawer: React.FC<DocumentAgentDrawerProps> = ({
                       <details key={`${exercise.number}-${index}`} className="rounded-xl border border-slate-200 bg-slate-50">
                         <summary className="flex cursor-pointer list-none items-center justify-between gap-2 px-3 py-2">
                           <span className="flex items-center gap-2 text-[11.5px] font-black text-slate-800">
-                            <span className={`rounded-md px-1.5 py-0.5 text-[9px] font-black ${exercise.kind === 'integration' ? 'bg-amber-100 text-amber-800' : 'bg-teal-100 text-teal-800'}`}>
+                            <span className={`rounded-md px-1.5 py-0.5 text-[9px] font-black ${exercise.kind === 'integration' ? 'bg-amber-100 text-amber-800' : 'bg-emerald-100 text-emerald-800'}`}>
                               {exercise.kind === 'integration' ? 'وضعية' : 'تمرين'}
                             </span>
                             {exercise.title}
@@ -594,7 +594,7 @@ export const DocumentAgentDrawer: React.FC<DocumentAgentDrawerProps> = ({
                     <ul className="mt-3 space-y-1.5">
                       {analysis.suggestions.map(item => (
                         <li key={item.message} className={`flex items-start gap-1.5 rounded-lg border px-2.5 py-1.5 text-[10.5px] font-bold leading-relaxed ${item.tone === 'warning' ? 'border-amber-200 bg-amber-50 text-amber-900' : 'border-slate-200 bg-slate-50 text-slate-700'}`}>
-                          {item.tone === 'warning' ? <AlertTriangle className="mt-0.5 h-3 w-3 shrink-0" /> : <Sparkles className="mt-0.5 h-3 w-3 shrink-0 text-teal-700" />}
+                          {item.tone === 'warning' ? <AlertTriangle className="mt-0.5 h-3 w-3 shrink-0" /> : <Sparkles className="mt-0.5 h-3 w-3 shrink-0 text-emerald-700" />}
                           {item.message}
                         </li>
                       ))}
@@ -616,12 +616,12 @@ export const DocumentAgentDrawer: React.FC<DocumentAgentDrawerProps> = ({
                     </h3>
                     <div className="grid gap-2 sm:grid-cols-2">
                       {analysis.matches.map(match => (
-                        <div key={`${match.ta3alom}-${match.score}`} className="rounded-xl border border-teal-200 bg-teal-50/60 p-2.5">
-                          <p className="text-[10px] font-black text-teal-700">{match.midan}</p>
+                        <div key={`${match.ta3alom}-${match.score}`} className="rounded-xl border border-emerald-200 bg-emerald-50/60 p-2.5">
+                          <p className="text-[10px] font-black text-emerald-700">{match.midan}</p>
                           <p className="text-[11.5px] font-black text-slate-800">{match.maqta}</p>
                           <p className="text-[10.5px] font-bold text-slate-600">{match.mawrid}</p>
                           <p className="mt-0.5 text-[10px] font-bold text-slate-500">{match.ta3alom}</p>
-                          <p className="mt-1 text-[9px] font-black text-teal-700">تقاطع دلالي {match.score}</p>
+                          <p className="mt-1 text-[9px] font-black text-emerald-700">تقاطع دلالي {match.score}</p>
                         </div>
                       ))}
                     </div>
@@ -662,12 +662,12 @@ export const DocumentAgentDrawer: React.FC<DocumentAgentDrawerProps> = ({
                 <section className="rounded-2xl border border-slate-200 bg-white p-4">
                   <div className="flex items-center justify-between gap-2">
                     <h3 className="flex items-center gap-1.5 text-[12px] font-black text-slate-800">
-                      <FileText className="h-4 w-4 text-teal-700" /> النص المستخرج
+                      <FileText className="h-4 w-4 text-emerald-700" /> النص المستخرج
                     </h3>
                     <button
                       type="button"
                       onClick={() => setShowFullText(value => !value)}
-                      className="text-[10.5px] font-black text-teal-700 hover:underline"
+                      className="text-[10.5px] font-black text-emerald-700 hover:underline"
                     >
                       {showFullText ? 'طيّ النص' : 'عرض النص'}
                     </button>
@@ -687,7 +687,7 @@ export const DocumentAgentDrawer: React.FC<DocumentAgentDrawerProps> = ({
 
             {!result && !working && (
               <section className="rounded-2xl border border-slate-200 bg-white p-5 text-center">
-                <Bot className="mx-auto h-8 w-8 text-teal-700" />
+                <Bot className="mx-auto h-8 w-8 text-emerald-700" />
                 <p className="mt-2 text-[13px] font-black text-slate-800">وكيل مستقل داخل المنصة، بلا حاجة إلى مفتاح ذكاء اصطناعي</p>
                 <p className="mx-auto mt-1 max-w-xl text-[11px] leading-relaxed text-slate-500">
                   يقرأ PDF النصي وWord والنصوص محليًا على الخادم، يستخرج التمارين والأسئلة والنقاط والوضعية الإدماجية،
