@@ -16,16 +16,21 @@ interface ExamFromSourceDrawerProps {
   onSendToMemo?: (exam: GeneratedExam) => void;
   defaultSchoolName?: string;
   defaultLevel?: ExamLevel;
+  defaultDirectorate?: string;
+  defaultTeacherName?: string;
+  defaultSchoolYear?: string;
 }
+
+const TERMS = ['الفصل الأول', 'الفصل الثاني', 'الفصل الثالث'];
 
 const ASSESSMENTS: ExamAssessment[] = ['فرض', 'اختبار فصلي', 'اختبار قصير'];
 const DURATIONS = ['20 دقيقة', '30 دقيقة', 'ساعة واحدة', 'ساعة ونصف', 'ساعتان'];
 const DEFAULT_DURATION: Record<ExamAssessment, string> = {
   'فرض': 'ساعة واحدة',
-  'اختبار فصلي': 'ساعة ونصف',
+  'اختبار فصلي': 'ساعة واحدة',
   'اختبار قصير': '30 دقيقة',
 };
-const DEFAULT_COUNT: Record<ExamAssessment, number> = { 'فرض': 2, 'اختبار فصلي': 3, 'اختبار قصير': 1 };
+const DEFAULT_COUNT: Record<ExamAssessment, number> = { 'فرض': 2, 'اختبار فصلي': 2, 'اختبار قصير': 1 };
 
 const chip = (active: boolean) => `px-3 py-1.5 rounded-xl text-[11.5px] font-black border transition ${active
   ? 'bg-[#1f6fc9] text-white border-[#1f6fc9]'
@@ -43,7 +48,9 @@ const download = (content: string, fileName: string, type: string) => {
 };
 
 /** توليد فرض/اختبار جاهز للطباعة من ملف درس — بالاعتماد على محتوى الملف وحده، مع سلّم تصحيح نموذجي. */
-export function ExamFromSourceDrawer({ isOpen, onClose, onSendToMemo, defaultSchoolName = '', defaultLevel = '1am' }: ExamFromSourceDrawerProps) {
+export function ExamFromSourceDrawer({
+  isOpen, onClose, onSendToMemo, defaultSchoolName = '', defaultLevel = '1am', defaultDirectorate = '', defaultTeacherName = '', defaultSchoolYear = '',
+}: ExamFromSourceDrawerProps) {
   const fileRef = useRef<HTMLInputElement>(null);
   const frameRef = useRef<HTMLIFrameElement>(null);
   const [sourceText, setSourceText] = useState('');
@@ -59,6 +66,11 @@ export function ExamFromSourceDrawer({ isOpen, onClose, onSendToMemo, defaultSch
   const [exerciseCount, setExerciseCount] = useState(DEFAULT_COUNT['فرض']);
   const [schoolName, setSchoolName] = useState(defaultSchoolName);
   const [number, setNumber] = useState('1');
+  const [directorate, setDirectorate] = useState(defaultDirectorate);
+  const [teacherName, setTeacherName] = useState(defaultTeacherName);
+  const [schoolYear, setSchoolYear] = useState(defaultSchoolYear);
+  const [term, setTerm] = useState(TERMS[0]);
+  const termExam = assessment === 'اختبار فصلي';
   const [exam, setExam] = useState<GeneratedExam | null>(null);
   const [showKey, setShowKey] = useState(true);
 
@@ -114,6 +126,7 @@ export function ExamFromSourceDrawer({ isOpen, onClose, onSendToMemo, defaultSch
     }
     const built = buildExamFromSource(sourceText, {
       level, assessment, duration, exerciseCount, schoolName: schoolName.trim(), number: number.trim(), sourceTitle: sourceName || undefined,
+      directorate: directorate.trim(), teacherName: teacherName.trim(), schoolYear: schoolYear.trim(), term,
     });
     if (!built.exercises.length) {
       setExam(null);
@@ -157,7 +170,7 @@ export function ExamFromSourceDrawer({ isOpen, onClose, onSendToMemo, defaultSch
             <div className="w-9 h-9 rounded-2xl bg-white/15 items-center justify-center shrink-0 hidden sm:flex"><FileText className="w-5 h-5" /></div>
             <div className="min-w-0">
               <h2 className="font-black text-[14px] sm:text-[15px] leading-tight">فرض أو اختبار من ملف الدرس</h2>
-              <p className="text-[10.5px] text-white/80 truncate">الأسئلة والإجابات من محتوى الملف وحده · المجموع 20 نقطة · سلّم تصحيح نموذجي</p>
+              <p className="text-[10.5px] text-white/80 truncate">الأسئلة والإجابات من محتوى الملف وحده · المجموع 20 نقطة · مع مذكرة التصحيح</p>
             </div>
           </div>
           <button type="button" onClick={onClose} aria-label="إغلاق" className="p-1.5 rounded-lg hover:bg-white/15"><X className="w-5 h-5" /></button>
@@ -220,8 +233,15 @@ export function ExamFromSourceDrawer({ isOpen, onClose, onSendToMemo, defaultSch
               ))}
             </div>
             <div className="flex flex-wrap items-center gap-1.5">
-              <span className="text-[11px] font-black text-slate-500 w-20">عدد التمارين</span>
-              {[1, 2, 3, 4].map(value => (
+              <span className="text-[11px] font-black text-slate-500 w-20">{termExam ? 'البنية' : 'عدد التمارين'}</span>
+              {termExam ? (
+                <>
+                  <span className="px-3 py-1.5 rounded-xl text-[11.5px] font-black bg-[#eff6fe] text-[#1a5aa8] border border-blue-100">تمرينان 06 + 06 ووضعية إدماجية 08</span>
+                  <select value={term} onChange={event => setTerm(event.target.value)} aria-label="الفصل" className="border border-blue-200 rounded-xl px-2 py-1.5 text-[11.5px] font-black text-[#152344] bg-white">
+                    {TERMS.map(value => <option key={value} value={value}>{value}</option>)}
+                  </select>
+                </>
+              ) : [1, 2, 3, 4].map(value => (
                 <button key={value} type="button" aria-pressed={exerciseCount === value} onClick={() => setExerciseCount(value)} className={chip(exerciseCount === value)}>{value}</button>
               ))}
               <span className="text-[11px] font-black text-slate-500 ms-3">المدة</span>
@@ -232,9 +252,21 @@ export function ExamFromSourceDrawer({ isOpen, onClose, onSendToMemo, defaultSch
             <div className="flex flex-wrap items-center gap-1.5">
               <span className="text-[11px] font-black text-slate-500 w-20">المتوسطة</span>
               <input value={schoolName} onChange={event => setSchoolName(event.target.value)} placeholder="اسم المتوسطة" className="flex-1 min-w-[10rem] border border-blue-200 rounded-xl px-2 py-1.5 text-[11.5px] font-bold" />
-              <span className="text-[11px] font-black text-slate-500">رقم</span>
-              <input value={number} onChange={event => setNumber(event.target.value)} className="w-14 border border-blue-200 rounded-xl px-2 py-1.5 text-[11.5px] font-bold text-center" />
+              {!termExam && (
+                <>
+                  <span className="text-[11px] font-black text-slate-500">رقم</span>
+                  <input value={number} onChange={event => setNumber(event.target.value)} className="w-14 border border-blue-200 rounded-xl px-2 py-1.5 text-[11.5px] font-bold text-center" />
+                </>
+              )}
             </div>
+            {termExam && (
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="text-[11px] font-black text-slate-500 w-20">الترويسة</span>
+                <input value={directorate} onChange={event => setDirectorate(event.target.value)} placeholder="مديرية التربية لولاية" className="flex-1 min-w-[8rem] border border-blue-200 rounded-xl px-2 py-1.5 text-[11.5px] font-bold" />
+                <input value={teacherName} onChange={event => setTeacherName(event.target.value)} placeholder="الأستاذ(ة)" className="flex-1 min-w-[8rem] border border-blue-200 rounded-xl px-2 py-1.5 text-[11.5px] font-bold" />
+                <input value={schoolYear} onChange={event => setSchoolYear(event.target.value)} placeholder="2026/2027" className="w-28 border border-blue-200 rounded-xl px-2 py-1.5 text-[11.5px] font-bold text-center" />
+              </div>
+            )}
             <div className="flex justify-end">
               <button type="button" onClick={generate} disabled={reading || !sourceText.trim()} className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#1f6fc9] hover:bg-[#1a5aa8] text-white text-[12px] font-black disabled:opacity-50">
                 <Sparkles className="w-4 h-4" /> {exam ? 'إعادة التوليد' : 'توليد الورقة'}
@@ -255,7 +287,7 @@ export function ExamFromSourceDrawer({ isOpen, onClose, onSendToMemo, defaultSch
               <div className="flex flex-wrap items-center gap-1.5 bg-white rounded-2xl border border-blue-100 p-2">
                 <label className="inline-flex items-center gap-1.5 text-[11.5px] font-black text-[#152344] px-1 cursor-pointer">
                   <input type="checkbox" checked={showKey} onChange={event => setShowKey(event.target.checked)} className="accent-[#1f6fc9]" />
-                  سلّم التصحيح النموذجي
+                  {termExam ? 'مذكرة التصحيح' : 'سلّم التصحيح النموذجي'}
                 </label>
                 <span className="flex-1" />
                 <button type="button" onClick={printExam} className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#1f6fc9] text-white text-[11.5px] font-black"><Printer className="w-3.5 h-3.5" /> طباعة</button>
@@ -272,7 +304,7 @@ export function ExamFromSourceDrawer({ isOpen, onClose, onSendToMemo, defaultSch
                 className="w-full h-[78vh] bg-white rounded-2xl border border-blue-100 shadow-sm"
               />
               <p className="text-[10px] text-slate-500 font-bold px-1">
-                صيغت الأسئلة آليًا من جمل الملف ({exam.facts.definitions} تعريف، {exam.facts.causes} علاقة سببية، {exam.facts.lists} قائمة، {exam.facts.tables} جدول). راجعها قبل الطباعة.
+                صيغت الأسئلة{exam.situation ? ' والوضعية الإدماجية' : ''} آليًا من جمل الملف ({exam.facts.definitions} تعريف، {exam.facts.causes} علاقة سببية، {exam.facts.lists} قائمة، {exam.facts.tables} جدول). راجعها قبل الطباعة.
               </p>
             </section>
           )}
