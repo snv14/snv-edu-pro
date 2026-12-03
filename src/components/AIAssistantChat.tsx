@@ -380,6 +380,7 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
   const [attachments, setAttachments] = useState<SmartAiAttachment[]>([]);
   const [sessionDocs, setSessionDocs] = useState<SessionUploadedDoc[]>([]);
 
+  const [localMode, setLocalMode] = useState(true);
   const [pending, setPending] = useState(false);
   const [stageText, setStageText] = useState('');
   const [avatarState, setAvatarState] = useState<AssistantAvatarState>('idle');
@@ -630,6 +631,7 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
         level: selectedLevel,
         lesson: currentLesson,
         curriculum: curriculumLessons,
+        localFirst: localMode,
         space: activeSpace,
         attachments: attachedSnap,
         history: historyForTurn,
@@ -697,6 +699,7 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
     activeSpace,
     lastAssistantReferences,
     knowledgeSettings,
+    localMode,
     persistToThread,
     flashTransientAvatar,
   ]);
@@ -782,6 +785,20 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
         </div>
       )}
 
+      <div className="mb-2 flex flex-wrap items-center gap-2 text-[11px] font-bold" aria-label="طريقة عمل المساعد">
+        <button type="button" disabled={pending} aria-pressed={localMode} onClick={() => setLocalMode(true)}
+          className="rounded-lg border px-2 py-1 disabled:opacity-50" style={{ borderColor: 'var(--asst-line-strong)', color: localMode ? 'var(--asst-brand)' : 'var(--asst-muted)' }}>
+          بحث محلي مجاني
+        </button>
+        <button type="button" disabled={pending} aria-pressed={!localMode} onClick={() => {
+          if (!localMode || window.confirm('الوضع المتصل قد يرسل السؤال والمرفقات إلى مزود ذكاء اصطناعي مهيأ على الخادم وقد تكون له تكلفة. هل تريد تفعيله؟')) setLocalMode(false);
+        }} className="rounded-lg border px-2 py-1 disabled:opacity-50" style={{ borderColor: 'var(--asst-line-strong)', color: !localMode ? 'var(--asst-brand)' : 'var(--asst-muted)' }}>
+          مساعد متصل
+        </button>
+        <span style={{ color: 'var(--asst-muted)' }}>
+          {localMode ? 'بحث واستخراج من المصادر، وليس توليدًا حرًا. قد تُقرأ ملفات Word وPDF على خادم المنصة دون إرسالها لمزود AI.' : 'الوضع المتصل قد يرسل السؤال والمرفقات للمزود المهيأ وقد يتطلب رصيدًا.'}
+        </span>
+      </div>
       <div className="assistant-composer-box rounded-2xl p-2 sm:p-2.5">
         {/* شرائح الملفات المرفقة داخل المحادثة */}
         {attachments.length > 0 && (
@@ -918,6 +935,13 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
         </div>
 
         <div className="flex shrink-0 items-center gap-1.5" ref={menuRef}>
+          <a href="https://arena.ai/agent" target="_blank" rel="noopener noreferrer"
+            title="فتح Arena في نافذة منفصلة؛ لا تُنقل الأسئلة أو الملفات تلقائيًا"
+            aria-label="فتح Arena في نافذة منفصلة"
+            className="inline-flex items-center gap-1 rounded-xl border px-2 py-1.5 text-xs font-bold"
+            style={{ borderColor: 'var(--asst-line)', color: 'var(--asst-ink)' }}>
+            <Globe className="h-4 w-4" /> <span>Arena ↗</span>
+          </a>
           {conversationStarted && (
             <button
               type="button"
