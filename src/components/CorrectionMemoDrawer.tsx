@@ -2,12 +2,12 @@ import type { AssessmentStore } from '../assessment/assessmentStore';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle, CheckCircle2, FileDown, FileUp, Loader2, Printer, RotateCcw,
-  Sparkles, X, ClipboardPaste, BarChart3, FileText,
+  Sparkles, X, ClipboardPaste, BarChart3,
 } from 'lucide-react';
 import { LessonMemo, MemoConfig } from '../types';
 import {
   CorrectionMemoData, MemoFieldSource, applyExamStructure, createDefaultCorrectionMemo, examStructure, fillFromPlatform,
-  levelLabel, normalizeCorrectionMemo, overallTotal, validateCorrectionMemo,
+  normalizeCorrectionMemo, overallTotal, validateCorrectionMemo,
 } from '../services/correctionMemoModel';
 import {
   applyPointSuggestion, buildPointSuggestion, enrichCorrectionMemoFromDb, PointSuggestion,
@@ -20,8 +20,6 @@ import { CorrectionMemoSheet } from './CorrectionMemoSheet';
 import { CorrectionImportRecovery, RecoveryPreset, RecoveryStatus, RecoverySummary } from './CorrectionImportRecovery';
 import { DocxFontFallbackModal, useDocxFontFallbackDialog } from './DocxFontFallbackModal';
 import { DocxFontEmbedError } from '../utils/docxFontEmbed';
-import { ExamFromSourceDrawer } from './ExamFromSourceDrawer';
-import { examToCorrectionMemo, ExamLevel } from '../services/examFromSource';
 
 export interface CorrectionMeta {
   field: string;
@@ -121,7 +119,6 @@ export const CorrectionMemoDrawer: React.FC<{
   const [skippedFromPlatform, setSkippedFromPlatform] = useState<string[]>([]);
   const [busy, setBusy] = useState<'import' | 'matching' | null>(null);
   const [notice, setNotice] = useState('');
-  const [examBuilderOpen, setExamBuilderOpen] = useState(false);
   const [error, setError] = useState('');
   const [importMeta, setImportMeta] = useState<{ exercises: number; questions: number; points: number; usedAI: boolean; missing: string[] } | null>(null);
   const [localResult, setLocalResult] = useState<CorrectionSuggestionsResult | null>(null);
@@ -494,9 +491,6 @@ export const CorrectionMemoDrawer: React.FC<{
             <button type="button" onClick={() => setPasteOpen(open => !open)} disabled={busy !== null} aria-expanded={pasteOpen} className={toolButton}>
               <ClipboardPaste className="w-3.5 h-3.5" /> لصق النص
             </button>
-            <button type="button" onClick={() => setExamBuilderOpen(true)} disabled={busy !== null} className={toolButton}>
-              <FileText className="w-3.5 h-3.5" /> من ملف درس
-            </button>
             <span className="w-px h-5 bg-blue-100 mx-1" />
             <button type="button" onClick={() => void fillAnswersAndPoints()} disabled={busy !== null} className={toolButton}>
               {busy === 'matching' ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Sparkles className="w-3.5 h-3.5" />}
@@ -629,24 +623,6 @@ export const CorrectionMemoDrawer: React.FC<{
         <div className="cm-toolbar px-3 pb-6 text-[10px] text-slate-500 font-bold">
           الخط الملوّن بجانب الخانة يدل على مصدرها (المنصة، الورقة المستوردة، اقتراح للمراجعة، أو ما كتبته). لا يُستبدل أي نص كتبته يدويًا.
         </div>
-        <ExamFromSourceDrawer
-          isOpen={examBuilderOpen}
-          onClose={() => setExamBuilderOpen(false)}
-          defaultSchoolName={data.schoolName}
-          defaultDirectorate={data.directorate}
-          defaultTeacherName={data.teacherName}
-          defaultSchoolYear={data.schoolYear}
-          defaultLevel={(['1am', '2am', '3am', '4am'] as ExamLevel[]).find(value => value === data.level || levelLabel(value) === data.level) || (currentLesson?.level as ExamLevel) || '1am'}
-          onSendToMemo={exam => {
-            // المقطع التعلمي وما يغيب عن الملف يُكمَّل من قاعدة المناهج دون استبدال ما جاء من الملف.
-            setData(enrichCorrectionMemoFromDb(examToCorrectionMemo(exam, data), { lesson: currentLesson, curriculum: curriculumLessons }).data);
-            setImportMeta(null);
-            setLocalResult(null);
-            setExamBuilderOpen(false);
-            setError('');
-            setNotice(`نُقلت ${exam.options.assessment === 'اختبار قصير' ? 'الورقة' : `ورقة ال${exam.options.assessment}`} المولّدة إلى القالب مع الإجابة النموذجية وسلّم التنقيط. راجع الأسئلة ثم اعتمدها.`);
-          }}
-        />
         {recovery && (
           <CorrectionImportRecovery
             status={recovery.status}
