@@ -158,12 +158,12 @@ export function parseExamTextLocally(text: string): CorrectionSourceMapping | nu
     const heading = rawHeading.includes('الجزء') ? 'الجزء' : rawHeading.startsWith('التمرين') ? 'التمرين' : rawHeading;
     const number = match[2] || (ordinalWord ? ORDINAL_MAP[ordinalWord] : String(index + 1));
 
-    const questionPattern = /(?:^|\n)\s*(?:([0-9]{1,2})\s*[)\-–.:]|([0-9]{1,2})\s+)([\s\S]*?)(?=\n\s*(?:[0-9]{1,2})\s*[)\-–.:]|\n\s*(?:التمرين|الجزء|الوضعية)|$)/g;
+    const questionPattern = /(?:^|\n)\s*([0-9]{1,2})\s*[)\-–.:]([\s\S]*?)(?=\n\s*(?:[0-9]{1,2})\s*[)\-–.:]|\n\s*(?:التمرين|الجزء|الوضعية)|$)/g;
     const questionMatches = Array.from(body.matchAll(questionPattern));
     const questions: MappedQuestion[] = questionMatches
       .map(questionMatch => {
-        const questionNumber = questionMatch[1] || questionMatch[2] || '';
-        const rawText = (questionMatch[3] || '').trim();
+        const questionNumber = questionMatch[1];
+        const rawText = (questionMatch[2] || '').trim();
         const pointsMatch = rawText.match(/\(?\s*([0-9]+(?:[.,][0-9]+)?)\s*(?:نقطة|نقاط|ن|pts?|points?)\s*\)?/i);
         const textWithoutPoints = pointsMatch ? rawText.replace(pointsMatch[0], '').trim() : rawText;
         if (!textWithoutPoints && !pointsMatch) return null;
