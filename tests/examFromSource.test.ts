@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  buildExamFromSource, examToCorrectionMemo, examToHtml, examToPlainText, extractLessonFacts, splitPoints,
+  TERM_EXAM_POINTS, buildExamFromSource, examToCorrectionMemo, examToHtml, examToPlainText, extractLessonFacts, splitPoints,
 } from '../src/services/examFromSource';
 
 const LESSON = `
@@ -84,9 +84,9 @@ test('questions mix comprehension, application and reasoning; answers come only 
 });
 
 test('plain text and HTML follow the requested template and append the correction key', () => {
-  const exam = buildExamFromSource(LESSON, { level: '3am', assessment: 'اختبار فصلي', duration: 'ساعة ونصف', exerciseCount: 3, schoolName: 'الشهيد بن بولعيد', number: '2' });
+  const exam = buildExamFromSource(LESSON, { level: '3am', assessment: 'فرض', duration: 'ساعة ونصف', exerciseCount: 3, schoolName: 'الشهيد بن بولعيد', number: '2' });
   const text = examToPlainText(exam, true);
-  for (const line of ['الجمهورية الجزائرية الديمقراطية الشعبية', 'متوسطة: الشهيد بن بولعيد', 'السنة الدراسية: الثالثة متوسط', 'المدة: ساعة ونصف', 'المادة: علوم الطبيعة والحياة', 'اختبار فصلي رقم: 2', 'التمرين الأول: (6 ن)', 'التمرين الثالث: (8 ن)', 'المجموع: 20 نقطة', 'سلّم التصحيح النموذجي']) {
+  for (const line of ['الجمهورية الجزائرية الديمقراطية الشعبية', 'متوسطة: الشهيد بن بولعيد', 'السنة الدراسية: الثالثة متوسط', 'المدة: ساعة ونصف', 'المادة: علوم الطبيعة والحياة', 'فرض رقم: 2', 'التمرين الأول: (6 ن)', 'التمرين الثالث: (8 ن)', 'المجموع: 20 نقطة', 'سلّم التصحيح النموذجي']) {
     assert.ok(text.includes(line), line);
   }
   assert.ok(text.indexOf('المجموع: 20 نقطة') < text.indexOf('سلّم التصحيح النموذجي'));
@@ -115,4 +115,98 @@ test('examToCorrectionMemo carries questions, model answers and rubrics into the
     assert.equal(question.approved, false);
     assert.equal(round((question.rubric || []).reduce((sum, item) => sum + Number(item.points), 0)), Number(question.points));
   }
+});
+
+const LESSON_3AM = `
+المورد المعرفي: تحويل الأغذية إلى مغذيات
+الهضم هو مجموعة التحولات الميكانيكية والكيميائية التي تطرأ على الأغذية في الأنبوب الهضمي لتتحول إلى مغذيات.
+الإنزيم هو مادة بروتينية تفرزها الغدد الهضمية وتعمل على تبسيط الأغذية المعقدة.
+المغذيات هي مواد بسيطة ناتجة عن الهضم قابلة للامتصاص.
+الامتصاص هو مرور المغذيات من تجويف الأمعاء الدقيقة إلى الدم واللمف.
+العصارة المعدية هي سائل تفرزه غدد جدار المعدة يحتوي على إنزيم الببسين.
+يعمل اللعاب على تبسيط النشاء إلى سكر المالتوز.
+يتحول النشاء إلى سكر بسيط بسبب تأثير الإنزيمات الهاضمة.
+لا يتم هضم النشاء في المعدة لأن وسط المعدة حمضي يوقف عمل إنزيم اللعاب.
+تتمثل مراحل الهضم في: الهضم في الفم، الهضم في المعدة، الهضم في الأمعاء الدقيقة.
+جدول: نتائج تجربة هضم النشاء في أنابيب اختبار
+الأنبوب | المحتوى | نتيجة كاشف ماء اليود
+الأنبوب 1 | نشاء + ماء | أزرق بنفسجي
+الأنبوب 2 | نشاء + لعاب في 37 درجة | لا يتلون
+الأنبوب 3 | نشاء + لعاب مغلي | أزرق بنفسجي
+`;
+
+const TERM_OPTIONS = {
+  level: '3am' as const, assessment: 'اختبار فصلي' as const, duration: 'ساعة واحدة', exerciseCount: 2,
+  directorate: 'مستغانم', schoolYear: '2026/2027', teacherName: 'بن قدادرة محمد', term: 'الفصل الأول',
+};
+
+test('اختبار فصلي: تمرينان 06 + 06 من 3 أسئلة ووضعية إدماجية 08 بمعايير النموذج = 20', () => {
+  const exam = buildExamFromSource(LESSON_3AM, TERM_OPTIONS);
+  assert.deepEqual(exam.exercises.map(exercise => exercise.points), [...TERM_EXAM_POINTS.exercises]);
+  assert.ok(exam.exercises.every(exercise => exercise.questions.length === 3));
+  assert.ok(exam.situation);
+  assert.equal(exam.situation!.points, 8);
+  assert.equal(exam.total, 20);
+  const criteria = exam.situation!.criteria;
+  assert.deepEqual(criteria.map(criterion => criterion.key), ['wajaha', 'isti3mal', 'insijam', 'itqan']);
+  assert.deepEqual(criteria.map(criterion => criterion.indicators.length), [exam.situation!.tasks.length, 3, 3, 1]);
+  assert.equal(round(criteria.flatMap(criterion => criterion.indicators).reduce((sum, indicator) => sum + indicator.points, 0)), 8);
+  assert.equal(criteria[3].indicators[0].points, 1);
+  // لا تتكرر المعلومة: مواد الوضعية (الجدول) لا تُستعمل في التمرينين.
+  assert.equal(exam.exercises.some(exercise => exercise.questions.some(question => question.kind === 'document')), false);
+  // المقارنة بين صفين نتيجتاهما مختلفتان
+  assert.ok(exam.situation!.tasks.some(task => task.prompt.includes('«الأنبوب 1» و«الأنبوب 2»')));
+});
+
+test('اختبار فصلي: الورقة ومذكرة التصحيح تتبعان القالب الرسمي حرفيًا', () => {
+  const exam = buildExamFromSource(LESSON_3AM, TERM_OPTIONS);
+  const text = examToPlainText(exam, true);
+  for (const line of [
+    'الجمهورية الجزائرية الديمقراطية الشعبية - وزارة التربية الوطنية',
+    'مديرية التربية لولاية: مستغانم',
+    'المستوى: السنة الثالثة متوسط',
+    'السنة الدراسية: 2026/2027',
+    'الأستاذ(ة): بن قدادرة محمد',
+    'مذكرة التصحيح (الإجابة النموذجية وسلّم التنقيط)',
+    'اختبار الفصل الأول في مادة علوم الطبيعة والحياة',
+    '▪ الموارد المعرفية المستهدفة في الاختبار:',
+    '- التمرين الأول |', '- التمرين الثاني |', '- الوضعية الإدماجية |',
+    'الجزء الأول: (12 نقطة)',
+    'التمرين الأول: (06 نقطة)',
+    'التمرين الثاني: (06 نقطة)',
+    'مجموع النقاط: 06 ن',
+    'الجزء الثاني: الوضعية الإدماجية (08 نقطة)',
+    'المعيار 1: الوجاهة | ت1 –',
+    'المعيار 4: الإتقان | نظافة الورقة',
+    'مجموع نقاط الوضعية الإدماجية: 08 ن',
+    'عدد المتعلمين | المتحصلون على 20/10 فأكثر | نسبة النجاح | معدل القسم',
+    '3) خطة المعالجة (حلول المعالجة البيداغوجية):',
+    'ملاحظات خاصة بالتصحيح:',
+    'الأستاذ(ة) المصحح(ة): بن قدادرة محمد     السيد(ة) المفتش(ة)     السيد(ة) المدير(ة)',
+  ]) assert.ok(text.includes(line), line);
+  assert.ok(text.indexOf('بالتوفيق') < text.indexOf('مذكرة التصحيح (الإجابة النموذجية'));
+  const html = examToHtml(exam, true);
+  assert.ok(html.includes('الجزء الثاني: الوضعية الإدماجية') && html.includes('مجموع نقاط الوضعية الإدماجية') && html.includes('page-break'));
+});
+
+test('اختبار فصلي → مذكرة التصحيح: الوضعية والموارد والمعالجة معبأة، والأخطاء المتكررة فارغة', () => {
+  const memo = examToCorrectionMemo(buildExamFromSource(LESSON_3AM, TERM_OPTIONS));
+  assert.equal(memo.examType, 'اختبار');
+  assert.equal(memo.hasSituation, true);
+  assert.equal(memo.part1DeclaredPoints, '12');
+  assert.equal(memo.integration.declaredPoints, '8');
+  assert.equal(memo.directorate, 'مستغانم');
+  assert.equal(memo.teacherName, 'بن قدادرة محمد');
+  assert.equal(memo.level, 'السنة الثالثة متوسط');
+  assert.deepEqual(memo.resources.map(row => row.exerciseLabel), ['التمرين الأول', 'التمرين الثاني', 'الوضعية الإدماجية']);
+  assert.ok(memo.resources.every(row => row.knowledge.trim() && row.criteria.trim()));
+  assert.equal(memo.remediation.length, 4);
+  assert.ok(memo.remediation.every(row => row.objective.trim() && row.activity.trim()));
+  assert.ok(memo.remediation.some(row => row.objective.includes('الوضعية الإدماجية')));
+  assert.equal(memo.errors.length, 2);
+  assert.ok(memo.errors.every(row => !row.error.trim()));
+  assert.ok(Object.values(memo.results).every(value => !String(value).trim()));
+  assert.equal(memo.notes.filter(note => note.trim()).length, 3);
+  const integrationSum = memo.integration.criteria.flatMap(criterion => criterion.indicators).reduce((sum, indicator) => sum + Number(indicator.points), 0);
+  assert.equal(round(integrationSum), 8);
 });
