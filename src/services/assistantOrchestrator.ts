@@ -630,7 +630,7 @@ export function synthesizeEducationalAnswer(args: {
 /**
  * قراءة المرفقات داخل المحادثة وتحويلها إلى وثائق جلسة قابلة للتحليل والاستشهاد (المتطلب 13).
  */
-async function readChatAttachments(attachments: SmartAiAttachment[]): Promise<{
+async function readChatAttachments(attachments: SmartAiAttachment[], curriculum: LessonMemo[], selectedLevel?: string): Promise<{
   teacherDocs: TeacherKnowledgeDoc[];
   references: KnowledgeReference[];
   analysisSummary: string;
@@ -643,6 +643,7 @@ async function readChatAttachments(attachments: SmartAiAttachment[]): Promise<{
     let extractedText = '';
     let pages: number | undefined;
     let needsVision = false;
+    let readerNotes: string[] = [];
 
     try {
       // القارئ المحلي الموحّد: يقرأ المستندات والصور (قارئ بصري) وPDF المصوّر دون أي مزوّد خارجي.
@@ -650,6 +651,7 @@ async function readChatAttachments(attachments: SmartAiAttachment[]): Promise<{
       extractedText = read.text.trim();
       pages = read.pages;
       needsVision = read.needsVision;
+      readerNotes = read.notes;
     } catch {
       // في بيئة الاختبار أو عند تعذر الخادم نحاول القراءة النصية المباشرة إن كان الملف نصيًا
       if (attachment.dataUrl.startsWith('data:text/')) {
@@ -664,7 +666,7 @@ async function readChatAttachments(attachments: SmartAiAttachment[]): Promise<{
 
     const docId = `chat-upload-${normalizeArabic(attachment.name).replace(/\s+/g, '-') || Date.now()}`;
     if (extractedText) {
-      const localAnalysis = analyzeDocumentLocally(extractedText);
+      const localAnalysis = analyzeDocumentLocally(extractedText, { lessons: curriculum, level: /^[1-4]am$/i.test(selectedLevel || '') ? selectedLevel : '' });
       const level = (localAnalysis.level || 'all') as KnowledgeLevel;
       teacherDocs.push({
         id: docId,
@@ -696,10 +698,11 @@ async function readChatAttachments(attachments: SmartAiAttachment[]): Promise<{
         });
       });
 
-      const docLines: string[] = [`### تحليل الملف المرفق: «${attachment.name}»`];
+      const docLines: string[] = [`### قراءة الملف المرفق: «${attachment.name}»`, `**مقتطف مقروء:** ${trimExcerpt(extractedText, 400)}`];
+      if (readerNotes.length) docLines.push(`**ملاحظات القارئ:** ${readerNotes.join(' ')}`);
       const metaBadges = [
         localAnalysis.examType !== 'غير محدد' ? `النوع: **${localAnalysis.examType}**` : '',
-        localAnalysis.levelLabel ? `المستوى المستنتج: **${localAnalysis.levelLabel}**` : '',
+        localAnalysis.levelLabel ? `المستوى المستخدم للمطابقة: **${localAnalysis.levelLabel}**` : '',
         pages ? `عدد الصفحات: **${pages}**` : '',
         localAnalysis.totalPoints ? `مجموع النقاط المرصود: **${localAnalysis.totalPoints}/20**` : '',
       ].filter(Boolean);
@@ -715,7 +718,7 @@ async function readChatAttachments(attachments: SmartAiAttachment[]): Promise<{
 
       // ربط محتوى الملف بالكفاءات والموارد في المنهاج
       if (localAnalysis.matches.length) {
-        docLines.push('#### الكفاءات والموارد المرتبطة في المنهاج');
+        docLines.push('#### مطابقات محتملة للمنهاج والمذكرات — تحتاج مراجعة');
         localAnalysis.matches.slice(0, 3).forEach(match => {
           docLines.push(
             `- **الميدان:** ${match.midan} ← **المقطع:** ${match.maqta} ← **المورد:** ${match.mawrid}` +
@@ -728,14 +731,15 @@ async function readChatAttachments(attachments: SmartAiAttachment[]): Promise<{
       const hasTabularData = /(?:\|.+\||جدول|التجربة\s*[12١٢]|النتائج|المنحنى|الوثيقة\s*[12١٢])/.test(extractedText);
       if (hasTabularData) {
         docLines.push('#### السندات والجداول العلمية في الملف');
-        docLines.push('- يتضمن الملف سندات/بيانات جدولية أو تجريبية موظفة لقياس الاستدلال العلمي واستخراج المعلومات.');
+        docLines.push('- رُصد ذكر سند أو جدول أو بيانات في النص؛ راجع الملف الأصلي للتحقق من محتواه.');
       }
 
       sections.push(docLines.join('\n\n'));
-    } else if (needsVision || /^image\//.test(attachment.mimeType)) {
-      sections.push(
-        `### الملف المرفق: «${attachment.name}»\n\nحاول القارئ البصري المحلي قراءة الصورة/الوثيقة المصوّرة لكن النص غير واضح. أعد تصويرها بإضاءة جيدة ودون ميلان، أو اذكر موضوع الوثيقة وسأستخرج لك الكفاءات والموارد المقابلة لها من المنهاج.`,
-      );
+    } else {
+      const guidance = needsVision || /^image\//.test(attachment.mimeType)
+        ? 'لم يتضح نص الصورة أو الملف المصوّر؛ أعد تصويره بوضوح أو الصق النص.'
+        : 'تعذرت قراءة نص من الملف؛ تأكد من صيغته أو الصق النص يدويًا.';
+      sections.push(`### الملف المرفق: «${attachment.name}»\n\n${guidance}`);
     }
   }
 
@@ -865,13 +869,13 @@ export async function runAssistantOrchestrator(request: OrchestratorRequest): Pr
   };
   if (hasAttachments) {
     request.onStage?.('يقرأ الملف المرفق ويحلل محتواه...');
-    attachmentBundle = await readChatAttachments(request.attachments!);
+    attachmentBundle = await readChatAttachments(request.attachments!, request.curriculum, request.level);
   }
 
   // 5. جمع الأدلة من الوثائق الرسمية والتدرجات والمذكرات ومساحات المعرفة والملفات المرفوعة
   request.onStage?.('أبحث في الوثائق...');
   const settings: KnowledgeSettings = { ...loadKnowledgeSettings(), ...(request.settings || {}) };
-  const effectiveSearchQuery = attachmentBundle.teacherDocs.length
+  const effectiveSearchQuery = !request.localFirst && attachmentBundle.teacherDocs.length
     ? `${retrievalQuestion} ${attachmentBundle.teacherDocs.map(doc => doc.text.slice(0, 600)).join(' ')}`
     : retrievalQuestion;
 
@@ -915,15 +919,15 @@ export async function runAssistantOrchestrator(request: OrchestratorRequest): Pr
   const useWeb = plan.webMode === 'explicit'
     || (plan.webMode === 'fallback' && mergedInitialRefs.length < 2);
 
-  if (request.localFirst && !hasAttachments && plan.webMode !== 'explicit') {
-    const localText = synthesizeEducationalAnswer({
-      question,
-      expandedQuestion: retrievalQuestion,
-      plan,
-      references: mergedInitialRefs,
-      spaceCitations,
-      nearbyReferences,
-    });
+  if (request.localFirst) {
+    if (request.signal?.aborted) throw new DOMException('تم إيقاف الطلب', 'AbortError');
+    // المقتطف الافتتاحي للملف يُعرض كقراءة فقط، وليس دليلًا على إجابة كل سؤال.
+    const localRefs = hasAttachments ? collected.references : mergedInitialRefs;
+    const localText = [
+      plan.webMode === 'explicit' ? 'البحث في الويب غير متاح في الوضع المحلي. يمكنك فتح Arena بشكل منفصل أو اختيار الوضع المتصل.' : '',
+      attachmentBundle.analysisSummary,
+      synthesizeEducationalAnswer({ question, expandedQuestion: retrievalQuestion, plan, references: localRefs, spaceCitations, nearbyReferences }),
+    ].filter(Boolean).join('\n\n');
     return {
       text: localText,
       references: mergedInitialRefs,
