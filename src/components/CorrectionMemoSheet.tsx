@@ -6,6 +6,7 @@ import {
   SOURCE_LABEL,
   criterionTotal,
   exerciseTotal,
+  editCorrectionQuestion,
   formatPoints,
   hasSituationSection,
   integrationTotal,
@@ -257,7 +258,7 @@ export const CorrectionMemoSheet: React.FC<SheetProps> = ({ data, editable = tru
                           editable={editable}
                           source={question.source}
                           multiline
-                          onChange={value => updateExercise(exercise.id, target => { const item = target.questions.find(entry => entry.id === question.id); if (item) { item.expected = value; item.source = 'teacher'; item.needsReview = false; } })}
+                          onChange={value => updateExercise(exercise.id, target => { const item = target.questions.find(entry => entry.id === question.id); if (item) editCorrectionQuestion(item, 'expected', value) })}
                           placeholder={question.text ? `الإجابة المنتظرة عن: ${question.text.slice(0, 60)}` : '...........'}
                         />
                         {question.rubric && question.rubric.some(r => r.element.trim() || r.points.trim()) && (

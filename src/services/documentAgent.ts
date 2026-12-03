@@ -21,6 +21,8 @@ export interface AgentQuestion {
   expected?: string;
   answerState?: 'found' | 'partial' | 'suggested' | 'missing';
   answerSourceLabel?: string;
+  approved?: boolean;
+  needsReview?: boolean;
   indicators?: Array<{ number: string; text: string; points?: number }>;
 }
 
