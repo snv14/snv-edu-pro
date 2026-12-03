@@ -596,10 +596,19 @@ export async function importCorrectionFile(args: ImportCorrectionArgs): Promise<
   const integrationQuestions = integration.flatMap(exercise => exercise.questions);
   const criteria = base.integration.criteria.map(criterion => structuredClone(criterion));
   if (effectiveSituation && mapping.officialCorrection) {
+    // خانات القالب ثابتة وفارغة؛ المؤشر المقروء يوضع في خانته المرقمة فقط.
+    criteria.forEach((criterion, index) => {
+      criterion.indicators = Array.from({ length: index === 3 ? 1 : 3 }, () => ({ id: uid('ind'), text: '', points: '' }));
+    });
     for (const question of integrationQuestions) {
       const criterion = criteria[Number(question.number) - 1];
       if (!criterion) continue;
-      criterion.indicators = (question.indicators || []).map(ind => ({ id: uid('ind'), text: ind.text, points: toPointsString(ind.points) }));
+      for (const ind of question.indicators || []) {
+        const slot = criterion.indicators[Number(ind.number) - 1];
+        if (!slot) continue;
+        slot.text = ind.text;
+        slot.points = toPointsString(ind.points);
+      }
     }
   } else if (effectiveSituation && integrationQuestions.length) {
     integrationQuestions.forEach((question, index) => {
