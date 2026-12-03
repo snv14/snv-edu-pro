@@ -18,6 +18,7 @@ export interface RecoverySummary {
   usedAI: boolean;
   missing: string[];
   notice: string;
+  situationText?: string;
 }
 
 export interface CorrectionImportRecoveryProps {
@@ -192,6 +193,13 @@ export const CorrectionImportRecovery: React.FC<CorrectionImportRecoveryProps> =
               {summary.notice}
               {summary.missing.length > 0 && <span className="block mt-0.5 text-blue-800">ناقص من الملف: {summary.missing.join(' · ')}</span>}
             </div>
+          )}
+
+          {summary?.situationText && (
+            <details className="rounded-2xl border border-amber-200 bg-amber-50 p-2.5">
+              <summary className="cursor-pointer text-[11px] font-black text-amber-900">نص الوضعية الإدماجية المقروء — راجعه قبل الاعتماد</summary>
+              <p className="mt-2 whitespace-pre-wrap text-[11px] leading-relaxed text-slate-800">{summary.situationText}</p>
+            </details>
           )}
 
           {exercises.length > 0 && (

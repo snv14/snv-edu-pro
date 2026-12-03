@@ -261,6 +261,10 @@ export const CorrectionMemoDrawer: React.FC<{
         setRecovery(previous => previous ? { ...previous, status: 'analyzing' } : previous);
         outcome = await importMultipleCorrectionFiles({ files: [], examType: data.examType, current: data, lesson: currentLesson, config, pastedText: text });
       }
+      if (!outcome.extractedExercises && !outcome.extractedQuestions) {
+        setRecovery(previous => previous ? { ...previous, status: 'error', failedStep: 'analyzing', error: outcome.notice || 'لم يُقرأ محتوى كافٍ من الملف. جرّب نسخة أوضح أو الصق النص.' } : previous);
+        return;
+      }
       phase = 'enriching';
       setRecovery(previous => previous ? { ...previous, status: 'enriching', progress: 'تعبئة القالب من قاعدة المنصة…' } : previous);
       const platformFilled = fillFromPlatform(outcome.data, { config, lesson: currentLesson, curriculum: curriculumLessons, level: currentLesson?.level });
@@ -277,6 +281,7 @@ export const CorrectionMemoDrawer: React.FC<{
           usedAI: outcome.usedAI,
           missing: outcome.missing,
           notice: outcome.notice,
+          situationText: outcome.situationText,
         },
         filled: [...platformFilled.filled, ...enriched.filled],
         matchedLabel: enriched.matched ? [enriched.matched.mawrid, enriched.matched.maqta].filter(Boolean).join(' — ') : undefined,

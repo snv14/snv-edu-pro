@@ -58,6 +58,9 @@ export interface AgentAnalysis {
   title: string;
   exercises: AgentExercise[];
   integrationDetected: boolean;
+  situationText?: string;
+  situationFirst?: boolean;
+  detectedDocuments?: string[];
   totalPoints: number | null;
   pointsSum: number;
   expectedStructure: { exercises: number; exercisePoints: number[]; integrationPoints: number; total: number } | null;
@@ -151,7 +154,7 @@ export function parseAgentExercises(rawText: string): AgentExercise[] {
         text: stripPoints(question.text || '').replace(/(?:المجموع|مجموع\s+النقاط)[^\n]*/g, '').trim(),
         points: typeof question.points === 'number' ? question.points : pointsOf(question.text || ''),
       }));
-      const declared = pointsOf(exercise.title || '');
+      const declared = exercise.points ?? pointsOf(exercise.title || '');
       const sum = questions.reduce((total, question) => total + (question.points || 0), 0);
       const genericTitle = !plainTitle || /^(التمرين|الجزء|السؤال|الوضعية)$/.test(plainTitle);
       return {
@@ -420,6 +423,9 @@ export function analyzeDocumentLocally(text: string, options: AnalyzeDocumentOpt
     title: options.fileName ? options.fileName.replace(/\.[^.]+$/, '') : '',
     exercises,
     integrationDetected,
+    situationText: officialMapping?.situationText,
+    situationFirst: officialMapping?.situationFirst,
+    detectedDocuments: officialMapping?.detectedDocuments,
     totalPoints,
     pointsSum,
     expectedStructure: expected

@@ -180,28 +180,56 @@ const looksReadable = (text: string): boolean => {
   return text.trim().length >= 80 && letters >= 40 && broken < letters * 0.05;
 };
 
-/**
- * PDF: طبقة النص أولًا (سريعة ودقيقة)، ثم القراءة البصرية للصفحات المصوّرة.
- * يُرجع النص ومصدره ليعرف الأستاذ أن القراءة ضوئية وتحتاج مراجعة.
- */
-export async function readPdfInBrowser(file: Blob, onProgress?: OcrProgress): Promise<{ text: string; method: 'text-layer' | 'ocr' | 'none'; pages: number }> {
+/** دمج الصفحات النصية والمصوّرة بترتيبها، مع الإبلاغ عن الصفحات غير المقروءة. */
+export async function collectPdfPageTexts(
+  layers: string[],
+  recognize: (pageNumber: number) => Promise<string>,
+  maxOcrPages = MAX_OCR_PAGES,
+): Promise<{ text: string; method: 'text-layer' | 'ocr' | 'none'; unreadPages: number[] }> {
+  const pieces: string[] = [];
+  const unreadPages: number[] = [];
+  let attempted = 0;
+  let usedOcr = false;
+  for (const [index, value] of layers.entries()) {
+    const layer = value.trim();
+    if (looksReadable(layer)) { pieces.push(layer); continue; }
+    if (attempted >= maxOcrPages) {
+      pieces.push(layer);
+      unreadPages.push(index + 1);
+      continue;
+    }
+    attempted += 1;
+    try {
+      const visual = (await recognize(index + 1)).trim();
+      if (visual) { pieces.push(visual); usedOcr = true; continue; }
+    } catch {
+      // الاحتفاظ بطبقة النص الجزئية أفضل من فقد الصفحة كلها.
+    }
+    pieces.push(layer);
+    unreadPages.push(index + 1);
+  }
+  const text = pieces.filter(Boolean).join('\n\n');
+  return { text, method: usedOcr ? 'ocr' : text ? 'text-layer' : 'none', unreadPages };
+}
+
+/** PDF مختلط: تقرأ كل صفحة من طبقة النص أو OCR حسب جودة نصها. */
+export async function readPdfInBrowser(file: Blob, onProgress?: OcrProgress): Promise<{ text: string; method: 'text-layer' | 'ocr' | 'none'; pages: number; unreadPages: number[] }> {
   onProgress?.('فتح ملف PDF…');
   const pdf = await openPdf(await file.arrayBuffer());
   try {
     const pageCount = pdf.numPages;
-    const layered: string[] = [];
+    const layers: string[] = [];
     for (let index = 1; index <= pageCount; index += 1) {
-      const page = await pdf.getPage(index);
-      const content = await page.getTextContent();
-      layered.push(pageItemsToText(content.items || []));
+      try {
+        const page = await pdf.getPage(index);
+        const content = await page.getTextContent();
+        layers.push(pageItemsToText(content.items || []));
+      } catch {
+        layers.push('');
+      }
     }
-    const layerText = layered.join('\n\n').trim();
-    if (looksReadable(layerText)) return { text: layerText, method: 'text-layer', pages: pageCount };
-
-    const ocrPages = Math.min(pageCount, MAX_OCR_PAGES);
-    const pieces: string[] = [];
-    for (let index = 1; index <= ocrPages; index += 1) {
-      onProgress?.(`قراءة بصرية للصفحة ${index} من ${ocrPages}…`);
+    const result = await collectPdfPageTexts(layers, async index => {
+      onProgress?.(`قراءة بصرية للصفحة ${index} من ${pageCount}…`);
       const page = await pdf.getPage(index);
       const viewport = page.getViewport({ scale: 1 });
       const scale = Math.min(3, 2200 / Math.max(viewport.width, viewport.height));
@@ -210,15 +238,14 @@ export async function readPdfInBrowser(file: Blob, onProgress?: OcrProgress): Pr
       canvas.width = Math.round(scaled.width);
       canvas.height = Math.round(scaled.height);
       const context = canvas.getContext('2d');
-      if (!context) continue;
+      if (!context) throw new Error('تعذر تجهيز الصفحة');
       context.fillStyle = '#ffffff';
       context.fillRect(0, 0, canvas.width, canvas.height);
       await page.render({ canvasContext: context, viewport: scaled, canvas }).promise;
       const prepared = prepareCanvas(canvas, canvas.width, canvas.height);
-      pieces.push(await recognizeCanvas(prepared, message => onProgress?.(`الصفحة ${index}/${ocrPages} — ${message}`)));
-    }
-    const ocrText = pieces.join('\n\n').trim();
-    return { text: ocrText, method: ocrText ? 'ocr' : 'none', pages: pageCount };
+      return recognizeCanvas(prepared, message => onProgress?.(`الصفحة ${index}/${pageCount} — ${message}`));
+    });
+    return { ...result, pages: pageCount };
   } finally {
     await pdf.destroy().catch(() => undefined);
   }

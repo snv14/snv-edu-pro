@@ -143,7 +143,7 @@ export function parseExamTextLocally(text: string): CorrectionSourceMapping | nu
     .replace(/^[ \t]*الجزء[ \t]+(?:الأول|الاول|1)[^\n]*$/gm, '')
     .replace(/^[ \t]*الجزء[ \t]+(?:الثاني|2)[ \t]*[:：.\-–]?[ \t]*(?=الوضعية)/gm, '')
     .replace(/^[ \t]*الجزء[ \t]+(?:الثاني|2)[^\n]*$/gm, '');
-  const exercisePattern = /(?:^|\n)\s*(التمرين(?:\s+(?:الأول|الاول|الثاني|الثالث|الرابع|الخامس))?|الوضعية(?:\s+(?:الإدماجية|الادماجية|الانطلاقية))?)[ \t]*([0-9]*)?[ \t]*(?:\([ \t]*([0-9]+(?:[.,][0-9]+)?)[ \t]*(?:نقطة|نقاط|ن)[ \t]*\))?[ \t]*[::.\-–]?[ \t]*/g;
+  const exercisePattern = /(?:^|\n)\s*(التمرين(?:\s+(?:الأول|الاول|الثاني|الثالث|الرابع|الخامس))?|الوضعية(?:\s+(?:الإدماجية|الادماجية|الانطلاقية))?)[ \t]*([0-9]*)?[ \t]*[:：.\-–]?[ \t]*(?:\([ \t]*([0-9]+(?:[.,][0-9]+)?)[ \t]*(?:نقطة|نقاط|ن)[ \t]*\))?[ \t]*[:：.\-–]?[ \t]*/g;
   const matches = Array.from(structuralText.matchAll(exercisePattern));
   if (!matches.length) return null;
 
@@ -182,6 +182,7 @@ export function parseExamTextLocally(text: string): CorrectionSourceMapping | nu
         number,
         title: heading,
         kind: integration ? 'integration' : 'exercise',
+        ...(match[3] ? { points: Number(match[3].replace(',', '.')) } : {}),
         questions,
       });
     } else if (integration && body.trim()) {
@@ -189,6 +190,7 @@ export function parseExamTextLocally(text: string): CorrectionSourceMapping | nu
         number,
         title: heading,
         kind: 'integration',
+        ...(match[3] ? { points: Number(match[3].replace(',', '.')) } : {}),
         questions: [{ number: '1', text: body.trim().slice(0, 1200) }],
       });
     }
@@ -352,6 +354,9 @@ export function correctionMappingFromAgentAnalysis(
         points: question.points === null ? undefined : question.points,
       })),
     })),
+    situationText: analysis.situationText,
+    situationFirst: analysis.situationFirst,
+    detectedDocuments: analysis.detectedDocuments,
     officialCorrection: analysis.officialCorrection,
     part1Points: analysis.part1Points ?? undefined,
     totalPoints: analysis.totalPoints ?? (analysis.pointsSum > 0 ? analysis.pointsSum : undefined),
@@ -370,6 +375,9 @@ const mappingFromServicePayload = (payload: any): CorrectionSourceMapping | null
     meta: normalizeMeta(parsed),
     exercises,
     totalPoints: parsed?.totalPoints,
+    situationText: asText(parsed?.situationText, 12000) || undefined,
+    situationFirst: typeof parsed?.situationFirst === 'boolean' ? parsed.situationFirst : undefined,
+    detectedDocuments: Array.isArray(parsed?.detectedDocuments) ? parsed.detectedDocuments.filter((item: unknown): item is string => typeof item === 'string').slice(0, 12) : undefined,
     officialCorrection: parsed?.officialCorrection === true,
     part1Points: typeof parsed?.part1Points === 'number' ? parsed.part1Points : undefined,
     source: 'file',
@@ -428,6 +436,7 @@ export async function importCorrectionFile(args: ImportCorrectionArgs): Promise<
   const dataUrl = normalizeDataUrl(args.dataUrl, mime);
   let mapping: CorrectionSourceMapping | null = null;
   let notice = '';
+  let pdfVisualAttempted = false;
   let readVia: 'text' | 'server' | 'agent' | 'ocr' | 'pdf-layer' = 'server';
   const readerNotes: string[] = [];
   const usedAI = false; // Compatibility field for the import recovery UI; all readers are local.
@@ -465,6 +474,7 @@ export async function importCorrectionFile(args: ImportCorrectionArgs): Promise<
       const { readPdfInBrowser } = await import('./correctionOcr');
       const pdf = await readPdfInBrowser(file, onProgress);
       readVia = pdf.method === 'ocr' ? 'ocr' : 'pdf-layer';
+      if (pdf.unreadPages?.length) readerNotes.push(`لم تُقرأ الصفحات ${pdf.unreadPages.join('، ')} كاملة؛ راجعها أو ارفعها منفصلة.`);
       onProgress?.('تحليل النص المقروء…');
       const visualMapping = await mapText(pdf.text);
       if (visualMapping) return { mapping: visualMapping, notice: '' };
@@ -479,7 +489,17 @@ export async function importCorrectionFile(args: ImportCorrectionArgs): Promise<
     }
   };
 
-  if (!format) {
+  // PDF المختلط قد يعيد طبقة نص ناقصة من الخادم؛ نقرأ كل صفحة في المتصفح أولاً.
+  if (format?.kind === 'pdf' && canReadVisually()) {
+    pdfVisualAttempted = true;
+    const visual = await readPdfVisually();
+    mapping = visual.mapping;
+    notice = visual.notice;
+  }
+
+  if (mapping) {
+    // استُخرجت الورقة بالفعل من PDF داخل المتصفح.
+  } else if (!format) {
     notice = 'صيغة الملف غير معروفة. المقبول: صورة، PDF، Word، ODT، RTF، PowerPoint، Excel، HTML أو ملف نصي.';
   } else if (format.kind === 'text' || format.kind === 'html' || format.kind === 'rtf') {
     readVia = 'text';
@@ -529,12 +549,13 @@ export async function importCorrectionFile(args: ImportCorrectionArgs): Promise<
       } else {
         const agentAnalysis = (payload as AgentReadResponse)?.analysis;
         mapping = agentAnalysis ? correctionMappingFromAgentAnalysis(agentAnalysis, file.name) : null;
+        if (mapping) notice = '';
         if (!mapping) notice = 'لم يستخرج وكيل المستندات تمارين مرقّمة من الملف. أدخل التمارين يدويًا أو الصق النص.';
       }
     } catch {
       notice = 'تعذر الاتصال بوكيل المستندات. أدخل التمارين يدويًا.';
     }
-    if (!mapping && format.kind === 'pdf' && canReadVisually()) {
+    if (!mapping && format.kind === 'pdf' && !pdfVisualAttempted && canReadVisually()) {
       const visual = await readPdfVisually();
       if (visual.mapping) {
         mapping = visual.mapping;
@@ -549,9 +570,10 @@ export async function importCorrectionFile(args: ImportCorrectionArgs): Promise<
     });
     readerNotes.push(...service.notes);
     mapping = service.mapping;
+    if (mapping) notice = '';
 
     // PDF مصوّر أو بخطوط بلا خريطة: pdf.js داخل المتصفح ثم القراءة البصرية للصفحات.
-    if (!mapping && format.kind === 'pdf' && canReadVisually()) {
+    if (!mapping && format.kind === 'pdf' && !pdfVisualAttempted && canReadVisually()) {
       const visual = await readPdfVisually();
       mapping = visual.mapping;
       notice = visual.notice;
