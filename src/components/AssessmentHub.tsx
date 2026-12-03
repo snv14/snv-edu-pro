@@ -1,3 +1,4 @@
+import { editCorrectionQuestion } from '../services/correctionMemoModel';
 import { rememberApprovedAnswer, clearApprovedAnswers } from '../services/approvedAnswerStore';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -586,14 +587,14 @@ export const AssessmentHub: React.FC<AssessmentHubProps> = ({
   };
 
   const saveApproved = (current: AssessmentExam, exercise: AssessmentExam['memo']['exercises'][number], q: AssessmentExam['memo']['exercises'][number]['questions'][number]) => {
-    if (!q.text.trim() || !q.expected.trim()) return;
-    void rememberApprovedAnswer({ source: 'teacher', approved: true, questionText: q.text, answer: q.expected, points: q.points, level: current.level, examType: current.examType, maqta: exercise.maqta, concept: q.concept })
+    if (q.source !== 'teacher' || q.approved !== true || !q.text.trim() || !q.expected.trim()) return;
+    void rememberApprovedAnswer({ source: q.source, approved: q.approved, questionText: q.text, answer: q.expected, points: q.points, level: current.level, examType: current.examType, maqta: exercise.maqta, concept: q.concept })
       .catch(() => setNotice({ tone: 'error', text: 'اعتُمدت الإجابة لكن تعذر حفظها في الذاكرة المحلية.' }));
   };
   const approveQuestionAnswer = (exerciseId: string, questionId: string) => {
     const exercise = exam?.memo.exercises.find(ex => ex.id === exerciseId);
     const question = exercise?.questions.find(q => q.id === questionId);
-    if (exam && exercise && question) saveApproved(exam, exercise, question);
+    if (!exam || !exercise || !question) return;
     mutateMemo(draft => {
       const q = draft.exercises.find(ex => ex.id === exerciseId)?.questions.find(item => item.id === questionId);
       if (!q) return;
@@ -602,12 +603,12 @@ export const AssessmentHub: React.FC<AssessmentHubProps> = ({
       q.source = 'teacher';
       q.needsReview = false;
     });
+    saveApproved(exam, exercise, { ...question, approved: true, source: 'teacher' });
     showToast('تم اعتماد الإجابة النموذجية للسؤال');
   };
 
   const approveAllAnswersAndMemo = () => {
     if (!exam) return;
-    exam.memo.exercises.forEach(ex => ex.questions.forEach(q => { if (q.expected.trim()) saveApproved(exam, ex, q); }));
     updateActive(current => {
       const next = snapshotExam(current, 'اعتماد مذكرة التصحيح');
       next.memo.exercises.forEach(ex => {
@@ -623,6 +624,9 @@ export const AssessmentHub: React.FC<AssessmentHubProps> = ({
       next.memoApproved = true;
       return next;
     });
+    exam.memo.exercises.forEach(ex => ex.questions.forEach(q => {
+      if (q.expected.trim()) saveApproved(exam, ex, { ...q, approved: true, source: 'teacher' });
+    }));
     showToast('تم اعتماد الإجابات ومذكرة التصحيح الرسمية');
     setNotice({ tone: 'ok', text: 'اعتُمدت مذكرة التصحيح الرسمية وأصبحت جاهزة للتصحيح أو الطباعة.' });
   };
@@ -1959,7 +1963,7 @@ export const AssessmentHub: React.FC<AssessmentHubProps> = ({
                             value={q.text}
                             onChange={e => mutateMemo(draft => {
                               const item = draft.exercises.find(ex => ex.id === exercise.id)?.questions.find(it => it.id === q.id);
-                              if (item) item.text = e.target.value;
+                              if (item) editCorrectionQuestion(item, 'text', e.target.value);
                             })}
                             placeholder={`نص السؤال ${qIdx + 1}…`}
                             className="flex-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-[12px] leading-relaxed focus:border-emerald-600 focus:outline-none"
@@ -2228,11 +2232,7 @@ export const AssessmentHub: React.FC<AssessmentHubProps> = ({
                               value={q.expected}
                               onChange={e => mutateMemo(draft => {
                                 const target = draft.exercises.find(ex => ex.id === exercise.id)?.questions.find(it => it.id === q.id);
-                                if (target) {
-                                  target.expected = e.target.value;
-                                  target.source = 'teacher';
-                                  target.needsReview = false;
-                                }
+                                if (target) editCorrectionQuestion(target, 'expected', e.target.value);
                               })}
                               placeholder="اكتب الإجابة النموذجية أو ابحث عنها ذكياً من زر الأعلى…"
                               className="w-full rounded-xl border border-slate-200 bg-white p-2.5 text-[12px] leading-relaxed focus:border-emerald-600 focus:outline-none"

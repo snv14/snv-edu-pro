@@ -33,7 +33,7 @@ export async function loadApprovedAnswers(level = '', examType = ''): Promise<Ap
 }
 export function rememberApprovedAnswer(input: ApprovedAnswerInput): Promise<ApprovedAnswerRecord | null> {
   return serialized(async () => {
-    if (input.source !== 'teacher' || input.approved !== true || !input.questionText.trim() || !input.answer.trim()) return null;
+    if (input.source !== 'teacher' || input.approved !== true || !normalizeArabic(input.questionText) || !input.answer.trim()) return null;
     const { source: _source, approved: _approved, ...fields } = input;
     const records = await read();
     const old = records.find(r => r.level === input.level && r.examType === input.examType && normalizeArabic(r.questionText) === normalizeArabic(input.questionText));
@@ -60,10 +60,17 @@ export function incrementApprovedAnswerUses(ids: string[]): Promise<void> {
 /** فهرس كلمات؛ يضمن التطابق الحرفي للأسئلة القصيرة ويقارن المرشحين فقط. */
 export function createApprovedAnswerIndex(records: ApprovedAnswerRecord[]) {
   const index = new Map<string, ApprovedAnswerRecord[]>();
-  for (const r of records) for (const token of r.questionTokens) index.set(token, [...(index.get(token) || []), r]);
+  const exactIndex = new Map<string, ApprovedAnswerRecord[]>();
+  for (const r of records) {
+    const key = normalizeArabic(r.questionText);
+    if (key) exactIndex.set(key, [...(exactIndex.get(key) || []), r]);
+    for (const token of r.questionTokens) index.set(token, [...(index.get(token) || []), r]);
+  }
   return (text: string): ApprovedAnswerRecord | undefined => {
+    const normalized = normalizeArabic(text);
+    if (!normalized) return undefined;
     const tokens = extractQueryTokens(text);
-    const candidates = new Set(tokens.flatMap(t => index.get(t) || []));
+    const candidates = new Set([...(exactIndex.get(normalized) || []), ...tokens.flatMap(t => index.get(t) || [])]);
     let best: ApprovedAnswerRecord | undefined;
     let bestScore = 0;
     for (const r of candidates) {
@@ -77,14 +84,15 @@ export function createApprovedAnswerIndex(records: ApprovedAnswerRecord[]) {
 }
 
 export const APPROVED_MEMORY_LABEL = 'إجابة معتمدة سابقًا من الأستاذ';
-export async function applyApprovedAnswerMemory<T extends { level: string; examType: string; exercises: Array<{ questions: Array<{ text: string; expected?: string; answerState?: 'found' | 'partial' | 'suggested' | 'missing'; answerSourceLabel?: string }> }> }>(analysis: T): Promise<T> {
+export async function applyApprovedAnswerMemory<T extends { level: string; examType: string; exercises: Array<{ questions: Array<{ text: string; expected?: string; answerState?: 'found' | 'partial' | 'suggested' | 'missing'; answerSourceLabel?: string; approved?: boolean; needsReview?: boolean }> }> }>(analysis: T): Promise<T> {
   const records = await loadApprovedAnswers(analysis.level, analysis.examType === 'غير محدد' ? '' : analysis.examType);
   const find = createApprovedAnswerIndex(records);
   const used: string[] = [];
   for (const exercise of analysis.exercises) for (const q of exercise.questions) {
     const hit = find(q.text);
     if (!hit) continue;
-    q.expected = hit.answer; q.answerState = 'found'; q.answerSourceLabel = APPROVED_MEMORY_LABEL; used.push(hit.id);
+    q.expected = hit.answer; q.answerState = 'found'; q.answerSourceLabel = APPROVED_MEMORY_LABEL;
+    q.approved = false; q.needsReview = true; used.push(hit.id);
   }
   if (used.length) await incrementApprovedAnswerUses(used);
   return analysis;

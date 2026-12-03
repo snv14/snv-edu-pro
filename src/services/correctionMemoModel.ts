@@ -56,6 +56,17 @@ export interface CorrectionQuestion {
   rubric?: GradingRubricItem[];
 }
 
+/** يظل اعتماد الأستاذ مربوطًا بنص السؤال والإجابة اللذين راجعهما فعلًا. */
+export function editCorrectionQuestion(question: CorrectionQuestion, field: 'text' | 'expected', value: string): void {
+  if (question[field] === value) return;
+  question[field] = value;
+  question.approved = false;
+  question.answerState = question.expected.trim() ? 'suggested' : 'missing';
+  question.answerSourceLabel = '';
+  question.needsReview = Boolean(question.expected.trim());
+  if (field === 'expected') question.source = 'teacher';
+}
+
 export interface CorrectionExercise {
   id: string;
   part: 1 | 2;
