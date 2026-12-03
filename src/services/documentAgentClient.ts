@@ -5,6 +5,7 @@ import { readFileAsDataUrl } from './correctionMemoImport';
 import type { AgentReadResponse, AgentStatusResponse } from './documentAgent';
 import { loadKnowledgeDocs } from './knowledgeLibraryStore';
 import { detectCorrectionFormat } from './correctionFileFormats';
+import { applyApprovedAnswerMemory } from './approvedAnswerStore';
 import { readWithLocalReader } from './localReader';
 
 /** نداءات وكيل المستندات: الخادم يقرأ محليًا ويعيد التحليل والاستشهادات. */
@@ -86,5 +87,9 @@ async function post(body: Record<string, unknown>): Promise<AgentReadResponse> {
   if (!response.ok) {
     throw new Error(typeof payload?.error === 'string' ? payload.error : 'تعذر قراءة الملف وتحليله.');
   }
-  return payload as AgentReadResponse;
+  const result = payload as AgentReadResponse;
+  if (!result.analysis.officialCorrection) {
+    try { await applyApprovedAnswerMemory(result.analysis); } catch (error) { console.warn('تعذر قراءة ذاكرة الإجابات المحلية', error); }
+  }
+  return result;
 }

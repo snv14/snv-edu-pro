@@ -1,3 +1,4 @@
+import { rememberApprovedAnswer, clearApprovedAnswers } from '../services/approvedAnswerStore';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
@@ -584,7 +585,15 @@ export const AssessmentHub: React.FC<AssessmentHubProps> = ({
     }
   };
 
+  const saveApproved = (current: AssessmentExam, exercise: AssessmentExam['memo']['exercises'][number], q: AssessmentExam['memo']['exercises'][number]['questions'][number]) => {
+    if (!q.text.trim() || !q.expected.trim()) return;
+    void rememberApprovedAnswer({ source: 'teacher', approved: true, questionText: q.text, answer: q.expected, points: q.points, level: current.level, examType: current.examType, maqta: exercise.maqta, concept: q.concept })
+      .catch(() => setNotice({ tone: 'error', text: 'اعتُمدت الإجابة لكن تعذر حفظها في الذاكرة المحلية.' }));
+  };
   const approveQuestionAnswer = (exerciseId: string, questionId: string) => {
+    const exercise = exam?.memo.exercises.find(ex => ex.id === exerciseId);
+    const question = exercise?.questions.find(q => q.id === questionId);
+    if (exam && exercise && question) saveApproved(exam, exercise, question);
     mutateMemo(draft => {
       const q = draft.exercises.find(ex => ex.id === exerciseId)?.questions.find(item => item.id === questionId);
       if (!q) return;
@@ -598,6 +607,7 @@ export const AssessmentHub: React.FC<AssessmentHubProps> = ({
 
   const approveAllAnswersAndMemo = () => {
     if (!exam) return;
+    exam.memo.exercises.forEach(ex => ex.questions.forEach(q => { if (q.expected.trim()) saveApproved(exam, ex, q); }));
     updateActive(current => {
       const next = snapshotExam(current, 'اعتماد مذكرة التصحيح');
       next.memo.exercises.forEach(ex => {
@@ -605,6 +615,7 @@ export const AssessmentHub: React.FC<AssessmentHubProps> = ({
           if (q.expected.trim()) {
             q.approved = true;
             q.answerState = 'approved';
+            q.source = 'teacher';
             q.needsReview = false;
           }
         });
@@ -1278,6 +1289,10 @@ export const AssessmentHub: React.FC<AssessmentHubProps> = ({
                     )}
                   </div>
 
+                  <button type="button" className="text-xs font-bold text-rose-700 underline" onClick={() => {
+                    if (!window.confirm('مسح جميع إجابات الأستاذ المعتمدة المحفوظة على هذا الجهاز؟')) return;
+                    void clearApprovedAnswers().then(() => showToast('مُسحت ذاكرة الإجابات المعتمدة')).catch(() => setNotice({ tone: 'error', text: 'تعذر مسح الذاكرة المحلية.' }));
+                  }}>مسح ذاكرة الإجابات المعتمدة</button>
                   {importProgress && (
                     <p className="flex items-center gap-2 text-[11px] font-bold text-emerald-800">
                       <Loader2 className="h-3.5 w-3.5 animate-spin" /> {importProgress}

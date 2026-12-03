@@ -94,7 +94,7 @@ export function detectQuestionConcept(questionText: string, fallbackKnowledge = 
   return shortTokens.length ? `مفهوم: ${shortTokens.join(' ')}` : 'مفهوم علمي مستهدف';
 }
 
-const tokenSimilarity = (aTokens: string[], bTokens: string[]): number => {
+export const tokenSimilarity = (aTokens: string[], bTokens: string[]): number => {
   if (!aTokens.length || !bTokens.length) return 0;
   const bSet = new Set(bTokens);
   let shared = 0;
