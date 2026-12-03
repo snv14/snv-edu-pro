@@ -129,3 +129,69 @@ test('parts are containers even in an ordinary paper', () => {
   const parsed = parseExamTextLocally('الجزء الأول (12 نقطة)\nالتمرين الأول: (6 ن)\n1- عرف الهضم\nالتمرين الثاني: (6 ن)\n1- اذكر الوظيفة\nالجزء الثاني: الوضعية الإدماجية (8 ن)\n1- حلل الوثيقة');
   assert.deepEqual(parsed?.exercises.map(e => e.kind), ['exercise', 'exercise', 'integration']);
 });
+
+test('a real Word table preserves question columns and does not confuse numeric score cells with questions', async () => {
+  const { Document, Paragraph, Table, TableRow, TableCell, Packer } = await import('docx');
+  const { readDocument } = await import('../src/server/documentReader');
+  const row = (values: string[]) => new TableRow({ children: values.map(text => new TableCell({ children: [new Paragraph(text)] })) });
+  const doc = new Document({ sections: [{ children: [
+    new Paragraph('مذكرة التصحيح'),
+    new Paragraph('الجزء الأول (12 نقطة)'),
+    new Paragraph('التمرين الأول: (06 نقطة)'),
+    new Table({ rows: [row(['السؤال', 'عناصر الإجابة', 'ت. الجزئي', 'المجموع']), row(['1', 'الإجابة الأولى', '0.5', '2']), row(['2', '...', '...', '...']), row(['مجموع النقاط', '', '', '06 ن'])] }),
+    new Paragraph('التمرين الثاني: (06 نقطة)'),
+    new Table({ rows: [row(['السؤال', 'عناصر الإجابة', 'ت. الجزئي', 'المجموع']), row(['1', 'الإجابة الثانية', '1', '2'])] }),
+    new Paragraph('الجزء الثاني: الوضعية الإدماجية (08 نقطة)'),
+    new Table({ rows: [row(['المعيار', 'مؤشرات التصحيح', 'ت. الجزئي', 'المجموع']), row(['المعيار 1: الوجاهة', 'ت1 - مؤشر أول', '', '']), row(['المعيار 2', 'ت2 - مؤشر ثان', '', '']), row(['المعيار 3: الانسجام', 'ت3 - ...', '', '']), row(['المعيار 4: الإتقان', 'ت1 - نظافة الورقة (01 ن)', '', ''])] }),
+    new Paragraph('التصحيح البعدي وتحليل النتائج'),
+    new Paragraph('1) نتائج القسم 20/10'),
+  ] }] });
+  const bytes = await Packer.toBuffer(doc);
+  const read = readDocument({ buffer: bytes, name: 'memo.docx' });
+  const mapping = parseExamTextLocally(read.text)!;
+  assert.equal(mapping.officialCorrection, true);
+  assert.deepEqual(mapping.exercises.map(e => e.points), [6, 6, 8]);
+  assert.equal(mapping.totalPoints, 20);
+  assert.deepEqual(mapping.exercises[0].questions.map(q => q.number), ['1', '2']);
+  assert.equal(mapping.exercises[0].questions[0].expected, 'الإجابة الأولى');
+  assert.equal(mapping.exercises[0].questions[0].points, 2);
+  assert.equal(mapping.exercises[0].questions[1].expected, '');
+  assert.equal(mapping.exercises[0].questions[1].points, undefined);
+  assert.deepEqual(mapping.exercises[2].questions.map(q => q.text), INTEGRATION_CRITERIA.map(c => c.label));
+  assert.deepEqual(mapping.exercises[2].questions.map(q => q.indicators?.[0]?.number), ['1', '2', '3', '1']);
+  const textFile = new File([read.text], 'memo.txt', { type: 'text/plain' });
+  const imported = await importCorrectionFile({ file: textFile, dataUrl: `data:text/plain;base64,${Buffer.from(read.text).toString('base64')}`, examType: 'اختبار', current: createDefaultCorrectionMemo() });
+  assert.deepEqual(imported.data.integration.criteria.map(c => c.indicators.length), [3, 3, 3, 1]);
+  assert.equal(imported.data.integration.criteria[1].indicators[0].text, '');
+  assert.equal(imported.data.integration.criteria[1].indicators[1].text, 'مؤشر ثان');
+  assert.equal(imported.data.integration.criteria[3].indicators[0].points, '1');
+  const previousFetch = globalThis.fetch;
+  globalThis.fetch = async () => new Response(JSON.stringify({ json: JSON.stringify(buildLocalCorrectionSource(read.text, 'اختبار', 'memo.docx')) }), { status: 200 });
+  try {
+    const wordFile = new File([bytes], 'memo.docx', { type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' });
+    const result = await importCorrectionFile({ file: wordFile, dataUrl: `data:application/vnd.openxmlformats-officedocument.wordprocessingml.document;base64,${bytes.toString('base64')}`, examType: 'اختبار', current: createDefaultCorrectionMemo() });
+    assert.deepEqual(result.data.exercises[0].questions.map(q => q.number), ['1', '2']);
+    assert.equal(result.data.exercises[0].questions[0].expected, 'الإجابة الأولى');
+    assert.equal(result.data.exercises[0].questions[0].points, '2');
+    assert.equal(result.data.integration.criteria[1].indicators[1].text, 'مؤشر ثان');
+  } finally { globalThis.fetch = previousFetch; }
+});
+
+test('unlabelled scores and durations in an official memo are not question rows', () => {
+  const source = memo.replace('1 - الإجابة الأولى', '20 دقيقة\n0.5\n06 ن\n1 - الإجابة الأولى');
+  const mapping = parseExamTextLocally(source)!;
+  assert.deepEqual(mapping.exercises[0].questions.map(q => q.number), ['1', '2']);
+  assert.deepEqual(parseAgentExercises(source)[0].questions.map(q => q.number), ['1', '2']);
+});
+
+test('empty or partial official criteria do not retain old answers or invent scores', async () => {
+  const text = memo.replace(/ت1 - مؤشر أ\nت2– مؤشر ب\nت 3 - \.\.\./, 'ت3 - المؤشر الثالث فقط');
+  const current = createDefaultCorrectionMemo();
+  current.integration.criteria[0].indicators[0].text = 'إجابة قديمة';
+  current.integration.criteria[0].indicators[0].points = '2';
+  const file = new File([text], 'memo.txt', {type:'text/plain'});
+  const result = await importCorrectionFile({ file, dataUrl:`data:text/plain;base64,${Buffer.from(text).toString('base64')}`, examType:'اختبار', current });
+  const indicators = result.data.integration.criteria[0].indicators;
+  assert.deepEqual(indicators.map(item => item.text), ['', '', 'المؤشر الثالث فقط']);
+  assert.deepEqual(indicators.map(item => item.points), ['', '', '']);
+});
