@@ -10,17 +10,24 @@ export interface LocalCorrectionQuestion {
   number: string;
   text: string;
   points: number | null;
+  expected?: string;
+  answerState?: 'found' | 'partial' | 'suggested' | 'missing';
+  answerSourceLabel?: string;
+  indicators?: Array<{ number: string; text: string; points?: number }>;
 }
 
 export interface LocalCorrectionExercise {
   number: string;
   kind: 'exercise' | 'integration';
   title: string;
+  points: number | null;
   questions: LocalCorrectionQuestion[];
 }
 
 export interface LocalCorrectionSourceJson {
   title: string;
+  officialCorrection?: boolean;
+  part1Points?: number | null;
   meta: {
     level: string;
     midan: string;
@@ -61,7 +68,7 @@ export function buildLocalCorrectionSource(
   ).slice(0, 8);
 
   const pointsSuggestion: Array<{ questionRef: string; points: number }> = [];
-  if (analysis.expectedStructure) {
+  if (analysis.expectedStructure && !analysis.officialCorrection) {
     const plain = analysis.exercises.filter(exercise => exercise.kind === 'exercise');
     plain.slice(0, analysis.expectedStructure.exercisePoints.length).forEach((exercise, index) => {
       pointsSuggestion.push({ questionRef: `exercise-${exercise.number}`, points: analysis.expectedStructure!.exercisePoints[index] });
@@ -76,9 +83,13 @@ export function buildLocalCorrectionSource(
   }
 
   const ambiguities = [...analysis.warnings, ...analysis.suggestions.map(item => item.message)];
+  const questions = analysis.exercises.flatMap(ex => ex.questions).filter(q => q.text.trim());
+  for (const q of questions) if (q.answerState === 'partial' || q.answerState === 'suggested') ambiguities.push(`السؤال ${q.number}: إجابة ${q.answerState === 'partial' ? 'جزئية' : 'مقترحة'} تحتاج مراجعة الأستاذ.`);
   if (!analysis.pointsSum) ambiguities.push('لم تُقرأ نقاط مكتوبة؛ يمكن اقتراح توزيع من البنية المعتمدة.');
 
   return {
+    officialCorrection: analysis.officialCorrection,
+    part1Points: analysis.part1Points,
     title: fileName ? fileName.replace(/\.[^.]+$/, '') : analysis.title,
     meta: {
       level: analysis.levelLabel,
@@ -94,10 +105,15 @@ export function buildLocalCorrectionSource(
       number: exercise.number,
       kind: exercise.kind,
       title: exercise.title,
+      points: exercise.points,
       questions: exercise.questions.map(question => ({
         number: question.number,
         text: question.text,
         points: question.points,
+        expected: question.expected,
+        answerState: question.answerState,
+        answerSourceLabel: question.answerSourceLabel,
+        indicators: question.indicators,
       })),
     })),
     totalPoints: analysis.totalPoints,
@@ -105,6 +121,6 @@ export function buildLocalCorrectionSource(
     ambiguities,
     pointsSuggestion,
     source: 'local',
-    confidence: analysis.pointsSum > 0 && bestMatch ? 'مرتفعة' : analysis.pointsSum > 0 ? 'متوسطة' : 'منخفضة',
+    confidence: analysis.pointsSum > 0 && bestMatch && questions.length > 0 && questions.every(q => q.answerState === 'found') ? 'مرتفعة' : analysis.pointsSum > 0 ? 'متوسطة' : 'منخفضة',
   };
 }

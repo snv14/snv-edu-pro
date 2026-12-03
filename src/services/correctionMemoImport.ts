@@ -1,5 +1,7 @@
 import { CorrectionMemoData, INTEGRATION_CRITERIA, examStructure, fillFromPlatform, uid } from './correctionMemoModel';
 import { LessonMemo, MemoConfig } from '../types';
+import { applyApprovedAnswerMemory, APPROVED_MEMORY_LABEL } from './approvedAnswerStore';
+import { parseOfficialCorrection } from './officialCorrectionParser';
 import type { AgentAnalysis, AgentReadResponse } from './documentAgent';
 import { correctionMimeOf, detectCorrectionFormat, isSupportedCorrectionFormat, textFromLocalFormat } from './correctionFileFormats';
 
@@ -8,6 +10,9 @@ export interface MappedQuestion {
   text: string;
   points?: number | string;
   expected?: string;
+  answerState?: 'found' | 'partial' | 'suggested' | 'missing';
+  answerSourceLabel?: string;
+  indicators?: Array<{ number: string; text: string; points?: number }>;
 }
 
 export interface MappedExercise {
@@ -15,6 +20,7 @@ export interface MappedExercise {
   title?: string;
   kind?: 'exercise' | 'integration';
   questions: MappedQuestion[];
+  points?: number;
 }
 
 export interface MappedMeta {
@@ -37,6 +43,8 @@ export interface CorrectionSourceMapping {
   situationText?: string;
   situationFirst?: boolean;
   source: 'file';
+  officialCorrection?: boolean;
+  part1Points?: number;
 }
 
 export interface ExtractionOutcome {
@@ -127,17 +135,24 @@ export function parseExamTextLocally(text: string): CorrectionSourceMapping | nu
     .replace(/[\u06F0-\u06F9]/g, digit => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(digit)));
 
   if (!cleaned.trim()) return null;
+  const official = parseOfficialCorrection(cleaned);
+  if (official) return official;
 
-  const exercisePattern = /(?:^|\n)\s*(التمرين(?:\s+(?:الأول|الاول|الثاني|الثالث|الرابع|الخامس))?|الوضعية(?:\s+(?:الإدماجية|الادماجية|الانطلاقية))?|الجزء\s+(?:الأول|الثاني|الاول|الثاني))\s*([0-9]*)?\s*(?:\(\s*([0-9]+(?:[.,][0-9]+)?)\s*(?:نقطة|نقاط|ن)\s*\))?\s*[::.\-–]?\s*/g;
-  const matches = Array.from(cleaned.matchAll(exercisePattern));
+  // الجزآن حاويتان لا تمرينان؛ لا نحذف ترويسة الوضعية نفسها.
+  const structuralText = cleaned
+    .replace(/^[ \t]*الجزء[ \t]+(?:الأول|الاول|1)[^\n]*$/gm, '')
+    .replace(/^[ \t]*الجزء[ \t]+(?:الثاني|2)[ \t]*[:：.\-–]?[ \t]*(?=الوضعية)/gm, '')
+    .replace(/^[ \t]*الجزء[ \t]+(?:الثاني|2)[^\n]*$/gm, '');
+  const exercisePattern = /(?:^|\n)\s*(التمرين(?:\s+(?:الأول|الاول|الثاني|الثالث|الرابع|الخامس))?|الوضعية(?:\s+(?:الإدماجية|الادماجية|الانطلاقية))?)[ \t]*([0-9]*)?[ \t]*(?:\([ \t]*([0-9]+(?:[.,][0-9]+)?)[ \t]*(?:نقطة|نقاط|ن)[ \t]*\))?[ \t]*[::.\-–]?[ \t]*/g;
+  const matches = Array.from(structuralText.matchAll(exercisePattern));
   if (!matches.length) return null;
 
   const exercises: MappedExercise[] = [];
   let situationText = '';
   matches.forEach((match, index) => {
     const start = (match.index || 0) + match[0].length;
-    const end = index + 1 < matches.length ? (matches[index + 1].index || cleaned.length) : cleaned.length;
-    const body = cleaned.slice(start, end);
+    const end = index + 1 < matches.length ? (matches[index + 1].index || structuralText.length) : structuralText.length;
+    const body = structuralText.slice(start, end);
     const rawHeading = match[1] || '';
     const ordinalWord = Object.keys(ORDINAL_MAP).find(word => rawHeading.includes(word));
     const heading = rawHeading.includes('الجزء') ? 'الجزء' : rawHeading.startsWith('التمرين') ? 'التمرين' : rawHeading;
@@ -220,6 +235,7 @@ const normalizeExercises = (parsed: any): MappedExercise[] =>
         return {
           number: String(exercise?.number || index + 1),
           title: title || undefined,
+          points: typeof exercise?.points === 'number' ? exercise.points : undefined,
           kind: exercise?.kind === 'integration' || isIntegrationHeading(title) ? 'integration' : 'exercise',
           questions: Array.isArray(exercise?.questions)
             ? exercise.questions
@@ -228,12 +244,15 @@ const normalizeExercises = (parsed: any): MappedExercise[] =>
                 text: asText(question?.text, 2000).trim(),
                 points: question?.points,
                 expected: asText(question?.expected, 4000),
+                answerState: ['found', 'partial', 'suggested', 'missing'].includes(question?.answerState) ? question.answerState : undefined,
+                answerSourceLabel: asText(question?.answerSourceLabel, 300),
+                indicators: Array.isArray(question?.indicators) ? question.indicators : undefined,
               }))
-              .filter(question => question.text || question.expected)
+              .filter(question => parsed?.officialCorrection || question.text || question.expected || question.indicators?.length)
             : [],
         };
       })
-      .filter((exercise: MappedExercise) => exercise.questions.length > 0)
+      .filter((exercise: MappedExercise) => parsed?.officialCorrection || exercise.questions.length > 0)
     : [];
 
 /**
@@ -260,7 +279,7 @@ const buildExercises = (
       id: uid('ex'),
       part: 1 as const,
       label: `${fromFile} — ${fileName}`.slice(0, 120),
-      declaredPoints: '',
+      declaredPoints: toPointsString(exercise.points),
       maqta: base.exercises[index]?.maqta || '',
       knowledge: base.exercises[index]?.knowledge || '',
       criteria: base.exercises[index]?.criteria || '',
@@ -272,7 +291,10 @@ const buildExercises = (
         points: toPointsString(question.points),
         expected: (question.expected || '').trim(),
         source: 'imported' as const,
-        needsReview: !question.text,
+        needsReview: Boolean(question.answerState) || !question.text,
+        approved: false,
+        answerState: question.answerState,
+        answerSourceLabel: question.answerSourceLabel,
       })),
     };
   });
@@ -319,12 +341,19 @@ export function correctionMappingFromAgentAnalysis(
       number: exercise.number,
       title: exercise.title,
       kind: exercise.kind,
+      points: exercise.points ?? undefined,
       questions: exercise.questions.map(question => ({
         number: question.number,
         text: question.text,
+        expected: question.expected,
+        answerState: question.answerState,
+        answerSourceLabel: question.answerSourceLabel,
+        indicators: question.indicators,
         points: question.points === null ? undefined : question.points,
       })),
     })),
+    officialCorrection: analysis.officialCorrection,
+    part1Points: analysis.part1Points ?? undefined,
     totalPoints: analysis.totalPoints ?? (analysis.pointsSum > 0 ? analysis.pointsSum : undefined),
     source: 'file',
   };
@@ -341,6 +370,8 @@ const mappingFromServicePayload = (payload: any): CorrectionSourceMapping | null
     meta: normalizeMeta(parsed),
     exercises,
     totalPoints: parsed?.totalPoints,
+    officialCorrection: parsed?.officialCorrection === true,
+    part1Points: typeof parsed?.part1Points === 'number' ? parsed.part1Points : undefined,
     source: 'file',
   };
 };
@@ -405,7 +436,24 @@ export async function importCorrectionFile(args: ImportCorrectionArgs): Promise<
   const mapText = async (text: string): Promise<CorrectionSourceMapping | null> => {
     if (!text.trim()) return null;
     const local = parseExamTextLocally(text);
-    if (local) return local;
+    if (local?.officialCorrection) return local;
+    if (local) {
+      const { analyzeDocumentLocally } = await import('./documentAgent');
+      const analyzed = analyzeDocumentLocally(text, { examType, level: lesson?.level || config?.level || '', fileName: file.name });
+      // Preserve the existing parser's structure, references and totals; only add answers.
+      for (const [i, exercise] of local.exercises.entries()) {
+        if (exercise.kind === 'integration') continue;
+        for (const [j, question] of exercise.questions.entries()) {
+          const answer = analyzed.exercises[i]?.questions[j];
+          if (answer?.text === question.text) {
+            question.expected = answer.expected;
+            question.answerState = answer.answerState;
+            question.answerSourceLabel = answer.answerSourceLabel;
+          }
+        }
+      }
+      return local;
+    }
     if (!canReadVisually()) return null;
     const service = await analyzeWithPlatform({ examType, examText: text.slice(0, 120_000) });
     return service.mapping;
@@ -533,13 +581,27 @@ export async function importCorrectionFile(args: ImportCorrectionArgs): Promise<
     };
   }
 
+  // ذاكرة الإجابات تبقى في جهاز الأستاذ؛ تُطبق بعد عودة تحليل الخادم، لا تُرسل إليه.
+  if (!mapping.officialCorrection) {
+    try {
+      const level = lesson?.level || ({ 'السنة الأولى متوسط': '1am', 'السنة الثانية متوسط': '2am', 'السنة الثالثة متوسط': '3am', 'السنة الرابعة متوسط': '4am' } as Record<string, string>)[mapping.meta?.level || ''] || config?.level || '';
+      await applyApprovedAnswerMemory({ level, examType, exercises: mapping.exercises });
+    } catch (error) { readerNotes.push('تعذر قراءة ذاكرة الإجابات المحلية.'); }
+  }
+  const memoryCount = mapping.exercises.flatMap(ex => ex.questions).filter(q => q.answerSourceLabel === APPROVED_MEMORY_LABEL).length;
   const { exercises, integration } = buildExercises(mapping, examType, base, file.name);
   const fileHasSituation = allowFlexibleSituation && integration.length > 0;
   const effectiveSituation = examType === 'اختبار' || fileHasSituation;
 
   const integrationQuestions = integration.flatMap(exercise => exercise.questions);
   const criteria = base.integration.criteria.map(criterion => structuredClone(criterion));
-  if (effectiveSituation && integrationQuestions.length) {
+  if (effectiveSituation && mapping.officialCorrection) {
+    for (const question of integrationQuestions) {
+      const criterion = criteria[Number(question.number) - 1];
+      if (!criterion) continue;
+      criterion.indicators = (question.indicators || []).map(ind => ({ id: uid('ind'), text: ind.text, points: toPointsString(ind.points) }));
+    }
+  } else if (effectiveSituation && integrationQuestions.length) {
     integrationQuestions.forEach((question, index) => {
       const criterion = criteria[index % criteria.length];
       const indicator = criterion.indicators.find(item => !item.text.trim()) || criterion.indicators[0];
@@ -585,9 +647,9 @@ export async function importCorrectionFile(args: ImportCorrectionArgs): Promise<
     midanSource: meta.midan ? 'imported' : base.midanSource,
     competence: meta.kafaa || base.competence,
     competenceSource: meta.kafaa ? 'imported' : base.competenceSource,
-    part1DeclaredPoints: part1Declared,
+    part1DeclaredPoints: mapping.officialCorrection ? toPointsString(mapping.part1Points) : part1Declared,
     integration: {
-      declaredPoints: effectiveSituation ? String(structure.integrationPoints || 8) : '',
+      declaredPoints: mapping.officialCorrection ? toPointsString(integration[0]?.points) : effectiveSituation ? String(structure.integrationPoints || 8) : '',
       criteria,
     },
     exercises,
@@ -629,6 +691,7 @@ export async function importCorrectionFile(args: ImportCorrectionArgs): Promise<
     server: 'قُرئ الملف محليًا داخل المنصة، واستُخرجت التمارين والنقاط دون مزوّد خارجي. راجعها قبل الاعتماد.',
   };
   const extraNotes = Array.from(new Set(readerNotes)).join(' ');
+  const memoryNote = ` ذاكرة الإجابات المعتمدة سابقًا: ${memoryCount} سؤال؛ راجع الإجابات قبل اعتمادها.`;
   const summary = extraNotes ? `${summaries[readVia]} ${extraNotes}` : summaries[readVia];
 
   return {
@@ -639,7 +702,7 @@ export async function importCorrectionFile(args: ImportCorrectionArgs): Promise<
     ...(mapping.detectedDocuments ? { detectedDocuments: mapping.detectedDocuments } : {}),
     ...(mapping.situationText ? { situationText: mapping.situationText } : {}),
     usedAI,
-    notice: notice || summary,
+    notice: (notice || summary) + memoryNote,
     missing,
   };
 }
@@ -713,6 +776,7 @@ export async function importMultipleCorrectionFiles(args: {
   let hasAnySituation = false;
   let totalQuestions = 0;
   let totalPoints = 0;
+  let memoryAnswers = 0;
 
   for (const file of files) {
     const dataUrl = await readFileAsDataUrl(file);
@@ -731,6 +795,7 @@ export async function importMultipleCorrectionFiles(args: {
     }
     workingMemo = step.data;
     mergedExercises.push(...step.data.exercises);
+    memoryAnswers += step.data.exercises.flatMap(ex => ex.questions).filter(q => q.answerSourceLabel === APPROVED_MEMORY_LABEL).length;
     if (step.detectedDocuments?.length) {
       step.detectedDocuments.forEach(doc => {
         if (!mergedDocs.includes(doc)) mergedDocs.push(doc);
@@ -802,7 +867,7 @@ export async function importMultipleCorrectionFiles(args: {
     ...(situationText ? { situationText } : {}),
     isUnclear: unclearFiles.length > 0,
     usedAI: false,
-    notice: `تم دمج وتحليل ${files.length - unclearFiles.length} من أصل ${files.length} ملفات وإعادة بناء هيكل الفرض الفعلي.${unclearNotice}`,
+    notice: `تم دمج وتحليل ${files.length - unclearFiles.length} من أصل ${files.length} ملفات وإعادة بناء هيكل الفرض الفعلي. ذاكرة الإجابات المعتمدة سابقًا: ${memoryAnswers} سؤال؛ راجع الإجابات قبل اعتمادها.${unclearNotice}`,
     missing: [],
   };
 }

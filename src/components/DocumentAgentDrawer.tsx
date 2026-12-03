@@ -1,3 +1,4 @@
+import { APPROVED_MEMORY_LABEL, clearApprovedAnswers } from '../services/approvedAnswerStore';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
@@ -574,6 +575,12 @@ export const DocumentAgentDrawer: React.FC<DocumentAgentDrawerProps> = ({
                   <h3 className="mb-2 flex items-center gap-1.5 text-[12px] font-black text-slate-800">
                     <BookOpen className="h-4 w-4 text-emerald-700" /> البنية المقروءة
                   </h3>
+                  <div className="my-2 text-xs text-slate-700">
+                    ذاكرة الإجابات المعتمدة سابقًا: {analysis.exercises.flatMap(ex => ex.questions).filter(q => q.answerSourceLabel === APPROVED_MEMORY_LABEL).length} سؤال.
+                    <button type="button" className="mr-2 text-rose-700 underline" onClick={() => {
+                      if (window.confirm('مسح ذاكرة الإجابات المعتمدة على هذا الجهاز؟')) void clearApprovedAnswers().then(() => showToast?.('مُسحت ذاكرة الإجابات المعتمدة')).catch(() => setError('تعذر مسح الذاكرة المحلية.'));
+                    }}>مسح الذاكرة</button>
+                  </div>
                   {!analysis.exercises.length && (
                     <p className="rounded-xl border border-dashed border-slate-200 bg-slate-50 px-3 py-4 text-center text-[11px] font-bold text-slate-500">
                       لم يجد الوكيل تمارين مرقّمة. جرّب إدخال النص في «نص بديل» أو راجع الملف.
@@ -594,7 +601,7 @@ export const DocumentAgentDrawer: React.FC<DocumentAgentDrawerProps> = ({
                         <ul className="space-y-1 border-t border-slate-200 px-3 py-2">
                           {exercise.questions.map((question, questionIndex) => (
                             <li key={`${question.number}-${questionIndex}`} className="flex items-start justify-between gap-2 text-[11px] font-bold leading-relaxed text-slate-600">
-                              <span><span className="text-slate-400">{question.number}.</span> {question.text || '—'}</span>
+                              <span><span className="text-slate-400">{question.number}.</span> {question.text || '—'}{question.expected && <span className="block text-emerald-800">{question.expected} — {question.answerSourceLabel} (تحتاج مراجعة الأستاذ)</span>}</span>
                               <span className="shrink-0 text-[10px] text-slate-400">{question.points ?? '—'} ن</span>
                             </li>
                           ))}

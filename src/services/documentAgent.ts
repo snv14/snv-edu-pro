@@ -3,6 +3,8 @@ import { getOfficialCurriculumDatabase } from '../data/memos/curriculumDb';
 import { normalizeArabic, tokenize } from './knowledgeBase';
 import { examStructure } from './correctionMemoModel';
 import { parseExamTextLocally } from './correctionMemoImport';
+import { extractQueryTokens, resolveSmartAnswerForQuestion } from './smartAnswerEngine';
+import { normalizeArabic as normalizeAnswer } from './knowledgeBase';
 
 /**
  * محلّل المستندات المحلي للوكيل:
@@ -16,6 +18,10 @@ export interface AgentQuestion {
   number: string;
   text: string;
   points: number | null;
+  expected?: string;
+  answerState?: 'found' | 'partial' | 'suggested' | 'missing';
+  answerSourceLabel?: string;
+  indicators?: Array<{ number: string; text: string; points?: number }>;
 }
 
 export interface AgentExercise {
@@ -43,6 +49,8 @@ export interface AgentStructureNote {
 
 export interface AgentAnalysis {
   examType: AgentExamType;
+  officialCorrection?: boolean;
+  part1Points?: number | null;
   level: string;
   levelLabel: string;
   title: string;
@@ -121,6 +129,11 @@ export const prepareAgentSource = (input: string): string =>
     .trim();
 
 export function parseAgentExercises(rawText: string): AgentExercise[] {
+  const official = parseExamTextLocally(normalizeAgentText(rawText));
+  if (official?.officialCorrection) return official.exercises.map(ex => ({
+    number: ex.number, title: ex.title || '', kind: ex.kind || 'exercise', points: ex.points ?? null,
+    questions: ex.questions.map(q => ({ ...q, points: typeof q.points === 'number' ? q.points : null })),
+  }));
   const text = prepareAgentSource(rawText);
   if (!text.trim()) return [];
 
@@ -293,9 +306,11 @@ export function analyzeDocumentLocally(text: string, options: AnalyzeDocumentOpt
   const level = detectAgentLevel(normalized, options.level || '');
   const examType = detectAgentExamType(normalized, options.examType || '');
   const exercises = parseAgentExercises(normalized);
+  const officialMapping = parseExamTextLocally(normalized);
+  const isOfficialMemo = Boolean(officialMapping?.officialCorrection);
   const integrationDetected = exercises.some(exercise => exercise.kind === 'integration');
   const totalMatch = normalized.match(/(?:المجموع|مجموع\s+النقاط|العلامة\s+النهائية|العلامه\s+النهائيه)\s*[:：]?\s*([0-9]+(?:[.,][0-9]+)?)/);
-  const totalPoints = totalMatch ? Number(totalMatch[1].replace(',', '.')) : null;
+  const totalPoints = isOfficialMemo ? (typeof officialMapping?.totalPoints === 'number' ? officialMapping.totalPoints : null) : totalMatch ? Number(totalMatch[1].replace(',', '.')) : null;
   const pointsSum = exercises.reduce((sum, exercise) => sum + (exercise.points || 0), 0);
   const expected = examType === 'غير محدد'
     ? null
@@ -342,6 +357,45 @@ export function analyzeDocumentLocally(text: string, options: AnalyzeDocumentOpt
     options.lessons,
   );
 
+  // الإجابة مستندة إلى محتوى محفوظ فقط؛ مذكرة التصحيح نفسها ليست ورقة أسئلة.
+  if (!isOfficialMemo) {
+    const lessons = options.lessons ?? getOfficialCurriculumDatabase();
+    for (const exercise of exercises) for (const question of exercise.questions) {
+      if (!question.text.trim()) continue;
+      const tokens = extractQueryTokens(question.text);
+      let exactAnswer = '';
+      let exactLabel = '';
+      // الزوج الحرفي أو شبه الحرفي أوثق من مقطع عام قد يذكر المفهوم دون الإجابة.
+      for (const lesson of lessons) {
+        if (level && lesson.level !== level) continue;
+        for (const act of lesson.anshita || []) {
+          if (!act.asila?.trim() || !act.ajwiba?.trim()) continue;
+          const lines = act.asila.split(/\n+/).filter(Boolean);
+          const answers = act.ajwiba.split(/\n+/).filter(Boolean);
+          const index = lines.findIndex(line => normalizeAnswer(line) === normalizeAnswer(question.text));
+          if (index >= 0 && (lines.length === 1 || answers.length === lines.length)) {
+            exactAnswer = (lines.length === 1 ? act.ajwiba : answers[index]).trim();
+            exactLabel = `نشاط الدرس المحفوظ — ${act.title || lesson.ta3alom}`;
+            break;
+          }
+        }
+        if (exactAnswer) break;
+      }
+      if (exactAnswer) {
+        question.expected = exactAnswer; question.answerState = 'found'; question.answerSourceLabel = exactLabel;
+        continue;
+      }
+      if (!tokens.length) { question.answerState = 'missing'; continue; }
+      const result = resolveSmartAnswerForQuestion(
+        { id: question.number, number: question.number, text: question.text, points: '', expected: '', source: 'imported', needsReview: true },
+        { label: exercise.title, maqta: '', knowledge: '' },
+        { level, curriculumLessons: lessons },
+      );
+      question.answerState = result.state === 'approved' ? 'found' : result.state;
+      if (result.answer) { question.expected = result.answer; question.answerSourceLabel = result.sourceLabel; }
+    }
+  }
+
   const analysisText = [
     ...exercises.flatMap(exercise => [exercise.title, ...exercise.questions.map(question => question.text)]),
   ].filter(Boolean).join(' ');
@@ -357,6 +411,8 @@ export function analyzeDocumentLocally(text: string, options: AnalyzeDocumentOpt
 
   return {
     examType,
+    officialCorrection: isOfficialMemo,
+    part1Points: officialMapping?.part1Points ?? null,
     level,
     levelLabel: AGENT_LEVEL_LABELS[level] || '',
     title: options.fileName ? options.fileName.replace(/\.[^.]+$/, '') : '',
