@@ -328,7 +328,7 @@ export async function exportCorrectionMemoDataToDocx(
       [
         ...data.integration.criteria.flatMap(criterion => criterion.indicators.map((indicator, index) => [
           index === 0 ? criterion.label : '',
-          criterion.key === 'itqan' ? (indicator.text.trim() || ITQAN_INDICATOR_TEXT) : `ت${index + 1} – ${indicator.text}`,
+          `${criterion.key === 'itqan' ? (indicator.text.trim() || ITQAN_INDICATOR_TEXT) : `ت${index + 1} – ${indicator.text}`}${indicator.aiNeedsReview ? ' (مقترح بالذكاء الاصطناعي — يحتاج مراجعة الأستاذ)' : ''}`,
           indicator.points ? `${pad(indicator.points)} ن` : '… ن',
           index === 0 && criterionTotal(criterion) ? pad(criterionTotal(criterion)) : '',
         ])),

@@ -92,6 +92,8 @@ export interface IntegrationIndicator {
   id: string;
   text: string;
   points: string;
+  /** اقتراح مولّد لم يراجعه الأستاذ بعد. */
+  aiNeedsReview?: boolean;
 }
 
 export interface IntegrationCriterion {
@@ -417,6 +419,9 @@ export const criterionTotal = (criterion: IntegrationCriterion): number => {
 export const hasSituationSection = (data: Pick<CorrectionMemoData, 'examType' | 'hasSituation'>): boolean =>
   typeof data.hasSituation === 'boolean' ? data.hasSituation : data.examType === 'اختبار';
 
+export const hasUnreviewedIntegrationSuggestions = (data: CorrectionMemoData): boolean =>
+  hasSituationSection(data) && data.integration.criteria.some(criterion => criterion.indicators.some(indicator => indicator.aiNeedsReview));
+
 export const integrationTotal = (data: CorrectionMemoData): number => {
   if (!hasSituationSection(data)) return 0;
   const total = data.integration.criteria.reduce((sum, criterion) => sum + criterionTotal(criterion), 0);
@@ -456,6 +461,7 @@ export function validateCorrectionMemo(data: CorrectionMemoData, expectedTotal =
   });
 
   const showSituation = hasSituationSection(data);
+  if (hasUnreviewedIntegrationSuggestions(data)) warnings.push({ message: 'مؤشرات الوضعية المقترحة بالذكاء الاصطناعي تنتظر مراجعة الأستاذ واعتمادها.', blocking: true });
   const declaredPart1 = toNumber(data.part1DeclaredPoints);
   const computedPart1 = part1Total(data);
   if (declaredPart1 !== null && computedPart1 > 0 && declaredPart1 !== computedPart1) {
@@ -676,6 +682,7 @@ export function normalizeCorrectionMemo(raw: unknown): CorrectionMemoData {
           id: clampString(indicator?.id, 80) || uid('ind'),
           text: clampString(indicator?.text, 1000),
           points: clampString(indicator?.points, 20),
+          ...(typeof indicator?.aiNeedsReview === 'boolean' ? { aiNeedsReview: indicator.aiNeedsReview } : {}),
         }))
       : emptyCriterion(index).indicators;
     // مسودات قديمة: سطر الإتقان كان ثلاثة أسطر فارغة؛ النموذج الرسمي سطر واحد.

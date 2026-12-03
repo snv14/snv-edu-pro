@@ -1,3 +1,4 @@
+import { generateIntegrationSolution, mergeIntegrationSolution } from '../services/integrationSituationSolver';
 import { editCorrectionQuestion } from '../services/correctionMemoModel';
 import { rememberApprovedAnswer, clearApprovedAnswers } from '../services/approvedAnswerStore';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -114,6 +115,7 @@ import {
   fillFromPlatform,
   formatPoints,
   hasSituationSection,
+  hasUnreviewedIntegrationSuggestions,
   overallTotal,
   toNumber,
   uid,
@@ -256,6 +258,7 @@ export const AssessmentHub: React.FC<AssessmentHubProps> = ({
   const [view, setView] = useState<'home' | 'workspace'>('home');
   const [stage, setStage] = useState<WorkspaceStage>('exam');
   const [activeExamId, setActiveExamId] = useState('');
+  const [suggestingIntegration, setSuggestingIntegration] = useState(false);
   const [busy, setBusy] = useState<BusyState | null>(null);
   const [notice, setNotice] = useState<{ tone: 'ok' | 'warn' | 'error'; text: string } | null>(null);
 
@@ -335,6 +338,9 @@ export const AssessmentHub: React.FC<AssessmentHubProps> = ({
     [library.exams, activeExamId],
   );
 
+  const liveWorkspace = useRef({ exam, activeExamId, view });
+  liveWorkspace.current = { exam, activeExamId, view };
+
   // إحصاءات ومؤشرات التقويم المفتوح (مخزنة بـ useMemo للأداء السلس)
   const stats = useMemo(() => (exam ? computeExamStats(exam) : null), [exam]);
   const errors = useMemo(() => (exam ? detectRecurringErrors(exam, stats || undefined) : []), [exam, stats]);
@@ -413,9 +419,19 @@ export const AssessmentHub: React.FC<AssessmentHubProps> = ({
       const draft = clone(current.memo);
       updater(draft);
       draft.updatedAt = nowIso();
-      return { ...current, memo: draft };
+      return { ...current, memo: draft, ...(hasUnreviewedIntegrationSuggestions(draft) ? { memoApproved: false } : {}) };
     });
   }, [updateActive]);
+
+  const editSituation = (value: string) => updateActive(current => {
+    if (current.integrationSituation === value) return current;
+    const memo = clone(current.memo);
+    let generated = false;
+    memo.integration.criteria.forEach(c => c.indicators.forEach(i => {
+      if (typeof i.aiNeedsReview === 'boolean') { i.aiNeedsReview = true; generated = true; }
+    }));
+    return { ...current, integrationSituation: value, memo, ...(generated ? { memoApproved: false } : {}) };
+  });
 
   const openAssessmentWorkspace = (id: string, initialStage: WorkspaceStage = 'exam') => {
     setActiveExamId(id);
@@ -609,7 +625,12 @@ export const AssessmentHub: React.FC<AssessmentHubProps> = ({
 
   const approveAllAnswersAndMemo = () => {
     if (!exam) return;
+    if (hasUnreviewedIntegrationSuggestions(exam.memo)) {
+      setNotice({ tone: 'warn', text: 'راجع واعتمد كل مؤشر مقترح في جدول الوضعية قبل اعتماد المذكرة.' });
+      return;
+    }
     updateActive(current => {
+      if (hasUnreviewedIntegrationSuggestions(current.memo)) return current;
       const next = snapshotExam(current, 'اعتماد مذكرة التصحيح');
       next.memo.exercises.forEach(ex => {
         ex.questions.forEach(q => {
@@ -629,6 +650,45 @@ export const AssessmentHub: React.FC<AssessmentHubProps> = ({
     }));
     showToast('تم اعتماد الإجابات ومذكرة التصحيح الرسمية');
     setNotice({ tone: 'ok', text: 'اعتُمدت مذكرة التصحيح الرسمية وأصبحت جاهزة للتصحيح أو الطباعة.' });
+  };
+
+  const handleSuggestIntegration = async () => {
+    if (!exam || suggestingIntegration) return;
+    if (!exam.integrationSituation.trim()) {
+      setNotice({ tone: 'warn', text: 'أدخل نص الوضعية وسندها وتعليماتها أولاً في معلومات التقويم.' });
+      return;
+    }
+    if (exam.memo.integration.criteria.some(c => c.indicators.some(i => i.text.trim())) &&
+        !window.confirm('سيستبدل الاقتراح نصوص المؤشرات الحالية فقط، مع الحفاظ على نقاطها. هل تريد المتابعة؟')) return;
+    const snapshot = clone(exam.memo.integration.criteria);
+    const examId = exam.id;
+    const situationText = exam.integrationSituation;
+    const level = exam.level;
+    setSuggestingIntegration(true);
+    setNotice(null);
+    try {
+      const proposal = await generateIntegrationSolution({ situationText, level: levelLabelOf(level), subject: 'علوم الطبيعة والحياة', criteria: snapshot });
+      const latest = liveWorkspace.current;
+      const canApply = (current: AssessmentExam) => current.id === examId && current.status !== 'مغلق / مؤرشف' && hasSituationSection(current.memo)
+        && current.integrationSituation === situationText && current.level === level
+        && mergeIntegrationSolution(current.memo.integration.criteria, snapshot, proposal);
+      if (latest.view !== 'workspace' || latest.activeExamId !== examId || !latest.exam || !canApply(latest.exam)) {
+        setNotice({ tone: 'warn', text: 'لم يُطبّق الاقتراح لأن التقويم أو الوضعية أو المؤشرات تغيرت أثناء الانتظار. أعد المحاولة.' });
+        return;
+      }
+      setLibrary(current => {
+        const target = current.exams.find(item => item.id === examId);
+        const merged = target && canApply(target);
+        if (!target || !merged || liveWorkspace.current.activeExamId !== examId || liveWorkspace.current.view !== 'workspace') return current;
+        const next = { ...target, memoApproved: false, memo: { ...target.memo, integration: { ...target.memo.integration, criteria: merged } }, updatedAt: nowIso() };
+        return upsertExam(current, { ...next, status: deriveAssessmentLifecycleStatus(next) });
+      });
+      setNotice({ tone: 'ok', text: 'أُدرج اقتراح أولي دون تغيير النقاط. راجع كل مؤشر واعتمده قبل اعتماد المذكرة.' });
+    } catch (error) {
+      setNotice({ tone: 'error', text: error instanceof Error ? error.message : 'تعذر اقتراح حل الوضعية.' });
+    } finally {
+      setSuggestingIntegration(false);
+    }
   };
 
   /* ───────────────────── اقتراح وإدارة التمارين ───────────────────── */
@@ -1869,7 +1929,7 @@ export const AssessmentHub: React.FC<AssessmentHubProps> = ({
                 <textarea
                   rows={4}
                   value={exam.integrationSituation}
-                  onChange={e => updateActive(curr => ({ ...curr, integrationSituation: e.target.value }))}
+                  onChange={e => editSituation(e.target.value)}
                   placeholder="اكتب سياق الوضعية، السندات، والتعليمات…"
                   className="mt-2 w-full rounded-xl border border-slate-200 p-2.5 text-[12px] leading-relaxed focus:border-emerald-600 focus:outline-none"
                 />
@@ -2048,7 +2108,7 @@ export const AssessmentHub: React.FC<AssessmentHubProps> = ({
                 <textarea
                   rows={4}
                   value={exam.integrationSituation}
-                  onChange={e => updateActive(curr => ({ ...curr, integrationSituation: e.target.value }))}
+                  onChange={e => editSituation(e.target.value)}
                   placeholder="اكتب نص الوضعية، السندات، والتعليمات…"
                   className="mt-2 w-full rounded-xl border border-slate-200 p-2.5 text-[12px] leading-relaxed focus:border-emerald-600 focus:outline-none"
                 />
@@ -2422,6 +2482,8 @@ export const AssessmentHub: React.FC<AssessmentHubProps> = ({
                   data={exam.memo}
                   editable={exam.status !== 'مغلق / مؤرشف'}
                   onChange={mutateMemo}
+                  onSuggestIntegration={() => void handleSuggestIntegration()}
+                  suggestingIntegration={suggestingIntegration}
                 />
               </div>
             </div>

@@ -87,9 +87,15 @@ async function callHuggingFace(prompt: string): Promise<string> {
   return String(data?.generated_text || '');
 }
 
+export class NoConfiguredAIProviderError extends Error {
+  constructor() { super('لا يوجد مزود ذكاء اصطناعي مهيأ على الخادم.'); }
+}
+
 export async function generateTextWithGateway(prompt: string): Promise<{ text: string; provider: ServerAIProvider }> {
   const errors: string[] = [];
-  for (const provider of providerOrder()) {
+  const providers = providerOrder();
+  if (!providers.length) throw new NoConfiguredAIProviderError();
+  for (const provider of providers) {
     try {
       let text = '';
       if (provider === 'gemini') text = await callGemini(prompt);
