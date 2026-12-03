@@ -27,7 +27,8 @@ const normalize = (value: unknown): string =>
 const STOP_WORDS = new Set([
   'في', 'من', 'على', 'عن', 'الى', 'إلى', 'مع', 'هو', 'هي', 'هذا', 'هذه', 'ذلك', 'التي', 'الذي',
   'ما', 'ماذا', 'لماذا', 'كيف', 'اذكر', 'فسر', 'علل', 'استنتج', 'عرّف', 'عرف', 'بين', 'حدد',
-  'اكتب', 'احسب', 'قارن', 'الشكل', 'الوثيقة', 'الجدول', 'التالي', 'التالية', 'نقطة', 'نقاط',
+  'اكتب', 'احسب', 'قارن', 'الشكل', 'الوثيقه', 'الجدول', 'التالي', 'التاليه', 'نقطه', 'نقاط',
+  'التمرين', 'السؤال', 'التلميذ', 'السند', 'المطلوب', 'الاول', 'الثاني', 'الثالث',
 ]);
 
 const tokensOf = (value: unknown): string[] =>
@@ -70,17 +71,13 @@ export function findBestCurriculumLesson(
   let best: CurriculumMatch | null = null;
 
   curriculum.forEach(lesson => {
-    const text = normalize(lessonText(lesson));
-    if (!text) return;
-    let score = 0;
-    queryTokens.forEach(token => {
-      if (text.includes(token)) score += 1;
-    });
-    if (level) {
-      const label = normalize(levelLabel(lesson.level));
-      if (level.includes(label) || label.includes(level)) score += 2;
-    }
-    if (score > 0 && (!best || score > best.score)) best = { lesson, score };
+    const label = normalize(levelLabel(lesson.level));
+    const code = normalize(lesson.level);
+    if (level && level !== label && level !== code) return;
+    const lessonTokens = new Set(tokensOf(lessonText(lesson)));
+    const score = queryTokens.filter(token => lessonTokens.has(token)).length;
+    // توافق المستوى لا يُعد تطابقًا دلاليًا بحد ذاته.
+    if (score >= 2 && (!best || score > best.score)) best = { lesson, score };
   });
 
   // لا نعتبر التطابق مقبولاً إلا إذا اشترك في كلمتين دلاليتين على الأقل.
@@ -173,6 +170,45 @@ export function enrichCorrectionMemoFromDb(
       level: levelLabel(source.level),
       score,
     },
+  };
+}
+
+/** ربط كل تمرين مقروء بدرس مطابق له، دون تعميم درس واحد على بقية التمارين. */
+export function enrichImportedMemoFromCurriculum(data: CorrectionMemoData, curriculum: LessonMemo[]): EnrichmentResult {
+  const next = structuredClone(data);
+  const filled: string[] = [];
+  if (!next.level.trim()) return { data: next, filled, matched: null };
+  const matches: CurriculumMatch[] = [];
+  const exercises = next.exercises.filter(ex => ex.part === 1 && ex.questions.some(q => q.text.trim()));
+  for (const exercise of exercises) {
+    const best = findBestCurriculumLesson({ ...next, exercises: [exercise] }, curriculum);
+    if (!best) continue;
+    matches.push(best);
+    const lesson = best.lesson;
+    const knowledge = lesson.markaba || lesson.ta3alom || lesson.mawrid || '';
+    const rows = next.resources.filter(row => row.exerciseLabel === exercise.label);
+    if (!exercise.maqta.trim() && lesson.maqta) { exercise.maqta = lesson.maqta; filled.push(`المقطع/${exercise.label}`); }
+    if (!exercise.knowledge.trim() && knowledge) { exercise.knowledge = knowledge; filled.push(`المورد/${exercise.label}`); }
+    if (!exercise.criteria.trim() && lesson.ma3ayirTaqwim) { exercise.criteria = lesson.ma3ayirTaqwim; filled.push(`المعايير/${exercise.label}`); }
+    rows.forEach(row => {
+      if (!row.maqta.trim() && lesson.maqta) { row.maqta = lesson.maqta; row.maqtaSource = 'platform'; }
+      if (!row.knowledge.trim() && knowledge) { row.knowledge = knowledge; row.knowledgeSource = 'platform'; }
+      if (!row.criteria.trim() && lesson.ma3ayirTaqwim) { row.criteria = lesson.ma3ayirTaqwim; row.criteriaSource = 'platform'; }
+    });
+  }
+  const first = matches[0]?.lesson;
+  if (first && matches.length === exercises.length) {
+    if (!next.midan.trim() && first.midan && matches.every(m => m.lesson.midan === first.midan)) {
+      next.midan = first.midan; next.midanSource = 'platform'; filled.push('الميدان');
+    }
+    if (!next.competence.trim() && first.kafaaKhitamiya && matches.every(m => m.lesson.kafaaKhitamiya === first.kafaaKhitamiya)) {
+      next.competence = first.kafaaKhitamiya; next.competenceSource = 'platform'; filled.push('الكفاءة الختامية');
+    }
+  }
+  const unique = first && matches.length === exercises.length && matches.every(m => m.lesson === first);
+  return {
+    data: next, filled,
+    matched: unique ? { midan: first.midan || '', maqta: first.maqta || '', mawrid: first.mawrid || '', ta3alom: first.ta3alom || '', level: levelLabel(first.level), score: matches[0].score } : null,
   };
 }
 

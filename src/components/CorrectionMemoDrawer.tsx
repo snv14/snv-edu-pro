@@ -10,7 +10,7 @@ import {
   normalizeCorrectionMemo, overallTotal, validateCorrectionMemo,
 } from '../services/correctionMemoModel';
 import {
-  applyPointSuggestion, buildPointSuggestion, enrichCorrectionMemoFromDb, PointSuggestion,
+  applyPointSuggestion, buildPointSuggestion, enrichCorrectionMemoFromDb, enrichImportedMemoFromCurriculum, PointSuggestion,
 } from '../services/correctionMemoEnrich';
 import { importCorrectionFile, importMultipleCorrectionFiles, isSupportedCorrectionFile, readFileAsDataUrl } from '../services/correctionMemoImport';
 import { CORRECTION_ACCEPT, CORRECTION_FORMATS_LABEL } from '../services/correctionFileFormats';
@@ -255,11 +255,11 @@ export const CorrectionMemoDrawer: React.FC<{
         const dataUrl = await readFileAsDataUrl(file);
         phase = 'analyzing';
         setRecovery(previous => previous ? { ...previous, status: 'analyzing' } : previous);
-        outcome = await importCorrectionFile({ file, dataUrl, examType: data.examType, current: data, lesson: currentLesson, config, viaAgent, allowFlexibleSituation: true, onProgress });
+        outcome = await importCorrectionFile({ file, dataUrl, examType: data.examType, current: data, lesson: currentLesson, curriculum: curriculumLessons, level: config.level, config, viaAgent, allowFlexibleSituation: true, onProgress });
       } else {
         phase = 'analyzing';
         setRecovery(previous => previous ? { ...previous, status: 'analyzing' } : previous);
-        outcome = await importMultipleCorrectionFiles({ files: [], examType: data.examType, current: data, lesson: currentLesson, config, pastedText: text });
+        outcome = await importMultipleCorrectionFiles({ files: [], examType: data.examType, current: data, lesson: currentLesson, curriculum: curriculumLessons, level: config.level, config, pastedText: text });
       }
       if (!outcome.extractedExercises && !outcome.extractedQuestions) {
         setRecovery(previous => previous ? { ...previous, status: 'error', failedStep: 'analyzing', error: outcome.notice || 'لم يُقرأ محتوى كافٍ من الملف. جرّب نسخة أوضح أو الصق النص.' } : previous);
@@ -267,8 +267,8 @@ export const CorrectionMemoDrawer: React.FC<{
       }
       phase = 'enriching';
       setRecovery(previous => previous ? { ...previous, status: 'enriching', progress: 'تعبئة القالب من قاعدة المنصة…' } : previous);
-      const platformFilled = fillFromPlatform(outcome.data, { config, lesson: currentLesson, curriculum: curriculumLessons, level: currentLesson?.level });
-      const enriched = enrichCorrectionMemoFromDb(platformFilled.data, { lesson: currentLesson, curriculum: curriculumLessons });
+      const platformFilled = fillFromPlatform(outcome.data, { config, curriculum: curriculumLessons, level: config.level });
+      const enriched = enrichImportedMemoFromCurriculum(platformFilled.data, curriculumLessons);
       const part1 = enriched.data.exercises.filter(exercise => exercise.part === 1);
       setRecovery({
         status: 'ready',

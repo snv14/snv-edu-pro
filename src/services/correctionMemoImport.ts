@@ -1,7 +1,8 @@
-import { CorrectionMemoData, INTEGRATION_CRITERIA, examStructure, fillFromPlatform, uid } from './correctionMemoModel';
+import { CorrectionMemoData, INTEGRATION_CRITERIA, examStructure, fillFromPlatform, levelLabel, uid } from './correctionMemoModel';
 import { LessonMemo, MemoConfig } from '../types';
 import { applyApprovedAnswerMemory, APPROVED_MEMORY_LABEL } from './approvedAnswerStore';
 import { parseOfficialCorrection } from './officialCorrectionParser';
+import { getOfficialCurriculumDatabase } from '../data/memos/curriculumDb';
 import type { AgentAnalysis, AgentReadResponse } from './documentAgent';
 import { correctionMimeOf, detectCorrectionFormat, isSupportedCorrectionFormat, textFromLocalFormat } from './correctionFileFormats';
 
@@ -310,6 +311,8 @@ export interface ImportCorrectionArgs {
   examType: 'فرض' | 'اختبار';
   current: CorrectionMemoData;
   lesson?: LessonMemo | null;
+  curriculum?: LessonMemo[];
+  level?: string;
   config?: MemoConfig;
   /** قراءة عبر وكيل المستندات المحلي بدل مسار التحليل العادي. */
   viaAgent?: boolean;
@@ -372,7 +375,10 @@ const mappingFromServicePayload = (payload: any): CorrectionSourceMapping | null
   if (!exercises.length) return null;
   return {
     title: asText(parsed?.title, 200),
-    meta: normalizeMeta(parsed),
+    // تصنيف المنهاج من الخادم استدلالي وليس بيانات مقروءة؛ يُعاد ربط كل تمرين محليًا.
+    meta: parsed?.source === 'local'
+      ? { ...normalizeMeta(parsed), midan: '', maqta: '', kafaa: '', mawrid: '' }
+      : normalizeMeta(parsed),
     exercises,
     totalPoints: parsed?.totalPoints,
     situationText: asText(parsed?.situationText, 12000) || undefined,
@@ -429,8 +435,13 @@ const canReadVisually = (): boolean => typeof window !== 'undefined' && typeof d
  * أي فشل يُعلن صراحة، ولا تُملأ خانات بالظن.
  */
 export async function importCorrectionFile(args: ImportCorrectionArgs): Promise<ExtractionOutcome> {
-  const { file, examType, current, lesson, config, viaAgent = false, allowFlexibleSituation = false, onProgress } = args;
-  const base = fillFromPlatform(current, { config, lesson, level: lesson?.level }).data;
+  const { file, examType, current, lesson, curriculum, config, viaAgent = false, allowFlexibleSituation = false, onProgress } = args;
+  const selectedLevel = args.level || config?.level || lesson?.level || '';
+  let readerLevel = selectedLevel;
+  const lessons = curriculum?.length ? [...curriculum] : getOfficialCurriculumDatabase();
+  if (lesson && !lessons.includes(lesson)) lessons.push(lesson);
+  // لا نفترض أن الدرس المفتوح يطابق الورقة المستوردة.
+  const base = fillFromPlatform(current, { config, level: selectedLevel }).data;
   const format = detectCorrectionFormat(file.name, file.type);
   const mime = format?.mime || file.type || 'application/octet-stream';
   const dataUrl = normalizeDataUrl(args.dataUrl, mime);
@@ -448,7 +459,8 @@ export async function importCorrectionFile(args: ImportCorrectionArgs): Promise<
     if (local?.officialCorrection) return local;
     if (local) {
       const { analyzeDocumentLocally } = await import('./documentAgent');
-      const analyzed = analyzeDocumentLocally(text, { examType, level: lesson?.level || config?.level || '', fileName: file.name });
+      const analyzed = analyzeDocumentLocally(text, { examType, level: selectedLevel, fileName: file.name, lessons });
+      readerLevel = analyzed.level || selectedLevel;
       // Preserve the existing parser's structure, references and totals; only add answers.
       for (const [i, exercise] of local.exercises.entries()) {
         if (exercise.kind === 'integration') continue;
@@ -537,7 +549,7 @@ export async function importCorrectionFile(args: ImportCorrectionArgs): Promise<
       const response = await fetch('/api/agent/read', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name: file.name, mimeType: mime, dataUrl, examType, level: lesson?.level || '' }),
+        body: JSON.stringify({ name: file.name, mimeType: mime, dataUrl, examType, level: selectedLevel }),
       });
       const payload = await response.json().catch(() => ({} as AgentReadResponse));
       if (!response.ok) {
@@ -548,7 +560,11 @@ export async function importCorrectionFile(args: ImportCorrectionArgs): Promise<
         notice = 'وكيل المستندات قرأ الملف لكنه مصوّر؛ تعذرت قراءته بصريًا. الصق النص أو أدخل التمارين يدويًا.';
       } else {
         const agentAnalysis = (payload as AgentReadResponse)?.analysis;
+        readerLevel = agentAnalysis?.level || selectedLevel;
         mapping = agentAnalysis ? correctionMappingFromAgentAnalysis(agentAnalysis, file.name) : null;
+        if (mapping?.meta) {
+          mapping.meta = { ...mapping.meta, midan: '', maqta: '', kafaa: '', mawrid: '' };
+        }
         if (mapping) notice = '';
         if (!mapping) notice = 'لم يستخرج وكيل المستندات تمارين مرقّمة من الملف. أدخل التمارين يدويًا أو الصق النص.';
       }
@@ -606,9 +622,15 @@ export async function importCorrectionFile(args: ImportCorrectionArgs): Promise<
   // ذاكرة الإجابات تبقى في جهاز الأستاذ؛ تُطبق بعد عودة تحليل الخادم، لا تُرسل إليه.
   if (!mapping.officialCorrection) {
     try {
-      const level = lesson?.level || ({ 'السنة الأولى متوسط': '1am', 'السنة الثانية متوسط': '2am', 'السنة الثالثة متوسط': '3am', 'السنة الرابعة متوسط': '4am' } as Record<string, string>)[mapping.meta?.level || ''] || config?.level || '';
-      await applyApprovedAnswerMemory({ level, examType, exercises: mapping.exercises });
+      const level = selectedLevel || ({ 'السنة الأولى متوسط': '1am', 'السنة الثانية متوسط': '2am', 'السنة الثالثة متوسط': '3am', 'السنة الرابعة متوسط': '4am' } as Record<string, string>)[mapping.meta?.level || ''] || readerLevel;
+      if (level) await applyApprovedAnswerMemory({ level, examType, exercises: mapping.exercises.filter(ex => ex.kind !== 'integration').map(ex => ({ questions: ex.questions.filter(q => !q.expected?.trim() || q.answerState !== 'found') })) });
     } catch (error) { readerNotes.push('تعذر قراءة ذاكرة الإجابات المحلية.'); }
+  }
+  // مسار Word وPDF وخدمة الوكيل يسترجعان المذكرات المحلية بعد القراءة، دون إرسالها للخادم.
+  if (!mapping.officialCorrection) {
+    const level = selectedLevel || ({ 'السنة الأولى متوسط': '1am', 'السنة الثانية متوسط': '2am', 'السنة الثالثة متوسط': '3am', 'السنة الرابعة متوسط': '4am' } as Record<string, string>)[mapping.meta?.level || ''] || readerLevel;
+    const { linkReaderQuestionsToCurriculum } = await import('./documentAgent');
+    linkReaderQuestionsToCurriculum(mapping.exercises, level, lessons);
   }
   const memoryCount = mapping.exercises.flatMap(ex => ex.questions).filter(q => q.answerSourceLabel === APPROVED_MEMORY_LABEL).length;
   const { exercises, integration } = buildExercises(mapping, examType, base, file.name);
@@ -652,6 +674,9 @@ export async function importCorrectionFile(args: ImportCorrectionArgs): Promise<
   );
 
   const meta = mapping.meta || {};
+  if (selectedLevel && meta.level && meta.level !== levelLabel(selectedLevel) && meta.level !== selectedLevel) {
+    readerNotes.push(`المستوى المقروء «${meta.level}» يختلف عن المستوى المختار «${levelLabel(selectedLevel)}»؛ تحقّق منه قبل الاعتماد.`);
+  }
   const structure = examStructure(examType);
   const part1Declared = typeof mapping.totalPoints === 'number'
     ? String(Math.min(Number(mapping.totalPoints), 20))
@@ -673,7 +698,7 @@ export async function importCorrectionFile(args: ImportCorrectionArgs): Promise<
     title: base.title,
     term: meta.term || base.term,
     duration: meta.duration || base.duration,
-    level: meta.level || base.level,
+    level: selectedLevel ? levelLabel(selectedLevel) : meta.level || base.level,
     midan: meta.midan || base.midan,
     midanSource: meta.midan ? 'imported' : base.midanSource,
     competence: meta.kafaa || base.competence,
@@ -722,7 +747,8 @@ export async function importCorrectionFile(args: ImportCorrectionArgs): Promise<
     server: 'قُرئ الملف محليًا داخل المنصة، واستُخرجت التمارين والنقاط دون مزوّد خارجي. راجعها قبل الاعتماد.',
   };
   const extraNotes = Array.from(new Set(readerNotes)).join(' ');
-  const memoryNote = ` ذاكرة الإجابات المعتمدة سابقًا: ${memoryCount} سؤال؛ راجع الإجابات قبل اعتمادها.`;
+  const linkedCount = mapping.exercises.filter(ex => ex.kind !== 'integration').flatMap(ex => ex.questions).filter(q => q.expected?.trim() && q.answerSourceLabel && q.answerSourceLabel !== APPROVED_MEMORY_LABEL).length;
+  const memoryNote = ` ربط المنهاج والمذكرات: ${linkedCount} سؤال؛ ذاكرة الإجابات المعتمدة سابقًا: ${memoryCount} سؤال. جميع الإجابات المسترجعة تحتاج مراجعة الأستاذ.`;
   const summary = extraNotes ? `${summaries[readVia]} ${extraNotes}` : summaries[readVia];
 
   return {
@@ -748,10 +774,12 @@ export async function importMultipleCorrectionFiles(args: {
   examType: 'فرض' | 'اختبار';
   current: CorrectionMemoData;
   lesson?: LessonMemo | null;
+  curriculum?: LessonMemo[];
+  level?: string;
   config?: MemoConfig;
   pastedText?: string;
 }): Promise<ExtractionOutcome> {
-  const { files, examType, current, lesson, config, pastedText } = args;
+  const { files, examType, current, lesson, curriculum, level, config, pastedText } = args;
 
   // إذا ألصق الأستاذ نصاً مستخرجاً (OCR أو نص مباشر) نحلله فوراً بدقة دون تخمين
   if (pastedText && pastedText.trim()) {
@@ -763,6 +791,8 @@ export async function importMultipleCorrectionFiles(args: {
       examType,
       current,
       lesson,
+      curriculum,
+      level,
       config,
       allowFlexibleSituation: true,
     });
@@ -789,6 +819,8 @@ export async function importMultipleCorrectionFiles(args: {
       examType,
       current,
       lesson,
+      curriculum,
+      level,
       config,
       allowFlexibleSituation: true,
     });
@@ -808,6 +840,7 @@ export async function importMultipleCorrectionFiles(args: {
   let totalQuestions = 0;
   let totalPoints = 0;
   let memoryAnswers = 0;
+  let curriculumAnswers = 0;
 
   for (const file of files) {
     const dataUrl = await readFileAsDataUrl(file);
@@ -817,6 +850,8 @@ export async function importMultipleCorrectionFiles(args: {
       examType,
       current: workingMemo,
       lesson,
+      curriculum,
+      level,
       config,
       allowFlexibleSituation: true,
     });
@@ -827,6 +862,7 @@ export async function importMultipleCorrectionFiles(args: {
     workingMemo = step.data;
     mergedExercises.push(...step.data.exercises);
     memoryAnswers += step.data.exercises.flatMap(ex => ex.questions).filter(q => q.answerSourceLabel === APPROVED_MEMORY_LABEL).length;
+    curriculumAnswers += step.data.exercises.flatMap(ex => ex.questions).filter(q => q.expected.trim() && q.answerSourceLabel && q.answerSourceLabel !== APPROVED_MEMORY_LABEL).length;
     if (step.detectedDocuments?.length) {
       step.detectedDocuments.forEach(doc => {
         if (!mergedDocs.includes(doc)) mergedDocs.push(doc);
@@ -898,7 +934,7 @@ export async function importMultipleCorrectionFiles(args: {
     ...(situationText ? { situationText } : {}),
     isUnclear: unclearFiles.length > 0,
     usedAI: false,
-    notice: `تم دمج وتحليل ${files.length - unclearFiles.length} من أصل ${files.length} ملفات وإعادة بناء هيكل الفرض الفعلي. ذاكرة الإجابات المعتمدة سابقًا: ${memoryAnswers} سؤال؛ راجع الإجابات قبل اعتمادها.${unclearNotice}`,
+    notice: `تم دمج وتحليل ${files.length - unclearFiles.length} من أصل ${files.length} ملفات وإعادة بناء هيكل الفرض الفعلي. ربط المنهاج والمذكرات: ${curriculumAnswers} سؤال؛ ذاكرة الإجابات المعتمدة سابقًا: ${memoryAnswers} سؤال؛ راجع الإجابات قبل اعتمادها.${unclearNotice}`,
     missing: [],
   };
 }
