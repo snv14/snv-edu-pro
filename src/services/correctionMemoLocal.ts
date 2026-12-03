@@ -40,6 +40,9 @@ export interface LocalCorrectionSourceJson {
   };
   exercises: LocalCorrectionExercise[];
   totalPoints: number | null;
+  situationText?: string;
+  situationFirst?: boolean;
+  detectedDocuments?: string[];
   documents: Array<{ id: string; description: string }>;
   ambiguities: string[];
   pointsSuggestion: Array<{ questionRef: string; points: number }>;
@@ -117,6 +120,9 @@ export function buildLocalCorrectionSource(
       })),
     })),
     totalPoints: analysis.totalPoints,
+    situationText: analysis.situationText,
+    situationFirst: analysis.situationFirst,
+    detectedDocuments: analysis.detectedDocuments,
     documents: documentIds.map(id => ({ id, description: `الوثيقة ${id} المذكورة في الورقة` })),
     ambiguities,
     pointsSuggestion,

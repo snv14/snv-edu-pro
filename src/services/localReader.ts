@@ -72,20 +72,21 @@ async function readOnServer(name: string, mime: string, dataUrl: string): Promis
 }
 
 /** ذاكرة قصيرة للقراءات الثقيلة (القارئ البصري) كي لا يُقرأ نفس المرفق مرتين في الجلسة. */
-const recentReads = new Map<string, Promise<LocalReadResult>>();
+const recentReads = new WeakMap<Blob, Map<string, Promise<LocalReadResult>>>();
 
 /** قراءة أي ملف محليًا وإرجاع نصه مع طريقة القراءة. */
 export async function readWithLocalReader(input: LocalReadInput, onProgress?: (message: string) => void): Promise<LocalReadResult> {
-  const base64 = input.dataUrl ? input.dataUrl.slice(input.dataUrl.indexOf(',') + 1) : '';
-  const size = input.blob?.size ?? Math.floor((base64.length * 3) / 4) - (base64.endsWith('==') ? 2 : base64.endsWith('=') ? 1 : 0);
-  const key = `${input.name}|${size}`;
-  const cached = recentReads.get(key);
+  // الملف نفسه فقط يُعاد استعمال قراءته؛ قد يشترك ملفان مختلفان في الاسم والحجم.
+  const cache = input.blob && browserCanReadVisually() ? recentReads.get(input.blob) : undefined;
+  const key = `${input.name}|${input.mimeType || ''}`;
+  const cached = cache?.get(key);
   if (cached) return cached;
   const pending = readUncached(input, onProgress);
-  if (browserCanReadVisually()) {
-    recentReads.set(key, pending);
-    if (recentReads.size > 24) recentReads.delete(recentReads.keys().next().value as string);
-    pending.catch(() => recentReads.delete(key));
+  if (input.blob && browserCanReadVisually()) {
+    const entries = cache || new Map<string, Promise<LocalReadResult>>();
+    entries.set(key, pending);
+    recentReads.set(input.blob, entries);
+    pending.catch(() => entries.delete(key));
   }
   return pending;
 }
@@ -155,7 +156,7 @@ async function readUncached(input: LocalReadInput, onProgress?: (message: string
         text: pdf.text.slice(0, MAX_TEXT),
         pages: pdf.pages,
         method: pdf.method === 'ocr' ? 'ocr' : 'pdf-layer',
-        notes: pdf.method === 'ocr' ? [OCR_NOTE] : [],
+        notes: [...(pdf.method === 'ocr' ? [OCR_NOTE] : []), ...(pdf.unreadPages.length ? [`لم تُقرأ الصفحات ${pdf.unreadPages.join('، ')} كاملة؛ راجعها أو ارفعها منفصلة.`] : [])],
         needsVision: false,
       };
     }
