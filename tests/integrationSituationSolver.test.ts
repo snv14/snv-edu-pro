@@ -65,6 +65,48 @@ test('الاستجابة المشوهة و503 والنص الفارغ لا تم�
   } finally { globalThis.fetch = old; }
 });
 
+test('توجيه الاقتراح يربط التعليمات والسندات بمعايير قابلة للملاحظة بلا تقييم أو تنقيط للتلميذ', async () => {
+  const old = globalThis.fetch;
+  let prompt = '';
+  globalThis.fetch = async (_url, options) => { prompt = JSON.parse(String(options?.body)).prompt; return ok(answer); };
+  try {
+    await generateIntegrationSolution({ ...input(), situationText: 'السند 1: بقيت بذور جافة دون إنبات. التعليمة: فسر نتيجة التجربة ثم اقترح نصائح.' });
+    assert.match(prompt, /حدد المطلوب الفعلي لكل تعليمة/);
+    assert.match(prompt, /الوثيقة المناسبة إن كانت متاحة/);
+    assert.match(prompt, /المعلومة المتاحة المستخرجة من السند وصلتها بالمفهوم العلمي/);
+    assert.match(prompt, /عناصر الإجابة العلمية المنتظرة/);
+    assert.match(prompt, /تسلسل الأفكار والروابط المنطقية/);
+    assert.match(prompt, /نصائح أو حلولًا واقعية فقط إذا طلبتها التعليمة/);
+    assert.match(prompt, /لا تدّع رؤية أو تقييم خط تلميذ/);
+    assert.match(prompt, /لا تضع نقاطًا ولا توزّع العلامات/);
+    assert.match(prompt, /إذا كان سند مذكور غير متاح أو غير مقروء/);
+    assert.match(prompt, /السند 1: بقيت بذور جافة دون إنبات/);
+    assert.doesNotMatch(prompt, /السند 2: بقيت بذور رطبة/);
+  } finally { globalThis.fetch = old; }
+});
+
+test('عند غياب معطيات بعض المؤشرات تبقى فارغة ولا تُمحى نصوص الأستاذ أو نقاطه', async () => {
+  const old = globalThis.fetch;
+  const params = input();
+  params.criteria[0].indicators[0].text = 'نص الأستاذ المحفوظ';
+  params.criteria[0].indicators[0].aiNeedsReview = false;
+  const original = structuredClone(params.criteria);
+  const partial = { wajaha: ['', '', 'مؤشر متاح'], isti3mal: ['', '', ''], insijam: ['', '', ''], itqan: [''] };
+  try {
+    globalThis.fetch = async () => ok(partial);
+    const solution = await generateIntegrationSolution(params);
+    assert.deepEqual(solution[0].indicators[0], original[0].indicators[0]);
+    assert.deepEqual(solution[0].indicators[1], original[0].indicators[1]);
+    assert.equal(solution[0].indicators[2].text, 'مؤشر متاح');
+    assert.equal(solution[0].indicators[2].aiNeedsReview, true);
+    assert.deepEqual(solution[1], original[1]);
+    assert.deepEqual(mergeIntegrationSolution(params.criteria, original, solution), solution);
+    globalThis.fetch = async () => ok({ wajaha: ['', '', ''], isti3mal: ['', '', ''], insijam: ['', '', ''], itqan: [''] });
+    await assert.rejects(generateIntegrationSolution(params), /لم تتوفر معطيات كافية/);
+    assert.deepEqual(params.criteria, original);
+  } finally { globalThis.fetch = old; }
+});
+
 test('الدمج يتحقق من تعديلات الأستاذ ويحفظ النقاط والصفوف الإضافية', async () => {
   const old = globalThis.fetch;
   globalThis.fetch = async () => ok(answer);

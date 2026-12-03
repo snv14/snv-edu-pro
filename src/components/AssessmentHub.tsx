@@ -683,7 +683,7 @@ export const AssessmentHub: React.FC<AssessmentHubProps> = ({
         const next = { ...target, memoApproved: false, memo: { ...target.memo, integration: { ...target.memo.integration, criteria: merged } }, updatedAt: nowIso() };
         return upsertExam(current, { ...next, status: deriveAssessmentLifecycleStatus(next) });
       });
-      setNotice({ tone: 'ok', text: 'أُدرج اقتراح أولي دون تغيير النقاط. راجع كل مؤشر واعتمده قبل اعتماد المذكرة.' });
+      setNotice({ tone: 'ok', text: 'أُدرجت المؤشرات المتاحة دون تغيير النقاط؛ لم تُستبدل الخانات التي تعذر اقتراحها. راجع كل اقتراح واعتمده قبل اعتماد المذكرة.' });
     } catch (error) {
       setNotice({ tone: 'error', text: error instanceof Error ? error.message : 'تعذر اقتراح حل الوضعية.' });
     } finally {
