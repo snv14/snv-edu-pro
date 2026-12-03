@@ -382,7 +382,7 @@ export function normalizeAssessmentExam(raw: unknown): AssessmentExam {
     documents: clampString(source.documents),
     instructions: clampString(source.instructions),
     integrationSituation: clampString(source.integrationSituation),
-    ...(typeof source.memoApproved === 'boolean' ? { memoApproved: source.memoApproved } : {}),
+    ...(typeof source.memoApproved === 'boolean' ? { memoApproved: source.memoApproved && !memo.integration.criteria.some(c => c.indicators.some(i => i.aiNeedsReview)) } : {}),
     ...(source.isRemediationExam ? { isRemediationExam: true } : {}),
     ...(source.parentExamId ? { parentExamId: clampString(source.parentExamId, 80) } : {}),
     ...(source.remediationTargetConcept ? { remediationTargetConcept: clampString(source.remediationTargetConcept, 300) } : {}),
@@ -966,7 +966,7 @@ export function deriveAssessmentLifecycleStatus(exam: AssessmentExam): Assessmen
   if (gradedStudents.length > 0) {
     return 'التصحيح جارٍ';
   }
-  if (exam.memoApproved) {
+  if (exam.memoApproved && !exam.memo.integration.criteria.some(criterion => criterion.indicators.some(indicator => indicator.aiNeedsReview))) {
     return 'مذكرة التصحيح جاهزة';
   }
   const questions = exam.memo.exercises.filter(ex => ex.part === 1).flatMap(ex => ex.questions).filter(q => q.text.trim());

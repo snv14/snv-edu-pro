@@ -576,6 +576,9 @@ export function validateAssessmentReadiness(exam: AssessmentExam): ReadinessVali
     });
   }
 
+  const pendingIntegration = hasSituationSection(memo) && memo.integration.criteria.some(c => c.indicators.some(i => i.aiNeedsReview));
+  if (pendingIntegration) issues.push({ severity: 'warning', message: 'مؤشرات الوضعية المقترحة بالذكاء الاصطناعي تنتظر مراجعة الأستاذ واعتمادها.' });
+
   if (hasSituationSection(memo) && integrationComputed === 0 && exam.integrationSituation.trim()) {
     issues.push({
       severity: 'warning',
@@ -586,7 +589,7 @@ export function validateAssessmentReadiness(exam: AssessmentExam): ReadinessVali
   const hasErrors = issues.some(i => i.severity === 'error') || unscoredQuestions.length > 0 || computedTotal <= 0;
 
   return {
-    isReadyToApprove: !hasErrors && unapprovedSuggestions.length === 0 && unansweredQuestions.length === 0,
+    isReadyToApprove: !hasErrors && !pendingIntegration && unapprovedSuggestions.length === 0 && unansweredQuestions.length === 0,
     targetTotal,
     computedTotal,
     part1Computed,

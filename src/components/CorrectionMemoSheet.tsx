@@ -32,6 +32,8 @@ interface SheetProps {
   data: CorrectionMemoData;
   editable?: boolean;
   onChange?: (updater: (draft: CorrectionMemoData) => void) => void;
+  onSuggestIntegration?: () => void;
+  suggestingIntegration?: boolean;
 }
 
 const cellInputClass =
@@ -112,7 +114,7 @@ const RowTools = ({ onAdd, onRemove, addLabel }: { onAdd: () => void; onRemove?:
 
 const newRowId = (prefix: string) => `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
 
-export const CorrectionMemoSheet: React.FC<SheetProps> = ({ data, editable = true, onChange }) => {
+export const CorrectionMemoSheet: React.FC<SheetProps> = ({ data, editable = true, onChange, onSuggestIntegration, suggestingIntegration = false }) => {
   const update = (mutate: (draft: CorrectionMemoData) => void) => {
     if (!editable || !onChange) return;
     onChange(draft => mutate(draft));
@@ -322,6 +324,14 @@ export const CorrectionMemoSheet: React.FC<SheetProps> = ({ data, editable = tru
         )}
       </div>
 
+      {editable && onSuggestIntegration && (
+        <div className="cm-editor-only print:hidden my-2 flex items-center gap-2">
+          <button type="button" disabled={suggestingIntegration} onClick={onSuggestIntegration} className="rounded-lg bg-indigo-700 px-3 py-1.5 text-xs font-black text-white disabled:opacity-50">
+            {suggestingIntegration ? 'جارٍ اقتراح الحل…' : 'اقترح حلاً بالذكاء الاصطناعي'}
+          </button>
+          <span className="text-[10px] text-slate-600">اقتراح أولي يتطلب مراجعة الأستاذ واعتماده؛ أدرج السند المطلوب داخل نص الوضعية.</span>
+        </div>
+      )}
       <table className="mt-1 w-full border-collapse text-[12px]" style={{ tableLayout: 'fixed' }}>
         <thead>
           <tr className="bg-[#dbe4f2]">
@@ -351,13 +361,25 @@ export const CorrectionMemoSheet: React.FC<SheetProps> = ({ data, editable = tru
                         editable={editable}
                         onChange={value => update(draft => {
                           const target = draft.integration.criteria.find(item => item.id === criterion.id)?.indicators.find(item => item.id === indicator.id);
-                          if (target) target.text = value;
+                          if (target && target.text !== value) {
+                            target.text = value;
+                            if (typeof target.aiNeedsReview === 'boolean') target.aiNeedsReview = true;
+                          }
                         })}
                         placeholder={criterion.key === 'itqan' ? ITQAN_INDICATOR_TEXT : '...................................'}
                         multiline
                         bold={criterion.key === 'itqan'}
                       />
                       </div>
+                      {indicator.aiNeedsReview && (
+                        <div className="text-[10px] font-bold text-amber-800">
+                          مقترح بالذكاء الاصطناعي — يحتاج مراجعة الأستاذ
+                          {editable && <button type="button" className="cm-editor-only print:hidden mr-2 text-indigo-700 underline" onClick={() => update(draft => {
+                            const target = draft.integration.criteria.find(item => item.id === criterion.id)?.indicators.find(item => item.id === indicator.id);
+                            if (target?.text.trim()) target.aiNeedsReview = false;
+                          })}>راجعت وأعتمد هذا المؤشر</button>}
+                        </div>
+                      )}
                     </td>
                     <td className="border border-slate-600 px-1 py-0.5 align-middle">
                       <Cell

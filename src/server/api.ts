@@ -5,7 +5,7 @@ import { GoogleGenAI, createPartFromUri } from '@google/genai';
 import { Buffer } from 'node:buffer';
 import fs from 'node:fs';
 import { buildGeminiSystemPrompt } from '../services/geminiPrompts';
-import { generateTextWithGateway, getAIProviderStatus } from './aiGateway';
+import { generateTextWithGateway, getAIProviderStatus, NoConfiguredAIProviderError } from './aiGateway';
 import { extractDocxText } from './attachmentText';
 import { sourcePriorityOf } from '../services/aiSourcePriority';
 import {
@@ -128,7 +128,7 @@ apiApp.post('/api/gemini/generate', async (req, res) => {
   } catch (error: unknown) {
     const message = error instanceof Error ? error.message : 'Unknown error';
     console.error('[AI Gateway Error]:', message);
-    return res.status(500).json({ error: message });
+    return res.status(error instanceof NoConfiguredAIProviderError ? 503 : 500).json({ error: message });
   }
 });
 
