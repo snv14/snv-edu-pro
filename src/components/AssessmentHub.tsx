@@ -120,7 +120,7 @@ import {
   toNumber,
   uid,
 } from '../services/correctionMemoModel';
-import { enrichCorrectionMemoFromDb } from '../services/correctionMemoEnrich';
+import { enrichImportedMemoFromCurriculum } from '../services/correctionMemoEnrich';
 import {
   importMultipleCorrectionFiles,
   isSupportedCorrectionFile,
@@ -520,6 +520,8 @@ export const AssessmentHub: React.FC<AssessmentHubProps> = ({
         examType: baseExam.examType,
         current: baseExam.memo,
         lesson: currentLesson,
+        curriculum: curriculumLessons,
+        level: baseExam.level,
         config,
         pastedText: !intoExisting ? pastedImportText : undefined,
       });
@@ -535,8 +537,8 @@ export const AssessmentHub: React.FC<AssessmentHubProps> = ({
       }
 
       setImportProgress('جاري ربط المفاهيم العلمية والموارد من قاعدة المنصة…');
-      const filled = fillFromPlatform(outcome.data, { config, curriculum: curriculumLessons, lesson: currentLesson });
-      const enriched = enrichCorrectionMemoFromDb(filled.data, { curriculum: curriculumLessons, lesson: currentLesson });
+      const filled = fillFromPlatform(outcome.data, { config, curriculum: curriculumLessons, level: baseExam.level });
+      const enriched = enrichImportedMemoFromCurriculum(filled.data, curriculumLessons);
 
       const importedExam: AssessmentExam = {
         ...baseExam,

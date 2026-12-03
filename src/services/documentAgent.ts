@@ -3,7 +3,7 @@ import { getOfficialCurriculumDatabase } from '../data/memos/curriculumDb';
 import { normalizeArabic, tokenize } from './knowledgeBase';
 import { examStructure } from './correctionMemoModel';
 import { parseExamTextLocally } from './correctionMemoImport';
-import { extractQueryTokens, resolveSmartAnswerForQuestion } from './smartAnswerEngine';
+import { extractQueryTokens } from './smartAnswerEngine';
 import { normalizeArabic as normalizeAnswer } from './knowledgeBase';
 
 /**
@@ -305,6 +305,85 @@ export interface AnalyzeDocumentOptions {
   fileName?: string;
 }
 
+/** ربط الأسئلة المقروءة بالمصادر المحلية دون تغيير بنية الورقة أو نقاطها. */
+export function linkReaderQuestionsToCurriculum(
+  exercises: Array<{ kind?: 'exercise' | 'integration'; title?: string; questions: Array<{
+    number: string; text: string; expected?: string;
+    answerState?: 'found' | 'partial' | 'suggested' | 'missing'; answerSourceLabel?: string;
+    approved?: boolean; needsReview?: boolean;
+  }> }>,
+  level: string,
+  lessons: LessonMemo[] = getOfficialCurriculumDatabase(),
+): number {
+  let linked = 0;
+  if (!level) return linked; // لا تُخلط مذكرات المستويات عند غياب المستوى.
+  // نقدّم الدروس الرسمية على المذكرات الأخرى عند تطابق السؤال نفسه.
+  const sources = [...lessons].sort((a, b) => Number(Boolean(b.sourceOfficial)) - Number(Boolean(a.sourceOfficial)));
+  for (const exercise of exercises) {
+    if (exercise.kind === 'integration') continue;
+    for (const question of exercise.questions) {
+      if (!/[\p{L}\p{N}]/u.test(question.text) || question.expected?.trim()) continue;
+      const tokens = extractQueryTokens(question.text);
+      let exactAnswer = '';
+      let exactLabel = '';
+      for (const lesson of sources) {
+        if (level && lesson.level !== level) continue;
+        for (const act of lesson.anshita || []) {
+          if (!act.asila?.trim() || !/[\p{L}\p{N}]/u.test(act.ajwiba || '')) continue;
+          const lines = act.asila.split(/\n+/).filter(Boolean);
+          const answers = act.ajwiba.split(/\n+/).filter(Boolean);
+          const index = lines.findIndex(line => normalizeAnswer(line) === normalizeAnswer(question.text));
+          if (index >= 0 && (lines.length === 1 || answers.length === lines.length)) {
+            const answer = (lines.length === 1 ? act.ajwiba : answers[index]).trim();
+            if (!/[\p{L}\p{N}]/u.test(answer)) continue;
+            exactAnswer = answer;
+            exactLabel = `${lesson.sourceOfficial ? 'نشاط المنهاج الرسمي' : 'نشاط مذكرة الدرس المحفوظة'} — ${act.title || lesson.ta3alom}`;
+            break;
+          }
+        }
+        if (exactAnswer) break;
+      }
+      if (exactAnswer) {
+        question.expected = exactAnswer;
+        question.answerState = 'found';
+        question.answerSourceLabel = exactLabel;
+        question.approved = false; question.needsReview = true;
+        linked++;
+        continue;
+      }
+      // التطابق التقريبي يقتصر على أزواج السؤال والجواب الفعلية، لا على مقاطع عامة.
+      let closest: { answer: string; label: string; score: number } | null = null;
+      if (tokens.length >= 2) for (const lesson of sources) {
+        if (level && lesson.level !== level) continue;
+        for (const act of lesson.anshita || []) {
+          const lines = (act.asila || '').split(/\n+/).map(line => line.trim()).filter(Boolean);
+          const answers = (act.ajwiba || '').split(/\n+/).map(line => line.trim()).filter(Boolean);
+          if (!lines.length || (lines.length > 1 && answers.length !== lines.length)) continue;
+          for (const [index, line] of lines.entries()) {
+            const answer = lines.length === 1 ? (act.ajwiba || '').trim() : answers[index];
+            if (!/[\p{L}\p{N}]/u.test(answer)) continue;
+            const other = extractQueryTokens(line);
+            if (other.length < 2) continue;
+            const intersection = tokens.filter(token => other.includes(token)).length;
+            const score = Math.min(intersection / tokens.length, intersection / other.length);
+            if (intersection >= 2 && score >= 0.8 && (!closest || score > closest.score)) {
+              closest = { answer, label: act.title || lesson.ta3alom || lesson.mawrid, score };
+            }
+          }
+        }
+      }
+      if (closest) {
+        question.answerState = 'partial';
+        question.expected = closest.answer;
+        question.answerSourceLabel = `نشاط مذكرة الدرس — ${closest.label} (سؤال مشابه، يحتاج مراجعة)`;
+        question.approved = false; question.needsReview = true;
+        linked++;
+      } else question.answerState = 'missing';
+    }
+  }
+  return linked;
+}
+
 /** تحليل محلي كامل: بنية الورقة + قاعدة المنصة + ملاحظات الجودة البيداغوجية. */
 export function analyzeDocumentLocally(text: string, options: AnalyzeDocumentOptions = {}): AgentAnalysis {
   const normalized = normalizeAgentText(text);
@@ -362,44 +441,8 @@ export function analyzeDocumentLocally(text: string, options: AnalyzeDocumentOpt
     options.lessons,
   );
 
-  // الإجابة مستندة إلى محتوى محفوظ فقط؛ مذكرة التصحيح نفسها ليست ورقة أسئلة.
-  if (!isOfficialMemo) {
-    const lessons = options.lessons ?? getOfficialCurriculumDatabase();
-    for (const exercise of exercises) for (const question of exercise.questions) {
-      if (!question.text.trim()) continue;
-      const tokens = extractQueryTokens(question.text);
-      let exactAnswer = '';
-      let exactLabel = '';
-      // الزوج الحرفي أو شبه الحرفي أوثق من مقطع عام قد يذكر المفهوم دون الإجابة.
-      for (const lesson of lessons) {
-        if (level && lesson.level !== level) continue;
-        for (const act of lesson.anshita || []) {
-          if (!act.asila?.trim() || !act.ajwiba?.trim()) continue;
-          const lines = act.asila.split(/\n+/).filter(Boolean);
-          const answers = act.ajwiba.split(/\n+/).filter(Boolean);
-          const index = lines.findIndex(line => normalizeAnswer(line) === normalizeAnswer(question.text));
-          if (index >= 0 && (lines.length === 1 || answers.length === lines.length)) {
-            exactAnswer = (lines.length === 1 ? act.ajwiba : answers[index]).trim();
-            exactLabel = `نشاط الدرس المحفوظ — ${act.title || lesson.ta3alom}`;
-            break;
-          }
-        }
-        if (exactAnswer) break;
-      }
-      if (exactAnswer) {
-        question.expected = exactAnswer; question.answerState = 'found'; question.answerSourceLabel = exactLabel;
-        continue;
-      }
-      if (!tokens.length) { question.answerState = 'missing'; continue; }
-      const result = resolveSmartAnswerForQuestion(
-        { id: question.number, number: question.number, text: question.text, points: '', expected: '', source: 'imported', needsReview: true },
-        { label: exercise.title, maqta: '', knowledge: '' },
-        { level, curriculumLessons: lessons },
-      );
-      question.answerState = result.state === 'approved' ? 'found' : result.state;
-      if (result.answer) { question.expected = result.answer; question.answerSourceLabel = result.sourceLabel; }
-    }
-  }
+  // مذكرة التصحيح المقروءة تحفظ كما هي؛ البحث يخص أسئلة ورقة التقييم فقط.
+  if (!isOfficialMemo) linkReaderQuestionsToCurriculum(exercises, level, options.lessons);
 
   const analysisText = [
     ...exercises.flatMap(exercise => [exercise.title, ...exercise.questions.map(question => question.text)]),
