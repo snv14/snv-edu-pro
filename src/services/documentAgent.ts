@@ -190,11 +190,11 @@ export function parseAgentExercises(rawText: string): AgentExercise[] {
     const end = index + 1 < headings.length ? (headings[index + 1].index || prepared.length) : prepared.length;
     const body = prepared.slice(start, end);
     const integration = /وضعيه\s*ادماجيه/.test(normalizeArabic(heading[1]));
-    const questionPattern = /(?:^|\n)\s*(?:([0-9]{1,2})\s*[)\-–.:]|([0-9]{1,2})\s+)([^\n]+)/g;
-    const questions = Array.from(body.matchAll(questionPattern)).map((question, questionIndex) => ({
-      number: question[1] || question[2] || String(questionIndex + 1),
-      text: stripPoints(question[3] || ''),
-      points: pointsOf(question[3] || ''),
+    const questionPattern = /(?:^|\n)\s*([0-9]{1,2})\s*[)\-–.:]([^\n]+)/g;
+    const questions = Array.from(body.matchAll(questionPattern)).map(question => ({
+      number: question[1],
+      text: stripPoints(question[2] || ''),
+      points: pointsOf(question[2] || ''),
     }));
     if (!questions.length && body.trim()) {
       questions.push({ number: '1', text: stripPoints(body.split('\n')[0] || '').slice(0, 600), points: pointsOf(body.split('\n')[0] || '') });
