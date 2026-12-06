@@ -1,4 +1,5 @@
 import { detectCorrectionFormat, textFromLocalFormat } from './correctionFileFormats';
+import { apiFetch } from './apiClient';
 
 /**
  * القارئ المحلي الموحّد للمنصة (مذكرة التصحيح، وكيل المستندات، المساعد الذكي، مساحات المعرفة):
@@ -55,7 +56,7 @@ const blobToDataUrl = async (blob: Blob, mime: string): Promise<string> => {
 const OCR_NOTE = 'قُرئ الملف بالقارئ البصري المحلي؛ راجع الكلمات قبل الاعتماد.';
 
 async function readOnServer(name: string, mime: string, dataUrl: string): Promise<{ text: string; pages?: number; needsVision: boolean; notes: string[]; quality?: { flags?: string[] } }> {
-  const response = await fetch('/api/document/read', {
+  const response = await apiFetch('/api/document/read', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ name, mimeType: mime, dataUrl }),

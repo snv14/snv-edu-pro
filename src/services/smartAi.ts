@@ -12,6 +12,7 @@ import { assistantConversationInstructions, conversationRetrievalQuery, presentA
 import { conversationContext } from './conversationHistory';
 import { buildDirectAssistantAnswer } from './assistantKnowledge';
 import { loadOcrSupplement } from './knowledgeSupplements';
+import { apiFetch } from './apiClient';
 
 export interface SmartAiAttachment {
   name: string;
@@ -247,7 +248,7 @@ export async function askSmartAi(request: SmartAiRequest): Promise<SmartAiRespon
       'مقتطفات داخلية للتحقق فقط:', knowledge?.context || '', 'طلب الأستاذ:', question,
     ].join('\n\n');
 
-    const res = await fetch('/api/gemini/smart-assistant', {
+    const res = await apiFetch('/api/gemini/smart-assistant', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({

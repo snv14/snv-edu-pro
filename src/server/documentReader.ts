@@ -72,30 +72,59 @@ interface PdfObject {
 
 const decodePdfName = (value: string): string => value.replace(/#([0-9a-fA-F]{2})/g, (_match, hex) => String.fromCharCode(parseInt(hex, 16)));
 
-function inflateStream(raw: Buffer): Buffer | null {
+/**
+ * حدود فك الضغط (حماية من "قنابل الضغط"): ملف PDF صغير قد يحوي تيارات تُفك إلى جيجابايتات
+ * فتستنزف ذاكرة الخادم. نحدد ناتج كل تيار ومجموع ما يُفك في الملف الواحد.
+ */
+const MAX_INFLATED_STREAM = 16 * 1024 * 1024;
+const MAX_INFLATED_TOTAL = 64 * 1024 * 1024;
+const MAX_PDF_OBJECTS = 200_000;
+
+interface InflateBudget { remaining: number }
+
+function inflateStream(raw: Buffer, budget: InflateBudget): Buffer | null {
+  if (budget.remaining <= 0) return null;
+  const maxOutputLength = Math.min(MAX_INFLATED_STREAM, budget.remaining);
   const attempts = [
-    () => inflateSync(raw),
-    () => inflateRawSync(raw),
-    () => inflateSync(raw.subarray(2)),
-    () => inflateRawSync(raw.subarray(2)),
+    () => inflateSync(raw, { maxOutputLength }),
+    () => inflateRawSync(raw, { maxOutputLength }),
+    () => inflateSync(raw.subarray(2), { maxOutputLength }),
+    () => inflateRawSync(raw.subarray(2), { maxOutputLength }),
   ];
   for (const attempt of attempts) {
     try {
       const value = attempt();
-      if (value.length) return value;
-    } catch {
+      if (value.length) {
+        budget.remaining -= value.length;
+        return value;
+      }
+    } catch (error) {
+      // تجاوز الحد: لا نجرب صيغاً أخرى (ستتجاوزه أيضاً).
+      if ((error as NodeJS.ErrnoException)?.code === 'ERR_BUFFER_TOO_LARGE') return null;
       /* جرّب الصيغة التالية */
     }
   }
   return null;
 }
 
+/**
+ * استخراج كائنات PDF بمسح خطي: نبحث عن رأس "N G obj" ثم أول "endobj" بعده بـ indexOf.
+ * (التعبير السابق /obj([\s\S]*?)endobj/g كان تربيعياً على ملف مصمم بلا endobj، فيجمّد الخادم.)
+ */
 function extractObjects(latin: string): Map<number, PdfObject> {
   const objects = new Map<number, PdfObject>();
-  const objectPattern = /(\d+)\s+(\d+)\s+obj\b([\s\S]*?)endobj/g;
-  for (const match of latin.matchAll(objectPattern)) {
+  const header = /(\d+)\s+(\d+)\s+obj\b/g;
+  const budget: InflateBudget = { remaining: MAX_INFLATED_TOTAL };
+  let match: RegExpExecArray | null;
+  let count = 0;
+  while ((match = header.exec(latin)) !== null) {
+    const bodyStart = match.index + match[0].length;
+    const bodyEnd = latin.indexOf('endobj', bodyStart);
+    if (bodyEnd === -1) break; // لا كائن مكتمل بعد هذه النقطة
+    header.lastIndex = bodyEnd + 6;
+    if (++count > MAX_PDF_OBJECTS) break;
     const number = Number(match[1]);
-    const body = match[3] || '';
+    const body = latin.slice(bodyStart, bodyEnd);
     const streamIndex = body.search(/\bstream\r?\n/);
     if (streamIndex === -1) {
       objects.set(number, { dict: body });
@@ -110,7 +139,7 @@ function extractObjects(latin: string): Map<number, PdfObject> {
       continue;
     }
     const filtered = /\/Filter\s*(?:\[\s*)?\/(FlateDecode|Fl)\b/.test(dict);
-    const stream = filtered ? inflateStream(raw) : raw;
+    const stream = filtered ? inflateStream(raw, budget) : raw;
     if (!stream) {
       objects.set(number, { dict });
       continue;

@@ -9,6 +9,7 @@ import {
   getEffectiveExportFontFamily,
   isHandwritingActiveFor,
 } from '../services/handwritingStyle';
+import { sanitizeRichText } from '../utils/sanitizeHtml';
 
 export const formatTimingWithArrow = (timeStr: string) => {
   if (!timeStr) return '—';
@@ -464,7 +465,7 @@ export const DailyLogSheetTemplate: React.FC<DailyLogSheetProps> = ({
                                 onUpdateRow(r.id, { content: val, manualContent: val });
                               }
                             }}
-                            dangerouslySetInnerHTML={{ __html: displayContent }}
+                            dangerouslySetInnerHTML={{ __html: sanitizeRichText(displayContent) }}
                           />
                         </td>
 
@@ -481,7 +482,7 @@ export const DailyLogSheetTemplate: React.FC<DailyLogSheetProps> = ({
                               onUpdateRow(r.id, { note: val });
                             }
                           }}
-                          dangerouslySetInnerHTML={{ __html: noteHtml }}
+                          dangerouslySetInnerHTML={{ __html: sanitizeRichText(noteHtml) }}
                         />
                       </tr>
                     </React.Fragment>

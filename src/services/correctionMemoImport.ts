@@ -5,6 +5,7 @@ import { parseOfficialCorrection } from './officialCorrectionParser';
 import { getOfficialCurriculumDatabase } from '../data/memos/curriculumDb';
 import type { AgentAnalysis, AgentReadResponse } from './documentAgent';
 import { correctionMimeOf, detectCorrectionFormat, isSupportedCorrectionFormat, textFromLocalFormat } from './correctionFileFormats';
+import { apiFetch } from './apiClient';
 
 export interface MappedQuestion {
   number: string;
@@ -404,7 +405,7 @@ async function analyzeWithPlatform(args: {
   attachment?: { name: string; mimeType: string; size: number; dataUrl: string };
 }): Promise<ServiceRead> {
   try {
-    const response = await fetch('/api/correction/analyze-source', {
+    const response = await apiFetch('/api/correction/analyze-source', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -546,7 +547,7 @@ export async function importCorrectionFile(args: ImportCorrectionArgs): Promise<
     readVia = 'agent';
     onProgress?.('وكيل المستندات يقرأ الملف…');
     try {
-      const response = await fetch('/api/agent/read', {
+      const response = await apiFetch('/api/agent/read', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ name: file.name, mimeType: mime, dataUrl, examType, level: selectedLevel }),

@@ -6,11 +6,18 @@ coverage/
 *.log
 
 # متغيرات البيئة - حماية البيانات الحساسة
+# (.env* يشمل .env.production و.env.staging وغيرها، لا الملفات *.local فقط)
 .env
-.env.local
-.env.*.local
-.env.production.local
-.env.development.local
+.env*
+*.env
+
+# مفاتيح وحسابات خدمة لا تُرفع أبداً
+*.pem
+*.key
+*.p12
+service-account*.json
+*-service-account.json
+serviceAccountKey.json
 
 # السماح فقط بالنموذج الآمن
 !.env.example

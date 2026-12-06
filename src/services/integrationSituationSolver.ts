@@ -1,4 +1,5 @@
 import { INTEGRATION_CRITERIA, type IntegrationCriterion, type IntegrationKey, uid } from './correctionMemoModel';
+import { apiFetch } from './apiClient';
 
 export interface IntegrationSolutionInput {
   situationText: string;
@@ -49,7 +50,7 @@ ${situation}
 {"wajaha":["","",""],"isti3mal":["","",""],"insijam":["","",""],"itqan":[""]}`;
   let response: Response;
   try {
-    response = await fetch('/api/gemini/generate', {
+    response = await apiFetch('/api/gemini/generate', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ prompt, useWeb: false, ...(input.attachment ? { attachments: [input.attachment] } : {}) }),
     });

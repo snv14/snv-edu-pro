@@ -7,12 +7,13 @@ import { loadKnowledgeDocs } from './knowledgeLibraryStore';
 import { detectCorrectionFormat } from './correctionFileFormats';
 import { applyApprovedAnswerMemory } from './approvedAnswerStore';
 import { readWithLocalReader } from './localReader';
+import { apiFetch } from './apiClient';
 
 /** نداءات وكيل المستندات: الخادم يقرأ محليًا ويعيد التحليل والاستشهادات. */
 
 export async function fetchAgentStatus(): Promise<AgentStatusResponse | null> {
   try {
-    const response = await fetch('/api/agent/status');
+    const response = await apiFetch('/api/agent/status');
     if (!response.ok) return null;
     return await response.json();
   } catch {
@@ -77,7 +78,7 @@ export async function readWithAgent(args: ReadWithAgentArgs): Promise<AgentReadR
 }
 
 async function post(body: Record<string, unknown>): Promise<AgentReadResponse> {
-  const response = await fetch('/api/agent/read', {
+  const response = await apiFetch('/api/agent/read', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),

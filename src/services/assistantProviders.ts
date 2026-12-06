@@ -1,5 +1,6 @@
 import localforage from 'localforage';
 import { readWithLocalReader } from './localReader';
+import { apiFetch } from './apiClient';
 
 /**
  * عقود المزودين: يمكن تغيير القارئ أو التخزين أو مزود AI دون إعادة بناء المساعد.
@@ -85,7 +86,7 @@ export const gatewayAIProvider: AIProvider = {
   label: 'AI Gateway',
   available: true,
   async generate({ prompt, question, useWeb }) {
-    const response = await fetch('/api/gemini/generate', {
+    const response = await apiFetch('/api/gemini/generate', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ prompt, question, useWeb: Boolean(useWeb) }),

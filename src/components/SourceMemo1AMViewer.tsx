@@ -45,6 +45,7 @@ import {
   search1AMArchive,
 } from '../data/archive1am';
 import sourceText from '../data/sourceMemo1amFullText.md?raw';
+import { sanitizeSvg } from '../utils/sanitizeHtml';
 
 type ArchiveTab =
   | 'memos'
@@ -1387,7 +1388,7 @@ export const SourceMemo1AMViewer: React.FC<Props> = ({
               {previewLightbox.svg && (
                 <div
                   className="w-full flex justify-center bg-slate-50 p-4 rounded-xl border border-slate-200 overflow-x-auto"
-                  dangerouslySetInnerHTML={{ __html: previewLightbox.svg }}
+                  dangerouslySetInnerHTML={{ __html: sanitizeSvg(previewLightbox.svg) }}
                 />
               )}
             </div>

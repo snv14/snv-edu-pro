@@ -20,7 +20,8 @@ import {
 } from '../services/knowledgeBase';
 import { KNOWLEDGE_FACET_LABELS, KNOWLEDGE_KIND_LABELS, type TeacherKnowledgeDoc } from '../types/knowledge';
 import { getOfficialSourcesManifest, loadOfficialSources } from '../services/knowledgeOfficialSources';
-import { readDocument, measureText, type DocumentReadResult } from './documentReader';
+import { measureText, type DocumentReadResult } from './documentReader';
+import { DocumentParseError, readDocumentIsolated } from './safeDocumentReader';
 import { analyzeDocumentLocally, buildAgentKnowledgeQuery } from '../services/documentAgent';
 import { buildLocalCorrectionSource } from '../services/correctionMemoLocal';
 import { detectCorrectionFormat } from '../services/correctionFileFormats';
@@ -30,6 +31,8 @@ import { conversationContext } from '../services/conversationHistory';
 import { buildDirectAssistantAnswer } from '../services/assistantKnowledge';
 import { searchNotebookKnowledge } from './notebookKnowledge';
 import { PLATFORM_DATABASE, familyPriorityOf } from '../data/platform';
+import { jsonErrorHandler, publicError } from './security';
+import { schemas, validateBody } from './validation';
 
 dotenv.config({ path: path.resolve(process.cwd(), '.env.local') });
 dotenv.config({ path: path.resolve(process.cwd(), '.env') });
@@ -44,6 +47,14 @@ const getValidGeminiModel = (): string => {
   return model;
 };
 
+/** مفتاح Gemini من متغيرات البيئة فقط (لا يُكتب أي مفتاح في الكود ولا يُرسل إلى المتصفح). */
+const geminiApiKey = (): string => process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY || '';
+
+/** مهلة استدعاءات Gemini (ms) حتى لا تبقى الطلبات معلقة عند تعطل المزود. */
+const AI_TIMEOUT_MS = Math.min(Math.max(Number(process.env.AI_PROVIDER_TIMEOUT_MS) || 90_000, 5_000), 300_000);
+const createGeminiClient = (apiKey: string) =>
+  new GoogleGenAI({ apiKey, httpOptions: { timeout: AI_TIMEOUT_MS, headers: { 'User-Agent': 'aistudio-build' } } });
+
 const getKnowledgeSnapshot = () => {
   try {
     const file = path.resolve(process.cwd(), 'data', 'aiKnowledge.json');
@@ -53,13 +64,24 @@ const getKnowledgeSnapshot = () => {
   }
 };
 
-apiApp.use(express.json({ limit: '40mb' }));
+// حدود حجم الطلب حسب النقطة (حماية من DoS): الملفات المرفقة فقط تحتاج حجماً كبيراً.
+const JSON_LARGE = process.env.API_MAX_UPLOAD_BODY || '40mb';
+apiApp.use([
+  '/api/gemini/generate',
+  '/api/gemini/smart-assistant',
+  '/api/gemini/generate-pedagogical-note',
+  '/api/correction/analyze-source',
+  '/api/document/read',
+  '/api/agent/read',
+], express.json({ limit: JSON_LARGE, strict: true }));
+apiApp.use('/api/knowledge', express.json({ limit: '12mb', strict: true }));
+apiApp.use('/api', express.json({ limit: '100kb', strict: true }));
 
 // حالة مزودي الذكاء الاصطناعي المتاحين على الخادم.
 apiApp.get('/api/ai/providers', (_req, res) => res.json(getAIProviderStatus()));
 
 // نقطة نهاية لمعالجة طلبات المساعد البيداغوجي الذكي على جانب الخادم
-apiApp.post('/api/gemini/generate', async (req, res) => {
+apiApp.post('/api/gemini/generate', validateBody(schemas.geminiGenerate), async (req, res) => {
   try {
     const { prompt, question, attachments = [], useWeb = false } = req.body;
     const finalPrompt = String(prompt || question || '').trim();
@@ -71,7 +93,7 @@ apiApp.post('/api/gemini/generate', async (req, res) => {
     // عند وجود صور/PDF نستخدم Gemini لأنه مزود الرؤية المهيأ في المنصة.
     // لا نرسل المرفقات تلقائياً إلى مزود بديل حفاظاً على الخصوصية وتوافق الصيغ.
     if (attachments.length > 0) {
-      const apiKey = process.env.GEMINI_API_KEY;
+      const apiKey = geminiApiKey();
       if (!apiKey) return res.status(503).json({ error: 'GEMINI_API_KEY مطلوب لتحليل الصور وPDF.' });
 
       const attachmentInputs: Array<{ mimeType: string; base64: string; displayName: string }> = [];
@@ -90,7 +112,7 @@ apiApp.post('/api/gemini/generate', async (req, res) => {
         });
       }
 
-      const ai = new GoogleGenAI({ apiKey, httpOptions: { headers: { 'User-Agent': 'aistudio-build' } } });
+      const ai = createGeminiClient(apiKey);
       const uploadedFiles: any[] = [];
       try {
         for (const item of attachmentInputs) {
@@ -128,14 +150,14 @@ apiApp.post('/api/gemini/generate', async (req, res) => {
   } catch (error: unknown) {
     const message = error instanceof Error ? error.message : 'Unknown error';
     console.error('[AI Gateway Error]:', message);
-    return res.status(error instanceof NoConfiguredAIProviderError ? 503 : 500).json({ error: message });
+    return res.status(error instanceof NoConfiguredAIProviderError ? 503 : 500).json({ error: publicError(message) });
   }
 });
 
 // المساعد الذكي المتقدم: المنهاج + المذكرات + الوثائق المرفقة + الويب
-apiApp.post('/api/gemini/smart-assistant', async (req, res) => {
+apiApp.post('/api/gemini/smart-assistant', validateBody(schemas.smartAssistant), async (req, res) => {
   try {
-    const apiKey = process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY || '';
+    const apiKey = geminiApiKey();
 
     const {
       question,
@@ -196,7 +218,7 @@ apiApp.post('/api/gemini/smart-assistant', async (req, res) => {
 
       if (!apiKey && (item.mimeType === 'application/pdf' || item.mimeType === 'text/plain')) {
         try {
-          const parsed = readDocument({
+          const parsed = await readDocumentIsolated({
             buffer: Buffer.from(dataUrl.slice(prefix.length), 'base64'),
             name: displayName,
             mime: item.mimeType,
@@ -340,7 +362,7 @@ apiApp.post('/api/gemini/smart-assistant', async (req, res) => {
           // نكمل إلى خطأ 503 إذا تعذّر الاستخراج المحلي أيضاً.
         }
         return res.status(503).json({
-          error: `تعذر الاتصال بالمزود النصي الاحتياطي: ${fallbackError?.message || 'خطأ غير معروف'}. يرجى إضافة GEMINI_API_KEY على الخادم أو التحقق من مفاتيح المزودات البديلة.`,
+          error: `تعذر الاتصال بالمزود النصي الاحتياطي: ${publicError(fallbackError?.message, 'خطأ غير معروف')}. يرجى إضافة GEMINI_API_KEY على الخادم أو التحقق من مفاتيح المزودات البديلة.`,
         });
       }
     }
@@ -356,7 +378,7 @@ apiApp.post('/api/gemini/smart-assistant', async (req, res) => {
       return res.status(503).json({ error: 'لم يتم إعداد أي مزود ذكاء اصطناعي متاح على الخادم. يرجى إضافة GEMINI_API_KEY في ملف البيئة.' });
     }
 
-    const ai = new GoogleGenAI({ apiKey, httpOptions: { headers: { 'User-Agent': 'aistudio-build' } } });
+    const ai = createGeminiClient(apiKey);
     const uploadedFiles: any[] = [];
 
     try {
@@ -405,7 +427,7 @@ apiApp.post('/api/gemini/smart-assistant', async (req, res) => {
               knowledgeUsed: knowledgeRefs,
               knowledgeScope: usedScope,
               knowledgeSummary: usedSummary,
-              fallbackNotice: `تعذر الاتصال بـ Gemini (${geminiCallError?.message || 'انقطاع مؤقت'})، وتم التحويل تلقائياً إلى المزود الاحتياطي (${fallbackResult.provider}) لتقديم الإجابة بدون بحث ويب.`,
+              fallbackNotice: `تعذر الاتصال بـ Gemini (${publicError(geminiCallError?.message, 'انقطاع مؤقت')})، وتم التحويل تلقائياً إلى المزود الاحتياطي (${fallbackResult.provider}) لتقديم الإجابة بدون بحث ويب.`,
             });
           } catch {
             // Re-throw original Gemini error
@@ -450,7 +472,7 @@ apiApp.post('/api/gemini/smart-assistant', async (req, res) => {
         code: 'GEMINI_AUTH_ERROR',
       });
     }
-    return res.status(500).json({ error: message });
+    return res.status(500).json({ error: publicError(message) });
   }
 });
 
@@ -550,7 +572,7 @@ apiApp.get('/api/knowledge/status', async (_req, res) => {
 });
 
 // بحث حر في قاعدة المعرفة (بدون ذكاء اصطناعي).
-apiApp.post('/api/knowledge/search', async (req, res) => {
+apiApp.post('/api/knowledge/search', validateBody(schemas.knowledgeSearch), async (req, res) => {
   try {
     const query = String(req.body?.query || '').slice(0, 2000);
     if (!query.trim()) return res.status(400).json({ error: 'نص البحث مطلوب' });
@@ -568,12 +590,12 @@ apiApp.post('/api/knowledge/search', async (req, res) => {
       scope: resolveScopeForApi(query, req.body?.level),
     });
   } catch (error: unknown) {
-    res.status(500).json({ error: error instanceof Error ? error.message : 'تعذر البحث في قاعدة المعرفة' });
+    res.status(500).json({ error: publicError(error instanceof Error ? error.message : '', 'تعذر البحث في قاعدة المعرفة') });
   }
 });
 
 // استخراج موجه: يعيد عدة احتمالات موثقة لكل نوع معلومة (أنشطة، مشكلة، فرضية، إرساء، تقويم…).
-apiApp.post('/api/knowledge/extract', async (req, res) => {
+apiApp.post('/api/knowledge/extract', validateBody(schemas.knowledgeExtract), async (req, res) => {
   try {
     const query = String(req.body?.query || '').slice(0, 4000);
     if (!query.trim()) return res.status(400).json({ error: 'نص الطلب مطلوب' });
@@ -590,13 +612,13 @@ apiApp.post('/api/knowledge/extract', async (req, res) => {
       context: buildKnowledgeContext(extraction).slice(0, 20000),
     });
   } catch (error: unknown) {
-    res.status(500).json({ error: error instanceof Error ? error.message : 'تعذر الاستخراج من قاعدة المعرفة' });
+    res.status(500).json({ error: publicError(error instanceof Error ? error.message : '', 'تعذر الاستخراج من قاعدة المعرفة') });
   }
 });
 
 // صحة مزود المساعد الذكي: لا يعيد المفتاح أو أي سر.
 apiApp.get('/api/gemini/assistant-status', (_req, res) => {
-  const geminiConfigured = Boolean(process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY);
+  const geminiConfigured = Boolean(geminiApiKey());
   const fallbackConfigured = Boolean(process.env.OPENAI_API_KEY || process.env.ANTHROPIC_API_KEY || process.env.HF_TOKEN);
   res.json({
     ready: geminiConfigured || fallbackConfigured,
@@ -638,7 +660,7 @@ apiApp.get('/api/gemini/knowledge-status', (_req, res) => {
 });
 
 // تحليل ورقة الفرض/الاختبار قبل بناء مذكرة التصحيح
-apiApp.post('/api/correction/analyze-source', async (req, res) => {
+apiApp.post('/api/correction/analyze-source', validateBody(schemas.correctionAnalyze), async (req, res) => {
   try {
     const { examType, examText = '', attachments = [] } = req.body;
     if (!examType || (!String(examText).trim() && (!Array.isArray(attachments) || attachments.length === 0))) {
@@ -669,7 +691,7 @@ apiApp.post('/api/correction/analyze-source', async (req, res) => {
       if (totalLength > 38_000_000) return res.status(400).json({ error: 'إجمالي المرفقات كبير جداً' });
       if (format.kind === 'image') continue;
 
-      const parsed = readDocument({ buffer: Buffer.from(dataUrl.slice(comma + 1), 'base64'), name, mime: format.mime });
+      const parsed = await readDocumentIsolated({ buffer: Buffer.from(dataUrl.slice(comma + 1), 'base64'), name, mime: format.mime });
       readerNotes.push(...parsed.notes);
       const usable = format.kind === 'pdf'
         ? parsed.text.trim().length >= 80 && !parsed.quality.flags.includes('garbled')
@@ -698,14 +720,14 @@ apiApp.post('/api/correction/analyze-source', async (req, res) => {
   } catch (error: unknown) {
     const message = error instanceof Error ? error.message : 'Unknown error';
     console.error('[Correction source analysis error]:', message);
-    return res.status(500).json({ error: message });
+    return res.status(error instanceof DocumentParseError ? error.status : 500).json({ error: publicError(message) });
   }
 });
 
 // نقطة نهاية لتوليد المذكرة البيداغوجية الرسمية وفق منهاج الجيل الثاني (JSON منظم)
-apiApp.post('/api/gemini/generate-pedagogical-note', async (req, res) => {
+apiApp.post('/api/gemini/generate-pedagogical-note', validateBody(schemas.pedagogicalNote), async (req, res) => {
   try {
-    const apiKey = process.env.GEMINI_API_KEY;
+    const apiKey = geminiApiKey();
     if (!apiKey) {
       return res.status(503).json({ error: 'مفتاح واجهة برمجة تطبيقات Gemini غير متوفر في الخادم' });
     }
@@ -758,14 +780,7 @@ apiApp.post('/api/gemini/generate-pedagogical-note', async (req, res) => {
       );
     }
 
-    const ai = new GoogleGenAI({
-      apiKey,
-      httpOptions: {
-        headers: {
-          'User-Agent': 'aistudio-build',
-        },
-      },
-    });
+    const ai = createGeminiClient(apiKey);
 
     const safeModelSections = Array.isArray(modelSections) ? modelSections.slice(0, 30).map(String) : [];
 
@@ -844,7 +859,7 @@ apiApp.post('/api/gemini/generate-pedagogical-note', async (req, res) => {
   } catch (error: unknown) {
     const message = error instanceof Error ? error.message : 'Unknown error';
     console.error('[Gemini Pedagogical Note Server Error]:', message);
-    return res.status(500).json({ error: message });
+    return res.status(500).json({ error: publicError(message) });
   }
 });
 
@@ -883,7 +898,7 @@ const agentMemoryRecall = (keywords: string[], memory: AgentMemoryHint[]) => {
 };
 
 // قراءة نص وثيقة فقط (بلا تحليل): تستعملها مساحات معرفة المساعد الذكي.
-apiApp.post('/api/document/read', (req, res) => {
+apiApp.post('/api/document/read', validateBody(schemas.documentRead), async (req, res) => {
   try {
     const name = String(req.body?.name || 'document').slice(0, 200);
     const mimeType = String(req.body?.mimeType || '');
@@ -895,7 +910,7 @@ apiApp.post('/api/document/read', (req, res) => {
 
     const read: DocumentReadResult = inlineText.trim()
       ? { format: 'text', text: inlineText, chars: inlineText.length, quality: measureText(inlineText), needsVision: false, notes: [] }
-      : readDocument({ buffer: Buffer.from(base64, 'base64'), name, mime: mimeType });
+      : await readDocumentIsolated({ buffer: Buffer.from(base64, 'base64'), name, mime: mimeType });
 
     res.json({
       text: read.text,
@@ -909,7 +924,7 @@ apiApp.post('/api/document/read', (req, res) => {
   } catch (error: unknown) {
     const message = error instanceof Error ? error.message : 'تعذر قراءة الملف';
     console.error('[Document read error]:', message);
-    res.status(500).json({ error: message });
+    res.status(error instanceof DocumentParseError ? error.status : 500).json({ error: publicError(message, 'تعذر قراءة الملف') });
   }
 });
 
@@ -940,7 +955,7 @@ apiApp.get('/api/agent/status', async (_req, res) => {
 });
 
 // قراءة ملف وتحليله: استخراج محلي + مطابقة قاعدة المنصة + استشهادات + استدعاء ذاكرة الوكيل.
-apiApp.post('/api/agent/read', async (req, res) => {
+apiApp.post('/api/agent/read', validateBody(schemas.agentRead), async (req, res) => {
   try {
     const name = String(req.body?.name || 'document').slice(0, 200);
     const mimeType = String(req.body?.mimeType || '');
@@ -977,7 +992,7 @@ apiApp.post('/api/agent/read', async (req, res) => {
             ? 'قُرئ الملف بالقارئ المحلي للمنصة.'
             : 'نص أُدخل يدويًا؛ حلّله الوكيل محليًا.'],
       }
-      : readDocument({ buffer: Buffer.from(base64, 'base64'), name, mime: mimeType });
+      : await readDocumentIsolated({ buffer: Buffer.from(base64, 'base64'), name, mime: mimeType });
     if (read.needsVision) {
       read.notes = [...read.notes, 'تُقرأ الصور والوثائق المصوّرة بالقارئ البصري المحلي (OCR) داخل المتصفح.'];
     }
@@ -1030,6 +1045,9 @@ apiApp.post('/api/agent/read', async (req, res) => {
   } catch (error: unknown) {
     const message = error instanceof Error ? error.message : 'تعذر قراءة الملف';
     console.error('[Document agent error]:', message);
-    res.status(500).json({ error: message });
+    res.status(error instanceof DocumentParseError ? error.status : 500).json({ error: publicError(message, 'تعذر قراءة الملف') });
   }
 });
+
+// أي خطأ غير معالج (JSON تالف، حجم زائد…) يُعاد كرسالة JSON مختصرة بلا تتبع مكدس.
+apiApp.use(jsonErrorHandler);
