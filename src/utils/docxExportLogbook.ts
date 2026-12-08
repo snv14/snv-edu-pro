@@ -1,3 +1,4 @@
+import { buildDocxTextRuns } from "./docxTextRuns";
 import { buildTeacherStampSvg, stampColorForLevel } from './teacherStampSvg';
 import { 
   Document, 
@@ -32,7 +33,6 @@ import {
 } from "./logbookA4Pagination";
 import {
   applyHandwritingCssVars,
-  buildDocxTextRuns,
   getDocxLineSpacing,
   getEffectiveExportFontFamily,
   isHandwritingActiveFor,

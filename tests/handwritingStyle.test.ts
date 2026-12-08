@@ -5,7 +5,6 @@ import { Document, Packer, Paragraph } from 'docx';
 import {
   DEFAULT_HANDWRITING_SETTINGS,
   DEFAULT_PEN_PALETTE,
-  buildDocxTextRuns,
   formatSemanticHtml,
   getEffectiveExportFontFamily,
   isHandwritingActiveFor,
@@ -15,6 +14,7 @@ import {
   tokenizePedagogicalText,
   tokenizeScientificTerms,
 } from '../src/services/handwritingStyle';
+import { buildDocxTextRuns } from '../src/utils/docxTextRuns';
 
 function extractDocxDocumentXml(buf: Buffer): string {
   let offset = 0;

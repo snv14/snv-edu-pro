@@ -1,3 +1,4 @@
+import { buildDocxTextRuns } from "./docxTextRuns";
 import { buildTeacherStampSvg, stampColorForLevel } from './teacherStampSvg';
 import { 
   Document, 
@@ -21,7 +22,6 @@ import {
 import { MemoConfig } from "../types";
 import { GeneratedSession as CurriculumSession } from "./annualDistributionGenerator";
 import {
-  buildDocxTextRuns,
   getDocxLineSpacing,
   isHandwritingActiveFor,
   loadHandwritingSettings,
