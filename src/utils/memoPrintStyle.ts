@@ -33,8 +33,30 @@ export function stampToDataUrl(stamp: { svg?: string | null; imageDataUrl?: stri
   return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
 }
 
+/**
+ * صناديق هامش الصفحة (@bottom-right…) مدعومة في Chromium 131+ فقط (Chrome/Edge/Opera).
+ * في غيرها يبقى الختم الأصلي في كتلة التوقيعات ظاهرًا، حتى لا يختفي الختم كليًا من الورق.
+ */
+export function supportsPageMarginBoxes(nav: Pick<Navigator, 'userAgent'> & { userAgentData?: { brands?: { brand: string; version: string }[] } } =
+  (typeof navigator !== 'undefined' ? navigator : { userAgent: '' }) as Navigator): boolean {
+  const brands = nav.userAgentData?.brands;
+  if (brands?.length) {
+    const chromium = brands.find((entry) => /Chromium|Google Chrome|Microsoft Edge|Opera/i.test(entry.brand));
+    if (chromium) return Number.parseInt(chromium.version, 10) >= 131;
+  }
+  const ua = nav.userAgent || '';
+  if (/Firefox|FxiOS/i.test(ua)) return false;
+  const match = /(?:Chrome|Chromium|Edg|CriOS)\/(\d+)/.exec(ua);
+  return Boolean(match && Number(match[1]) >= 131);
+}
+
 /** CSS الطباعة الاحتياطية (نقي، قابل للاختبار). */
-export function buildMemoPrintCss(stampUrl: string | null, layout: MemoPageLayout = MEMO_PAGE_LAYOUT): string {
+export function buildMemoPrintCss(
+  stampUrl: string | null,
+  layout: MemoPageLayout = MEMO_PAGE_LAYOUT,
+  marginBoxes = true,
+): string {
+  if (!marginBoxes) stampUrl = null;
   const bottom = layout.marginBottomMm + layout.footerMm;
   const stampBox = stampUrl
     ? `
@@ -63,15 +85,19 @@ export function buildMemoPrintCss(stampUrl: string | null, layout: MemoPageLayou
 }
 
 const readStampSource = (paper: HTMLElement | null): { svg?: string | null; imageDataUrl?: string | null } => {
-  const holder = paper?.querySelector<HTMLElement>('[data-memo-stamp="true"]');
+  const holder = paper?.querySelector<HTMLElement>('[data-memo-stamp="true"] [data-teacher-stamp]')
+    || paper?.querySelector<HTMLElement>('[data-memo-stamp="true"]');
   if (!holder) return {};
   const img = holder.querySelector('img');
   if (img?.src) {
     if (img.src.startsWith('data:')) return { imageDataUrl: img.src };
+    if (!img.complete || !img.naturalWidth) return {};
     try {
+      // 400px تكفي لختم 22mm (≈ 460dpi) وتبقي CSS الطباعة خفيفًا.
+      const scale = Math.min(1, 400 / Math.max(img.naturalWidth, img.naturalHeight));
       const canvas = document.createElement('canvas');
-      canvas.width = img.naturalWidth || 300;
-      canvas.height = img.naturalHeight || 300;
+      canvas.width = Math.max(1, Math.round(img.naturalWidth * scale));
+      canvas.height = Math.max(1, Math.round(img.naturalHeight * scale));
       canvas.getContext('2d')?.drawImage(img, 0, 0, canvas.width, canvas.height);
       return { imageDataUrl: canvas.toDataURL('image/png') };
     } catch {
@@ -82,16 +108,38 @@ const readStampSource = (paper: HTMLElement | null): { svg?: string | null; imag
   return svg ? { svg: new XMLSerializer().serializeToString(svg) } : {};
 };
 
+const computeStampUrl = (doc: Document): string | null =>
+  stampToDataUrl(readStampSource(doc.getElementById('memo-paper')), MEMO_PAGE_LAYOUT.stampMm);
+
+// صور الختم المفكوكة مسبقًا تبقى في الذاكرة: صندوق الهامش يُرسم فورًا عند الطباعة
+// (وإلا قد تبدأ الطباعة قبل فك ترميز الصورة فيخرج الختم فارغًا).
+const warmedStamps = new Map<string, HTMLImageElement>();
+
+/** تجهيز صورة ختم الطباعة وفك ترميزها مسبقًا (عند عرض المذكرة وقبل window.print). */
+export async function warmMemoPrintStamp(doc: Document = document): Promise<void> {
+  const url = computeStampUrl(doc);
+  if (!url || warmedStamps.has(url) || typeof Image === 'undefined') return;
+  const img = new Image();
+  img.src = url;
+  warmedStamps.clear();
+  warmedStamps.set(url, img);
+  try {
+    await img.decode();
+  } catch {
+    /* يُعاد المحاولة عند الطباعة */
+  }
+}
+
 /**
  * يثبّت CSS الطباعة الاحتياطية ويعيد دالة لإزالته بعد الطباعة.
  * متزامنة عمدًا لتعمل داخل حدث `beforeprint` (يشمل Ctrl+P وقائمة المتصفح).
  */
 export function installMemoPrintStyle(doc: Document = document): () => void {
   doc.getElementById(MEMO_PRINT_STYLE_ID)?.remove();
-  const stampUrl = stampToDataUrl(readStampSource(doc.getElementById('memo-paper')), MEMO_PAGE_LAYOUT.stampMm);
+  const stampUrl = computeStampUrl(doc);
   const style = doc.createElement('style');
   style.id = MEMO_PRINT_STYLE_ID;
-  style.textContent = buildMemoPrintCss(stampUrl);
+  style.textContent = buildMemoPrintCss(stampUrl, MEMO_PAGE_LAYOUT, supportsPageMarginBoxes());
   doc.head.appendChild(style);
   return () => style.remove();
 }

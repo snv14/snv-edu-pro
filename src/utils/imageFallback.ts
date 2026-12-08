@@ -12,6 +12,8 @@ export function installImageFallback(root: Document = document): () => void {
     const target = event.target;
     if (!(target instanceof HTMLImageElement)) return;
     if (target.dataset.fallbackApplied === 'true') return;
+    // الأختام لها بديلها الخاص (الختم الرقمي) بدل الأيقونة المحايدة.
+    if (target.dataset.noFallback === 'true') return;
     target.dataset.fallbackApplied = 'true';
     target.dataset.missingSrc = target.getAttribute('src') ?? '';
     target.removeAttribute('srcset');

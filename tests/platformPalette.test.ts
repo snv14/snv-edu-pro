@@ -34,5 +34,7 @@ test('legacy green brand colours no longer leak into interface components', () =
   }
   // User-selectable teal options (stamp colour, teal logbook template) are preserved.
   assert.match(read('src/components/AccountSettings.tsx'), /bg-teal-700/);
-  assert.match(read('src/components/TeacherOfficialStamp.tsx'), /teal:/);
+  // لوحة ألوان الختم انتقلت إلى المولّد الموحد (teacherStampSvg) ويبقى خيار teal في المكوّن.
+  assert.match(read('src/components/TeacherOfficialStamp.tsx'), /'teal'/);
+  assert.match(read('src/utils/teacherStampSvg.ts'), /teal:/);
 });

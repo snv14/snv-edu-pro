@@ -11,6 +11,7 @@ import {
 
 import { waitForImages } from './exportDom';
 import { fitScale, memoPageGeometry, paginate, type MemoPageGeometry } from './memoPageLayout';
+import { buildTeacherStampSvg, stampColorForLevel } from './teacherStampSvg';
 
 const buildSafeFilename = (config: MemoConfig, title: string): string => {
   const raw = `مذكرة_${config.level || 'niveau'}_${config.teacherName || ''}_${title || 'بيداغوجية'}`;
@@ -135,6 +136,41 @@ const normalizeStageForPaging = (stage: HTMLElement): void => {
     svg.style.height = 'auto';
   });
 
+};
+
+const blobToDataUrl = (blob: Blob): Promise<string> =>
+  new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result));
+    reader.onerror = () => reject(reader.error);
+    reader.readAsDataURL(blob);
+  });
+
+/**
+ * تجهيز صورة الختم قبل التصوير:
+ * html2canvas يعيد تحميل الصور من روابطها؛ الرابط الخارجي دون CORS (أو المنتهي) يختفي من الصفحة المصدّرة.
+ * لذلك تُضمَّن الصورة data: (base64) مسبقًا ويُنتظر فكّ ترميزها، وإن تعذّر ذلك يُستبدل بها الختم الرقمي.
+ */
+const prepareStampsForCapture = async (root: HTMLElement, config?: MemoConfig): Promise<void> => {
+  const holders = Array.from(root.querySelectorAll<HTMLElement>('[data-teacher-stamp="image"]'));
+  await Promise.all(holders.map(async (holder, index) => {
+    const img = holder.querySelector('img');
+    if (!img) return;
+    try {
+      if (!img.src.startsWith('data:')) {
+        const response = await fetch(img.src, { mode: 'cors', credentials: 'omit', cache: 'force-cache' });
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        img.src = await blobToDataUrl(await response.blob());
+      }
+      await img.decode();
+      if (!img.naturalWidth) throw new Error('صورة الختم فارغة');
+    } catch (error) {
+      console.warn('Teacher stamp image unavailable for export, using the digital stamp:', error);
+      if (!config) return;
+      holder.innerHTML = buildTeacherStampSvg(config, { color: stampColorForLevel(config.level), idPrefix: `export-stamp-${index}` });
+      holder.dataset.teacherStamp = 'vector';
+    }
+  }));
 };
 
 /** ختم الأستاذ المصغّر لتذييل كل صفحة: نسخة من الختم المرسوم في المذكرة نفسها بقطر ثابت. */
@@ -393,7 +429,7 @@ export interface RenderedMemoPages {
  * رسم المذكرة صفحات A4 جاهزة: نفس الصور تُستعمل لملف PDF وللطباعة المباشرة،
  * فيتطابق المطبوع مع المصدَّر (الختم في كل صفحة، والهوامش نفسها).
  */
-export const renderMemoPages = async (options: { pixelRatio?: number } = {}): Promise<RenderedMemoPages> => {
+export const renderMemoPages = async (options: { pixelRatio?: number; config?: MemoConfig } = {}): Promise<RenderedMemoPages> => {
   const paper = document.getElementById('memo-paper');
   if (!paper) throw new Error('لم يتم العثور على المذكرة للتصدير');
 
@@ -408,6 +444,7 @@ export const renderMemoPages = async (options: { pixelRatio?: number } = {}): Pr
   const measure = createMeasureStage(paper, geometry, hwStyle);
   const images: string[] = [];
   try {
+    await prepareStampsForCapture(measure.stage, options.config);
     await waitForImages(measure.stage);
     await nextFrame();
     const plans = planPages(measure.stage, geometry);
@@ -451,8 +488,8 @@ export const renderMemoPages = async (options: { pixelRatio?: number } = {}): Pr
 };
 
 /** ملف PDF بصفحات A4 (210×297mm) تملأ الصفحة تمامًا؛ الهوامش جزء من الصورة نفسها. */
-export const buildMemoPdf = async (title = 'مذكرة بيداغوجية'): Promise<jsPDF> => {
-  const { images } = await renderMemoPages();
+export const buildMemoPdf = async (title = 'مذكرة بيداغوجية', config?: MemoConfig): Promise<jsPDF> => {
+  const { images } = await renderMemoPages({ config });
   const pdf = new jsPDF({
     orientation: 'portrait',
     unit: 'mm',
@@ -478,7 +515,7 @@ export const generateMemoPdf = async (
   config: MemoConfig,
   title = 'مذكرة بيداغوجية'
 ): Promise<void> => {
-  const pdf = await buildMemoPdf(title);
+  const pdf = await buildMemoPdf(title, config);
   pdf.save(buildSafeFilename(config, title));
 };
 
@@ -486,8 +523,8 @@ export const generateMemoPdf = async (
  * طباعة مباشرة مطابقة لملف PDF: صفحات A4 مرسومة مسبقًا داخل إطار مخفي،
  * مع @page { size: A4; margin: 0 } حتى لا يضيف المتصفح هوامش أو يصغّر الصفحات.
  */
-export const printMemoPages = async (title = 'مذكرة بيداغوجية'): Promise<void> => {
-  const { images } = await renderMemoPages();
+export const printMemoPages = async (title = 'مذكرة بيداغوجية', config?: MemoConfig): Promise<void> => {
+  const { images } = await renderMemoPages({ config });
   const frame = document.createElement('iframe');
   frame.setAttribute('aria-hidden', 'true');
   frame.title = title;

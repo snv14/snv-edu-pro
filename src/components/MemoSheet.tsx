@@ -9,7 +9,7 @@ import {
 } from '../services/handwritingStyle';
 import { HandwrittenText } from './HandwrittenText';
 import { sanitizeSvg } from '../utils/sanitizeHtml';
-import { installMemoPrintStyle } from '../utils/memoPrintStyle';
+import { installMemoPrintStyle, warmMemoPrintStamp } from '../utils/memoPrintStyle';
 
 interface MemoSheetProps {
   lesson: LessonMemo | null;
@@ -177,12 +177,14 @@ export const MemoSheet: React.FC<MemoSheetProps> = ({
     };
     window.addEventListener('beforeprint', before);
     window.addEventListener('afterprint', after);
+    const warm = window.setTimeout(() => { void warmMemoPrintStamp(); }, 400);
     return () => {
+      window.clearTimeout(warm);
       window.removeEventListener('beforeprint', before);
       window.removeEventListener('afterprint', after);
       after();
     };
-  }, [lesson]);
+  }, [lesson, config.teacherStamp, config.teacherName, config.teacherGrade, config.schoolName, config.level]);
 
   if (!lesson) {
     return (
