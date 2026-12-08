@@ -518,6 +518,23 @@ export const sanitizeOklchForHtml2Canvas = (clonedDoc: Document): void => {
 export const sanitizeColorsForHtml2Canvas = sanitizeOklchForHtml2Canvas;
 
 /**
+ * html2canvas يرسم من نسخة للمستند داخل إطار جديد تُعاد فيه تحميل الخطوط؛ إن رُسم قبل اكتمالها
+ * تُخطَّط الأسطر بخط بديل أعرض فتطول الكتل عن المقيس وتُقص أسفل الصفحة. ننتظر الخطوط (بحد أقصى).
+ */
+export async function waitForClonedFonts(clonedDoc: Document, timeoutMs = 4000): Promise<void> {
+  const fonts = (clonedDoc as Document & { fonts?: FontFaceSet }).fonts;
+  if (!fonts?.ready) return;
+  const view = clonedDoc.defaultView;
+  // فرض تخطيط أولًا حتى تبدأ الخطوط المطلوبة فعلًا بالتحميل.
+  void clonedDoc.body?.offsetHeight;
+  await Promise.race([
+    fonts.ready.then(() => undefined),
+    new Promise<void>((resolve) => setTimeout(resolve, timeoutMs)),
+  ]);
+  if (view?.requestAnimationFrame) await new Promise<void>((resolve) => view.requestAnimationFrame(() => resolve()));
+}
+
+/**
  * غلاف شامل وآمن لـ html2canvas يعترض تلقائياً أي دوال ألوان حديثة
  * (oklch, oklab, color-mix) ويمنع أي انهيار في التصيير والطباعة والتصدير.
  */
@@ -527,11 +544,12 @@ export async function safeHtml2Canvas(element: HTMLElement, options: any = {}): 
 
   const mergedOptions = {
     ...options,
-    onclone: (clonedDoc: Document, clonedEl: HTMLElement) => {
+    onclone: async (clonedDoc: Document, clonedEl: HTMLElement) => {
       sanitizeOklchForHtml2Canvas(clonedDoc);
       if (typeof userOnClone === 'function') {
-        userOnClone(clonedDoc, clonedEl);
+        await userOnClone(clonedDoc, clonedEl);
       }
+      await waitForClonedFonts(clonedDoc);
     },
   };
 

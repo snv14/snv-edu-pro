@@ -10,6 +10,7 @@ import {
 } from '../services/handwritingStyle';
 
 import { waitForImages } from './exportDom';
+import { fitScale, memoPageGeometry, paginate, type MemoPageGeometry } from './memoPageLayout';
 
 const buildSafeFilename = (config: MemoConfig, title: string): string => {
   const raw = `مذكرة_${config.level || 'niveau'}_${config.teacherName || ''}_${title || 'بيداغوجية'}`;
@@ -21,66 +22,99 @@ const nextFrame = () =>
     requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
   );
 
-const prepareExportPage = (
-  source: HTMLElement,
-  children: HTMLElement[],
-  pageNumber: number,
-  totalPages: number,
-  pageHeightPx: number,
-  hwStyle: HandwritingStyleSettings
-): { page: HTMLElement; cleanup: () => void } => {
-  const page = source.cloneNode(false) as HTMLElement;
-  const hwActive = isHandwritingActiveFor('memos', hwStyle);
+/** تطبيق متغيرات الخط اليدوي ولوحة الألوان على عنصر الصفحة. */
+const applyExportStyle = (el: HTMLElement, hwStyle: HandwritingStyleSettings): void => {
   const exportFont = getEffectiveExportFontFamily('pdf', hwStyle, 'memos');
+  el.style.fontFamily = exportFont;
+  el.style.setProperty('--hw-font', exportFont);
+  el.style.setProperty('--hw-blue', hwStyle.palette.titleBlue);
+  el.style.setProperty('--hw-red', hwStyle.palette.subRed);
+  el.style.setProperty('--hw-green', hwStyle.palette.defGreen);
+  el.style.setProperty('--hw-black', hwStyle.palette.bodyBlack);
+  el.style.setProperty('--hw-purple', hwStyle.palette.termPurple);
+  el.style.setProperty('--hw-orange', hwStyle.palette.noteOrange);
+  el.classList.toggle('hw-notebook-scope', isHandwritingActiveFor('memos', hwStyle));
+  el.style.setProperty('-webkit-print-color-adjust', 'exact');
+  el.style.setProperty('print-color-adjust', 'exact');
+};
 
-  const widthPx = Math.round(source.getBoundingClientRect().width) || 794;
-  page.style.boxShadow = 'none';
-  page.style.border = 'none';
-  page.style.borderRadius = '0';
-  page.style.backdropFilter = 'none';
-  page.style.setProperty('-webkit-backdrop-filter', 'none');
-  page.style.margin = '0';
-  page.style.width = widthPx + 'px';
-  page.style.height = pageHeightPx + 'px';
-  page.style.minHeight = pageHeightPx + 'px';
-  page.style.maxWidth = 'none';
-  page.style.overflow = 'hidden';
-  page.style.transform = 'none';
-  page.style.backgroundColor = '#ffffff';
-  page.style.direction = 'rtl';
-  page.style.fontFamily = exportFont;
-  page.style.setProperty('--hw-font', exportFont);
-  page.style.setProperty('--hw-blue', hwStyle.palette.titleBlue);
-  page.style.setProperty('--hw-red', hwStyle.palette.subRed);
-  page.style.setProperty('--hw-green', hwStyle.palette.defGreen);
-  page.style.setProperty('--hw-black', hwStyle.palette.bodyBlack);
-  page.style.setProperty('--hw-purple', hwStyle.palette.termPurple);
-  page.style.setProperty('--hw-orange', hwStyle.palette.noteOrange);
-  if (hwActive) {
-    page.classList.add('hw-notebook-scope');
-  } else {
-    page.classList.remove('hw-notebook-scope');
-  }
-  page.style.setProperty('-webkit-print-color-adjust', 'exact');
-  page.style.setProperty('print-color-adjust', 'exact');
+/** حاوية خارج الشاشة/فوقها بعرض A4 ثابت. */
+const mountHost = (geometry: MemoPageGeometry, visible: boolean): HTMLElement => {
+  const host = document.createElement('div');
+  host.setAttribute('aria-hidden', 'true');
+  host.dataset.memoExportHost = 'true';
+  Object.assign(host.style, {
+    position: 'fixed',
+    top: '0',
+    left: visible ? '0' : '-20000px',
+    width: `${geometry.widthPx}px`,
+    overflow: 'hidden',
+    background: '#ffffff',
+    direction: 'rtl',
+    zIndex: '99999',
+    pointerEvents: 'none',
+  } as Partial<CSSStyleDeclaration>);
+  document.body.appendChild(host);
+  return host;
+};
 
-  children.forEach((child) => page.appendChild(child.cloneNode(true)));
+/**
+ * نسخة القياس: المذكرة كاملة بعرض محتوى A4 الثابت (190mm)، لا بعرض الشاشة.
+ * بهذا تتطابق ارتفاعات الكتل المقيسة مع ما سيُرسم فعلًا في كل صفحة (كان القياس يتبع عرض النافذة،
+ * فتختلف التفافات الأسطر بين القياس والرسم ويحدث الفيض أو القص).
+ */
+const createMeasureStage = (paper: HTMLElement, geometry: MemoPageGeometry, hwStyle: HandwritingStyleSettings) => {
+  const host = mountHost(geometry, false);
+  const stage = paper.cloneNode(true) as HTMLElement;
+  stage.removeAttribute('id');
+  stage.querySelectorAll('.no-print, [data-html2canvas-ignore="true"], script').forEach((node) => node.remove());
+  stage.querySelectorAll('[contenteditable]').forEach((node) => node.removeAttribute('contenteditable'));
+  Object.assign(stage.style, {
+    width: `${geometry.widthPx}px`,
+    maxWidth: 'none',
+    minHeight: '0',
+    height: 'auto',
+    margin: '0',
+    padding: `0 ${geometry.marginSidePx}px`,
+    boxSizing: 'border-box',
+    boxShadow: 'none',
+    border: 'none',
+    borderRadius: '0',
+    transform: 'none',
+    backgroundColor: '#ffffff',
+    direction: 'rtl',
+  } as Partial<CSSStyleDeclaration>);
+  stage.style.setProperty('backdrop-filter', 'none');
+  stage.style.setProperty('-webkit-backdrop-filter', 'none');
+  applyExportStyle(stage, hwStyle);
+  host.appendChild(stage);
+  normalizeStageForPaging(stage);
+  return { stage, cleanup: () => host.remove() };
+};
 
-  // ترقيم حقيقي لكل صفحة بدل بقاء "1 / 1" في كل نسخة.
-  page.querySelectorAll<HTMLElement>('.memo-page-number').forEach((el) => {
-    el.textContent = `الصفحة ${pageNumber} / ${totalPages}`;
-    el.classList.remove('print:hidden');
+/**
+ * تطبيع النسخة قبل القياس — كل تعديل يغيّر الأبعاد يجب أن يسبق التوزيع على الصفحات،
+ * وإلا اختلف ارتفاع الصفحة المرسومة عن المقيس.
+ */
+const normalizeStageForPaging = (stage: HTMLElement): void => {
+  // رقم الصفحة يُكتب في شريط التذييل الموحد، فيُخفى رقم كتلة التوقيعات (مع حفظ مكانه).
+  stage.querySelectorAll<HTMLElement>('.memo-page-number').forEach((el) => {
+    el.style.visibility = 'hidden';
+  });
+
+  // الختم الكبير في كتلة التوقيعات يُعوَّض بالختم المصغّر الموحد أسفل كل صفحة (لا ختمين في الصفحة الأخيرة).
+  stage.querySelectorAll<HTMLElement>('[data-memo-stamp="true"]').forEach((el) => {
+    el.style.display = 'none';
   });
 
   // لا تسمح العناصر الكبيرة بالانقسام عشوائياً داخل الصفحة.
-  page.querySelectorAll<HTMLElement>('table, tr, .page-break-inside-avoid, .break-inside-avoid, [data-pdf-keep="true"]').forEach((el) => {
+  stage.querySelectorAll<HTMLElement>('table, tr, .page-break-inside-avoid, .break-inside-avoid, [data-pdf-keep="true"]').forEach((el) => {
     el.style.breakInside = 'avoid';
     el.style.pageBreakInside = 'avoid';
   });
 
-  // تثبيت هندسة الرسومات عند تحويلها إلى صورة: لا نسمح للـ SVG أو
-  // الحاوية المرنة بتغيير موضع الرسم مقارنة بالمعاينة.
-  page.querySelectorAll<HTMLElement>('.memo-diagram-block, .memo-diagram-item, .memo-diagram-canvas').forEach((el) => {
+  // تثبيت هندسة الرسومات عند تحويلها إلى صورة.
+  stage.querySelectorAll<HTMLElement>('.memo-diagram-block, .memo-diagram-item, .memo-diagram-canvas').forEach((el) => {
     el.style.position = 'relative';
     el.style.top = 'auto';
     el.style.right = 'auto';
@@ -90,7 +124,7 @@ const prepareExportPage = (
     el.style.float = 'none';
     el.style.clear = 'both';
   });
-  page.querySelectorAll<SVGElement>('.memo-diagram-canvas svg').forEach((svg) => {
+  stage.querySelectorAll<SVGElement>('.memo-diagram-canvas svg').forEach((svg) => {
     svg.style.display = 'block';
     svg.style.position = 'relative';
     svg.style.top = 'auto';
@@ -101,22 +135,224 @@ const prepareExportPage = (
     svg.style.height = 'auto';
   });
 
-  const host = document.createElement('div');
-  host.style.position = 'fixed';
-  host.style.left = '0';
-  host.style.top = '0';
-  host.style.width = widthPx + 'px';
-  host.style.height = pageHeightPx + 'px';
-  host.style.overflow = 'hidden';
-  host.style.background = '#ffffff';
-  host.style.direction = 'rtl';
-  host.style.fontFamily = exportFont;
-  host.style.zIndex = '99999';
-  host.style.pointerEvents = 'none';
-  host.style.opacity = '1';
-  host.setAttribute('aria-hidden', 'true');
+};
+
+/** ختم الأستاذ المصغّر لتذييل كل صفحة: نسخة من الختم المرسوم في المذكرة نفسها بقطر ثابت. */
+const buildMiniStamp = (stage: HTMLElement, geometry: MemoPageGeometry): HTMLElement | null => {
+  const source = stage.querySelector<HTMLElement>('[data-memo-stamp="true"]');
+  if (!source) return null;
+  const stamp = source.cloneNode(true) as HTMLElement;
+  stamp.removeAttribute('data-memo-stamp');
+  stamp.dataset.memoPageStamp = 'true';
+  Object.assign(stamp.style, {
+    width: `${geometry.stampPx}px`,
+    height: `${geometry.stampPx}px`,
+    margin: '0',
+    flex: '0 0 auto',
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+  } as Partial<CSSStyleDeclaration>);
+  stamp.querySelectorAll<HTMLElement>(':scope > *').forEach((el) => {
+    el.style.width = '100%';
+    el.style.height = '100%';
+  });
+  stamp.querySelectorAll<SVGElement>('svg').forEach((svg) => {
+    svg.setAttribute('width', '100%');
+    svg.setAttribute('height', '100%');
+    svg.style.width = '100%';
+    svg.style.height = '100%';
+  });
+  return stamp;
+};
+
+interface PlannedPage {
+  children: HTMLElement[];
+}
+
+/**
+ * تثبيت عرض أعمدة الجداول كما تظهر في المذكرة (table-layout: fixed).
+ * بدونه يعيد المتصفح حساب عرض الأعمدة لكل جزء من الجدول المقسوم حسب صفوفه،
+ * فتتغير التفافات الأسطر ويطول الجزء عن المقيس ⇒ قص في أسفل الصفحة.
+ */
+const freezeTableColumns = (root: HTMLElement): void => {
+  root.querySelectorAll<HTMLTableElement>('table').forEach((table) => {
+    const reference = table.tHead?.rows[0] || table.rows[0];
+    if (!reference) return;
+    const cells = Array.from(reference.cells);
+    if (!cells.length || cells.some((cell) => cell.colSpan > 1)) return;
+    const widths = cells.map((cell) => cell.getBoundingClientRect().width);
+    const total = widths.reduce((sum, width) => sum + width, 0);
+    if (!(total > 0)) return;
+    table.querySelectorAll(':scope > colgroup').forEach((group) => group.remove());
+    const colgroup = document.createElement('colgroup');
+    widths.forEach((width) => {
+      const col = document.createElement('col');
+      col.style.width = `${((width / total) * 100).toFixed(3)}%`;
+      colgroup.appendChild(col);
+    });
+    table.insertBefore(colgroup, table.firstChild);
+    table.style.width = `${Math.round(table.getBoundingClientRect().width)}px`;
+    table.style.tableLayout = 'fixed';
+  });
+};
+
+/** نسخة من كتلة الرسومات لا تحوي إلا الرسومات [from, to). */
+const cloneWithDiagrams = (block: HTMLElement, from: number, to: number): HTMLElement => {
+  const fragment = block.cloneNode(true) as HTMLElement;
+  fragment.querySelectorAll('.memo-diagram-item').forEach((node, index) => {
+    if (index < from || index >= to) node.remove();
+  });
+  return fragment;
+};
+
+/**
+ * الكتلة قابلة للتجزئة إذا احتوت جدولًا خارجيًا واحدًا بصفين أو أكثر
+ * (الجداول المتداخلة داخل الخلايا — جداول النشاطات — لا تُحسب ولا تُقسم).
+ */
+const splittableTable = (block: HTMLElement): HTMLTableElement | null => {
+  const tables = block instanceof HTMLTableElement
+    ? [block]
+    : Array.from(block.querySelectorAll('table')).filter((table) => {
+        const outer = table.parentElement?.closest('table');
+        return !outer || !block.contains(outer);
+      });
+  if (tables.length !== 1) return null;
+  const table = tables[0];
+  return table.tBodies.length === 1 && table.tBodies[0].rows.length >= 2 ? table : null;
+};
+
+/**
+ * تقسيم المذكرة إلى صفحات A4 بالقياس الحقيقي داخل منطقة محتوى بعرض 190mm:
+ * كل صفحة تُبنى في «مسبار» وتُقاس فعلًا، والجداول الطويلة تُجزّأ صفًا بصف مع تكرار رأسها.
+ */
+const planPages = (stage: HTMLElement, geometry: MemoPageGeometry): PlannedPage[] => {
+  const available = geometry.contentHeightPx;
+  freezeTableColumns(stage);
+  const blocks = (Array.from(stage.children) as HTMLElement[]).filter((child) => child.tagName !== 'STYLE');
+  if (!blocks.length) return [];
+
+  const probeHost = stage.cloneNode(false) as HTMLElement;
+  probeHost.style.position = 'absolute';
+  probeHost.style.top = '0';
+  probeHost.style.right = '0';
+  const probe = document.createElement('div');
+  probe.style.display = 'flow-root'; // يضم هوامش الكتل الأولى والأخيرة في القياس
+  probe.style.width = '100%';
+  probeHost.appendChild(probe);
+  stage.parentElement?.appendChild(probeHost);
+
+  const fits = (items: HTMLElement[]): boolean => {
+    probe.replaceChildren(...items.map((item) => item.cloneNode(true)));
+    return probe.getBoundingClientRect().height <= available + 0.5;
+  };
+
+  const split = (item: HTMLElement, placed: HTMLElement[]): [HTMLElement, HTMLElement] | null => {
+    const table = splittableTable(item);
+    if (!table) return splitDiagramBlock(item, placed);
+    const rows = Array.from(table.tBodies[0].rows);
+    let count = 0;
+    while (count < rows.length - 1 && fits([...placed, cloneWithRows(item, table, rows.slice(0, count + 1), 0)])) {
+      count += 1;
+    }
+    // صف واحد أطول من صفحة فارغة: يأخذ صفحة وحده (ويُصغَّر عند الرسم).
+    if (count === 0 && placed.length === 0) count = 1;
+    if (count === 0) return null;
+    return [
+      cloneWithRows(item, table, rows.slice(0, count), 0),
+      cloneWithRows(item, table, rows.slice(count), 1),
+    ];
+  };
+
+  // كتلة الرسومات: تُجزّأ بين الرسومات (لا داخل رسم واحد) مع تكرار عنوان الكتلة.
+  const splitDiagramBlock = (item: HTMLElement, placed: HTMLElement[]): [HTMLElement, HTMLElement] | null => {
+    const total = item.querySelectorAll('.memo-diagram-item').length;
+    if (total < 2) return null;
+    let count = 0;
+    while (count < total - 1 && fits([...placed, cloneWithDiagrams(item, 0, count + 1)])) count += 1;
+    if (count === 0) return null;
+    return [cloneWithDiagrams(item, 0, count), cloneWithDiagrams(item, count, total)];
+  };
+
+  try {
+    return paginate(blocks, fits, split).map((children) => ({ children }));
+  } finally {
+    probeHost.remove();
+  }
+};
+
+const prepareExportPage = (
+  stage: HTMLElement,
+  plan: PlannedPage,
+  pageNumber: number,
+  totalPages: number,
+  geometry: MemoPageGeometry,
+  miniStamp: HTMLElement | null,
+): { page: HTMLElement; cleanup: () => void } => {
+  const host = mountHost(geometry, true);
+  host.style.height = `${geometry.heightPx}px`;
+
+  const page = stage.cloneNode(false) as HTMLElement;
+  Object.assign(page.style, {
+    position: 'relative',
+    width: `${geometry.widthPx}px`,
+    height: `${geometry.heightPx}px`,
+    minHeight: `${geometry.heightPx}px`,
+    padding: `${geometry.marginTopPx}px ${geometry.marginSidePx}px 0`,
+    overflow: 'hidden',
+  } as Partial<CSSStyleDeclaration>);
+  page.dataset.memoExportPage = String(pageNumber);
+
+  // منطقة المحتوى: ارتفاع ثابت ينتهي قبل شريط التذييل.
+  const content = document.createElement('div');
+  content.dataset.memoPageContent = 'true';
+  Object.assign(content.style, {
+    position: 'relative',
+    display: 'flow-root',
+    width: '100%',
+    transformOrigin: 'top center',
+  } as Partial<CSSStyleDeclaration>);
+  plan.children.forEach((child) => content.appendChild(child.cloneNode(true)));
+  page.appendChild(content);
+
+  // شريط التذييل المحجوز: الختم المصغّر أسفل يمين الصفحة + رقم الصفحة في الوسط.
+  const footer = document.createElement('div');
+  footer.dataset.memoPageFooter = 'true';
+  Object.assign(footer.style, {
+    position: 'absolute',
+    right: `${geometry.marginSidePx}px`,
+    left: `${geometry.marginSidePx}px`,
+    bottom: `${geometry.marginBottomPx}px`,
+    height: `${geometry.footerPx}px`,
+    borderTop: '1px dashed #cbd5e1',
+    display: 'flex',
+    flexDirection: 'row',
+    direction: 'rtl',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    boxSizing: 'border-box',
+    padding: '0 2px',
+    background: '#ffffff',
+  } as Partial<CSSStyleDeclaration>);
+  const stampSlot = document.createElement('div');
+  Object.assign(stampSlot.style, { width: `${geometry.stampPx}px`, height: `${geometry.stampPx}px`, flex: '0 0 auto' } as Partial<CSSStyleDeclaration>);
+  if (miniStamp) stampSlot.appendChild(miniStamp.cloneNode(true));
+  const number = document.createElement('div');
+  number.textContent = `الصفحة ${pageNumber} / ${totalPages}`;
+  Object.assign(number.style, { font: `700 11px ${page.style.fontFamily || 'Cairo, sans-serif'}`, color: '#64748b', whiteSpace: 'nowrap' } as Partial<CSSStyleDeclaration>);
+  const balance = document.createElement('div');
+  Object.assign(balance.style, { width: `${geometry.stampPx}px`, flex: '0 0 auto' } as Partial<CSSStyleDeclaration>);
+  footer.append(stampSlot, number, balance);
+  page.appendChild(footer);
+
   host.appendChild(page);
-  document.body.appendChild(host);
+
+  // «Fit to Page»: كتلة واحدة أطول من منطقة المحتوى تُصغَّر لتلائمها بدل أن تُقص.
+  const scale = fitScale(content.getBoundingClientRect().height, geometry.contentHeightPx);
+  if (scale < 1) {
+    content.style.transform = `scale(${scale})`;
+    content.dataset.memoFitScale = String(scale);
+  }
 
   return { page, cleanup: () => host.remove() };
 };
@@ -125,11 +361,10 @@ const cloneWithRows = (
   source: HTMLElement,
   table: HTMLTableElement,
   rows: HTMLTableRowElement[],
-  fragmentIndex: number,
-  estimatedHeight: number
+  fragmentIndex: number
 ): HTMLElement => {
   const fragment = source.cloneNode(true) as HTMLElement;
-  const targetTable = fragment.querySelector('table');
+  const targetTable = fragment instanceof HTMLTableElement ? fragment : fragment.querySelector('table');
   if (!targetTable) return fragment;
 
   const targetBody = targetTable.tBodies[0];
@@ -143,129 +378,81 @@ const cloneWithRows = (
   });
 
   fragment.dataset.pdfTableFragment = String(fragmentIndex + 1);
-  fragment.dataset.pdfFragmentHeight = String(Math.ceil(estimatedHeight));
   fragment.style.breakInside = 'avoid';
   fragment.style.pageBreakInside = 'avoid';
   return fragment;
 };
 
-const splitOversizedTable = (
-  source: HTMLElement,
-  maxHeight: number
-): HTMLElement[] => {
-  const table = source.querySelector('table');
-  if (!table || !table.tBodies.length) return [source];
+export interface RenderedMemoPages {
+  /** صور الصفحات (PNG) بنسبة A4 تمامًا. */
+  images: string[];
+  geometry: MemoPageGeometry;
+}
 
-  const sourceRect = source.getBoundingClientRect();
-  if (sourceRect.height <= maxHeight) return [source];
-
-  const rows = Array.from(table.tBodies[0].rows);
-  if (!rows.length) return [source];
-
-  const headerHeight = table.tHead?.getBoundingClientRect().height || 0;
-  const tableRect = table.getBoundingClientRect();
-  const fixedHeight = Math.max(0, sourceRect.height - tableRect.height);
-  const usableTableHeight = Math.max(120, maxHeight - fixedHeight);
-
-  const fragments: HTMLElement[] = [];
-  let current: HTMLTableRowElement[] = [];
-  let currentHeight = headerHeight;
-
-  rows.forEach((row, index) => {
-    const rowHeight = Math.max(18, row.getBoundingClientRect().height);
-    if (current.length > 0 && currentHeight + rowHeight > usableTableHeight) {
-      fragments.push(cloneWithRows(source, table, current, fragments.length, fixedHeight + currentHeight));
-      current = [];
-      currentHeight = headerHeight;
-    }
-
-    // إذا كان الصف نفسه أكبر من الصفحة، نضعه منفرداً بدلاً من فقدانه.
-    current.push(row);
-    currentHeight += rowHeight;
-
-    if (index === rows.length - 1 && current.length) {
-      fragments.push(cloneWithRows(source, table, current, fragments.length, fixedHeight + currentHeight));
-    }
-  });
-
-  return fragments.length ? fragments : [source];
-};
-
-const buildSmartPages = (paper: HTMLElement): { children: HTMLElement[]; pageHeightPx: number }[] => {
-  const paperRect = paper.getBoundingClientRect();
-  const pageWidthPx = paperRect.width;
-  const pageHeightPx = Math.round(pageWidthPx * (297 / 210));
-  const computed = getComputedStyle(paper);
-  const paddingTop = parseFloat(computed.paddingTop) || 0;
-  const paddingBottom = parseFloat(computed.paddingBottom) || 0;
-  const availableHeight = pageHeightPx - paddingTop - paddingBottom;
-
-  const sourceChildren = Array.from(paper.children) as HTMLElement[];
-  if (!sourceChildren.length) return [{ children: [], pageHeightPx }];
-
-  // نحول الجدول الكبير إلى أجزاء مستقلة مع تكرار رأسه.
-  const expandedChildren = sourceChildren.flatMap((child) =>
-    splitOversizedTable(child, availableHeight)
-  );
-
-  const measured = expandedChildren.map((child) => {
-    const estimated = Number(child.dataset.pdfFragmentHeight);
-    const rect = child.getBoundingClientRect();
-    const styles = getComputedStyle(child);
-    const marginTop = parseFloat(styles.marginTop) || 0;
-    const marginBottom = parseFloat(styles.marginBottom) || 0;
-    const height = Number.isFinite(estimated) && estimated > 0 ? estimated : rect.height;
-
-    // احتساب الهوامش الفعلية يمنع وضع الرسم/الجدول أعلى الصفحة
-    // عند انتقاله إلى صفحة جديدة بسبب تجاهل margin في الحساب السابق.
-    return {
-      child,
-      height: height + marginTop + marginBottom,
-      keepTogether: child.matches('[data-pdf-keep="true"], .memo-diagram-block, .page-break-inside-avoid, .break-inside-avoid'),
-    };
-  });
-
-  const pages: { children: HTMLElement[]; pageHeightPx: number }[] = [];
-  let current: HTMLElement[] = [];
-  let currentHeight = paddingTop;
-
-  for (const item of measured) {
-    const gap = current.length ? 0 : 0;
-
-    // كتلة الرسم/الجدول المحمية تنتقل كاملة إلى الصفحة التالية إذا لم
-    // تتسع في المساحة المتبقية، بدلاً من محاولة حشرها أو تغيير موضعها.
-    if (current.length > 0 && currentHeight + gap + item.height > availableHeight) {
-      pages.push({ children: current, pageHeightPx });
-      current = [];
-      currentHeight = paddingTop;
-    }
-
-    current.push(item.child);
-    currentHeight += gap + item.height;
-  }
-
-  if (current.length) pages.push({ children: current, pageHeightPx });
-
-  return pages.filter((p) => p.children && p.children.length > 0);
-};
-
-export const generateMemoPdf = async (
-  config: MemoConfig,
-  title = 'مذكرة بيداغوجية'
-): Promise<void> => {
+/**
+ * رسم المذكرة صفحات A4 جاهزة: نفس الصور تُستعمل لملف PDF وللطباعة المباشرة،
+ * فيتطابق المطبوع مع المصدَّر (الختم في كل صفحة، والهوامش نفسها).
+ */
+export const renderMemoPages = async (options: { pixelRatio?: number } = {}): Promise<RenderedMemoPages> => {
   const paper = document.getElementById('memo-paper');
   if (!paper) throw new Error('لم يتم العثور على المذكرة للتصدير');
 
   const hwStyle = loadHandwritingSettings();
   applyHandwritingCssVars(hwStyle);
+  const geometry = memoPageGeometry();
 
   if (document.fonts?.ready) await document.fonts.ready;
   await waitForImages(paper);
   await nextFrame();
 
-  const smartPages = buildSmartPages(paper);
-  if (!smartPages.length) throw new Error('تعذر إنشاء صفحات المذكرة');
+  const measure = createMeasureStage(paper, geometry, hwStyle);
+  const images: string[] = [];
+  try {
+    await waitForImages(measure.stage);
+    await nextFrame();
+    const plans = planPages(measure.stage, geometry);
+    if (!plans.length) throw new Error('تعذر إنشاء صفحات المذكرة');
+    const miniStamp = buildMiniStamp(measure.stage, geometry);
 
+    for (let index = 0; index < plans.length; index += 1) {
+      const prepared = prepareExportPage(measure.stage, plans[index], index + 1, plans.length, geometry, miniStamp);
+      try {
+        await waitForImages(prepared.page);
+        await nextFrame();
+        const canvas = await safeHtml2Canvas(prepared.page, {
+          scale: options.pixelRatio ?? 2,
+          useCORS: true,
+          allowTaint: false,
+          backgroundColor: '#ffffff',
+          logging: false,
+          imageTimeout: 10000,
+          scrollX: 0,
+          scrollY: 0,
+          onclone: sanitizeOklchForHtml2Canvas,
+          width: geometry.widthPx,
+          height: geometry.heightPx,
+          // نفس عرض النافذة الذي قيست فيه الصفحات: html2canvas يعيد التخطيط داخل إطار بهذا العرض،
+          // وأي اختلاف يغيّر استعلامات الوسائط (sm:/md:) فتطول الصفوف عن المقيس وتُقص.
+          windowWidth: document.documentElement.clientWidth || window.innerWidth,
+          windowHeight: window.innerHeight,
+        });
+        images.push(canvas.toDataURL('image/png'));
+        // تنظيف ذاكرة الكانفاس لمنع أي تسريب في الذاكرة
+        canvas.width = 1;
+        canvas.height = 1;
+      } finally {
+        prepared.cleanup();
+      }
+    }
+  } finally {
+    measure.cleanup();
+  }
+  return { images, geometry };
+};
+
+/** ملف PDF بصفحات A4 (210×297mm) تملأ الصفحة تمامًا؛ الهوامش جزء من الصورة نفسها. */
+export const buildMemoPdf = async (title = 'مذكرة بيداغوجية'): Promise<jsPDF> => {
+  const { images } = await renderMemoPages();
   const pdf = new jsPDF({
     orientation: 'portrait',
     unit: 'mm',
@@ -273,59 +460,68 @@ export const generateMemoPdf = async (
     compress: true,
     putOnlyUsedFonts: true,
   });
-
-  const pageWidth = 210;
-  const pageHeight = 297;
-
-  for (let index = 0; index < smartPages.length; index += 1) {
-    const prepared = prepareExportPage(
-      paper,
-      smartPages[index].children,
-      index + 1,
-      smartPages.length,
-      smartPages[index].pageHeightPx,
-      hwStyle
-    );
-
-    try {
-      await waitForImages(prepared.page);
-      await nextFrame();
-
-      const canvas = await safeHtml2Canvas(prepared.page, {
-        scale: Math.min(1.6, Math.max(1.2, window.devicePixelRatio || 1.4)),
-        useCORS: true,
-        allowTaint: false,
-        backgroundColor: '#ffffff',
-        logging: false,
-        imageTimeout: 10000,
-        scrollX: 0,
-        scrollY: 0,
-        onclone: sanitizeOklchForHtml2Canvas,
-        width: prepared.page.scrollWidth,
-        height: prepared.page.scrollHeight,
-        windowWidth: prepared.page.scrollWidth,
-        windowHeight: prepared.page.scrollHeight,
-      });
-
-      if (index > 0) pdf.addPage();
-      pdf.addImage(
-        canvas.toDataURL('image/png'),
-        'PNG',
-        0,
-        0,
-        pageWidth,
-        pageHeight,
-        undefined,
-        'FAST'
-      );
-
-      // تنظيف ذاكرة الكانفاس لمنع أي تسريب في الذاكرة
-      canvas.width = 1;
-      canvas.height = 1;
-    } finally {
-      prepared.cleanup();
-    }
+  pdf.setProperties({ title, creator: 'SNV Edu Pro' });
+  // الطباعة بالحجم الفعلي: الصفحة مصممة على A4 بهوامشها، فلا داعي لتصغير إضافي من القارئ.
+  try {
+    pdf.viewerPreferences({ PrintScaling: 'None', PickTrayByPDFSize: true });
+  } catch {
+    /* إضافة اختيارية في jsPDF */
   }
+  images.forEach((image, index) => {
+    if (index > 0) pdf.addPage('a4', 'portrait');
+    pdf.addImage(image, 'PNG', 0, 0, 210, 297, undefined, 'FAST');
+  });
+  return pdf;
+};
 
+export const generateMemoPdf = async (
+  config: MemoConfig,
+  title = 'مذكرة بيداغوجية'
+): Promise<void> => {
+  const pdf = await buildMemoPdf(title);
   pdf.save(buildSafeFilename(config, title));
+};
+
+/**
+ * طباعة مباشرة مطابقة لملف PDF: صفحات A4 مرسومة مسبقًا داخل إطار مخفي،
+ * مع @page { size: A4; margin: 0 } حتى لا يضيف المتصفح هوامش أو يصغّر الصفحات.
+ */
+export const printMemoPages = async (title = 'مذكرة بيداغوجية'): Promise<void> => {
+  const { images } = await renderMemoPages();
+  const frame = document.createElement('iframe');
+  frame.setAttribute('aria-hidden', 'true');
+  frame.title = title;
+  Object.assign(frame.style, { position: 'fixed', right: '0', bottom: '0', width: '0', height: '0', border: '0', visibility: 'hidden' } as Partial<CSSStyleDeclaration>);
+  document.body.appendChild(frame);
+  const doc = frame.contentDocument;
+  const win = frame.contentWindow;
+  if (!doc || !win) {
+    frame.remove();
+    throw new Error('تعذر تجهيز الطباعة');
+  }
+  doc.open();
+  doc.write('<!doctype html><html dir="rtl"><head><meta charset="utf-8"><title></title><style>'
+    + '@page{size:A4 portrait;margin:0}'
+    + 'html,body{margin:0;padding:0;background:#fff}'
+    + 'img{display:block;width:210mm;height:297mm;margin:0;break-after:page;page-break-after:always}'
+    + 'img:last-child{break-after:auto;page-break-after:auto}'
+    + '</style></head><body></body></html>');
+  doc.close();
+  doc.title = title;
+  for (const src of images) {
+    const img = doc.createElement('img');
+    img.alt = '';
+    img.src = src;
+    doc.body.appendChild(img);
+  }
+  await Promise.all(Array.from(doc.images).map((img) => (img.complete ? Promise.resolve() : new Promise<void>((resolve) => {
+    img.onload = () => resolve();
+    img.onerror = () => resolve();
+  }))));
+  const cleanup = () => setTimeout(() => frame.remove(), 1000);
+  win.addEventListener('afterprint', cleanup, { once: true });
+  win.focus();
+  win.print();
+  // بعض المتصفحات لا تطلق afterprint داخل الإطارات.
+  setTimeout(cleanup, 60_000);
 };
