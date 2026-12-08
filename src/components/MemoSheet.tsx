@@ -8,6 +8,7 @@ import {
   isHandwritingActiveFor,
 } from '../services/handwritingStyle';
 import { HandwrittenText } from './HandwrittenText';
+import { sanitizeSvg } from '../utils/sanitizeHtml';
 
 interface MemoSheetProps {
   lesson: LessonMemo | null;
@@ -945,7 +946,7 @@ export const MemoSheet: React.FC<MemoSheetProps> = ({
                   <div
                     className="memo-diagram-canvas w-full flex items-center justify-center p-2 bg-white rounded-lg border border-gray-200 overflow-x-auto shadow-2xs"
                     style={{ position: 'relative', top: 'auto', bottom: 'auto', transform: 'none', float: 'none', minHeight: '0' }}
-                    dangerouslySetInnerHTML={{ __html: diagram.svg || '' }}
+                    dangerouslySetInnerHTML={{ __html: sanitizeSvg(diagram.svg || '') }}
                   />
                 )}
                 {diagram.description && (

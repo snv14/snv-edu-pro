@@ -4,7 +4,8 @@ import { fileURLToPath } from 'url';
 import dotenv from 'dotenv';
 import { createServer as createViteServer } from 'vite';
 import { apiApp } from './src/server/api';
-import { createRateLimiter, securityHeaders } from './src/server/security';
+import { createRateLimiter, requestTimeout, securityHeaders } from './src/server/security';
+import { createAuthMiddleware, resolveApiAuthMode } from './src/server/auth';
 import { printEnvReport } from './src/server/env';
 
 dotenv.config({ path: path.resolve(process.cwd(), '.env.local') });
@@ -44,6 +45,16 @@ function resolvePortAndHost() {
   return { port, host };
 }
 
+const positiveInt = (value: string | undefined, fallback: number) => {
+  const parsed = Number(value);
+  return Number.isInteger(parsed) && parsed > 0 ? parsed : fallback;
+};
+
+/** نقاط الذكاء الاصطناعي المكلفة (تستهلك مفاتيح مدفوعة): مصادقة إلزامية في وضع required + حدود أشد. */
+const AI_PATHS = ['/api/gemini/generate', '/api/gemini/smart-assistant', '/api/gemini/generate-pedagogical-note'];
+/** نقاط تحليل الملفات محلياً (معالجة CPU ثقيلة) */
+const PARSE_PATHS = ['/api/document', '/api/agent/read', '/api/correction'];
+
 async function startServer() {
   printEnvReport();
   const app = express();
@@ -53,15 +64,60 @@ async function startServer() {
 
   const { port: PORT, host: HOST } = resolvePortAndHost();
 
-  // Limit expensive AI calls before parsing request bodies.
-  const configuredLimit = Number(process.env.AI_RATE_LIMIT_PER_MINUTE);
-  const maxRequests = Number.isInteger(configuredLimit) && configuredLimit > 0 ? configuredLimit : 20;
-  app.use(['/api/gemini', '/api/correction', '/api/document', '/api/agent'], createRateLimiter({ windowMs: 60_000, max: maxRequests }));
+  // 1) حد عام لكل الـ API حسب IP قبل أي معالجة (يشمل محاولات التحقق من الرموز).
+  app.use('/api', createRateLimiter({
+    windowMs: 60_000,
+    max: positiveInt(process.env.API_RATE_LIMIT_PER_MINUTE, 120),
+    name: 'api',
+  }));
+
+  // 2) مهلات زمنية: لا يبقى أي طلب معلقاً بلا نهاية (مهلة أطول لنقاط الذكاء الاصطناعي فقط).
+  const aiPathSet = new Set(AI_PATHS);
+  // توجيه Express غير حساس لحالة الأحرف ويتجاهل الشرطة الأخيرة؛ نطبّع المسار حتى لا يُتجاوز الشرط بـ /API/Gemini/generate/.
+  const isAiPath = (req: express.Request) => aiPathSet.has((req.baseUrl + req.path).toLowerCase().replace(/\/+$/, ''));
+  const aiTimeout = requestTimeout(positiveInt(process.env.AI_REQUEST_TIMEOUT_MS, 180_000));
+  const apiTimeout = requestTimeout(positiveInt(process.env.API_REQUEST_TIMEOUT_MS, 60_000));
+  app.use('/api', (req, res, next) => (isAiPath(req) ? aiTimeout : apiTimeout)(req, res, next));
+
+  // 3) المصادقة (Firebase ID Token) + حظر تصاعدي للمحاولات الفاشلة. تُجرى قبل قراءة جسم الطلب.
+  app.use('/api', createAuthMiddleware({
+    require: (req) => req.method !== 'GET' && isAiPath(req),
+  }));
+  console.log(`[auth] API_AUTH_MODE=${resolveApiAuthMode()}`);
+
+  // 4) حدود خاصة بكل مجموعة (مفتاحها UID إن كان المستخدم موثقاً، وإلا IP) قبل تحليل الأجسام الكبيرة.
+  app.use(AI_PATHS, createRateLimiter({
+    windowMs: 60_000,
+    max: positiveInt(process.env.AI_RATE_LIMIT_PER_MINUTE, 20),
+    name: 'ai-minute',
+  }));
+  app.use(AI_PATHS, createRateLimiter({
+    windowMs: 60 * 60_000,
+    max: positiveInt(process.env.AI_RATE_LIMIT_PER_HOUR, 200),
+    name: 'ai-hour',
+    message: 'بلغت الحد الأقصى لطلبات الذكاء الاصطناعي في الساعة. حاول لاحقاً.',
+  }));
+  app.use(PARSE_PATHS, createRateLimiter({
+    windowMs: 60_000,
+    max: positiveInt(process.env.PARSE_RATE_LIMIT_PER_MINUTE, 20),
+    name: 'parse',
+  }));
+  app.use('/api/knowledge', createRateLimiter({
+    windowMs: 60_000,
+    max: positiveInt(process.env.KNOWLEDGE_RATE_LIMIT_PER_MINUTE, 60),
+    name: 'knowledge',
+  }));
 
   // Mount backend API router
   app.use(apiApp);
 
-  const httpServer = http.createServer(app);
+  const httpServer = http.createServer({ maxHeaderSize: 16 * 1024 }, app);
+  // حماية من Slowloris والاتصالات المعلقة: مهلة استلام الترويسات، ومهلة استلام الطلب كاملاً.
+  httpServer.headersTimeout = positiveInt(process.env.HTTP_HEADERS_TIMEOUT_MS, 20_000);
+  httpServer.requestTimeout = positiveInt(process.env.HTTP_REQUEST_TIMEOUT_MS, 180_000);
+  httpServer.keepAliveTimeout = 5_000;
+  httpServer.maxHeadersCount = 100;
+  httpServer.maxRequestsPerSocket = 1_000;
 
   if (process.env.NODE_ENV === 'production') {
     // Serve static assets from dist

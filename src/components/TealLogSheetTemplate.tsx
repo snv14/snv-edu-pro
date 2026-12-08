@@ -8,6 +8,7 @@ import {
   getEffectiveExportFontFamily,
   isHandwritingActiveFor,
 } from '../services/handwritingStyle';
+import { sanitizeRichText } from '../utils/sanitizeHtml';
 
 /** An editable interpretation of the teacher's striped, ruled page. */
 export const TealLogSheetTemplate: React.FC<DailyLogSheetProps> = ({
@@ -87,8 +88,8 @@ export const TealLogSheetTemplate: React.FC<DailyLogSheetProps> = ({
                 <td className={`${rule} text-center`}><div>{row.dayName}</div><div dir="ltr">{(row.dateStr || '').split('/').map(d => formatLogbookDateLabel(d.trim())).join(' / ')}</div></td>
                 <td className={`${rule} text-center`} dir="ltr">{from}</td><td className={`${rule} text-center`} dir="ltr">{to}</td>
                 <td className={`${rule} text-center font-bold`}>{row.section}</td>
-                <td className={`${rule} ${hwActive ? 'hw-scaled-body' : ''} text-right whitespace-pre-line outline-none focus:bg-teal-50`} contentEditable={editableAttr} suppressContentEditableWarning onFocus={focus} onBlur={e => saveText(e, row, 'content')} dangerouslySetInnerHTML={{__html: html}} />
-                <td className={`border-b border-[#86bec3] px-1 py-1 text-right align-top whitespace-pre-line outline-none focus:bg-teal-50 ${hwActive ? 'hw-scaled-body' : ''}`} contentEditable={editableAttr} suppressContentEditableWarning onFocus={focus} onBlur={e => saveText(e, row, 'note')} dangerouslySetInnerHTML={{__html: noteHtml}} />
+                <td className={`${rule} ${hwActive ? 'hw-scaled-body' : ''} text-right whitespace-pre-line outline-none focus:bg-teal-50`} contentEditable={editableAttr} suppressContentEditableWarning onFocus={focus} onBlur={e => saveText(e, row, 'content')} dangerouslySetInnerHTML={{__html: sanitizeRichText(html)}} />
+                <td className={`border-b border-[#86bec3] px-1 py-1 text-right align-top whitespace-pre-line outline-none focus:bg-teal-50 ${hwActive ? 'hw-scaled-body' : ''}`} contentEditable={editableAttr} suppressContentEditableWarning onFocus={focus} onBlur={e => saveText(e, row, 'note')} dangerouslySetInnerHTML={{__html: sanitizeRichText(noteHtml)}} />
               </tr>;
             })}</tbody>
           </table>

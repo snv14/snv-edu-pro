@@ -6,6 +6,10 @@ export type ServerAIProvider = 'gemini' | 'openai' | 'anthropic' | 'huggingface'
 
 const getGeminiApiKey = () => process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY || '';
 
+/** مهلة كل استدعاء لمزود خارجي: لا نترك اتصالاً معلقاً إذا تعطل المزود (حماية من استنزاف الموارد). */
+const providerTimeoutMs = () => Math.min(Math.max(Number(process.env.AI_PROVIDER_TIMEOUT_MS) || 90_000, 5_000), 300_000);
+const providerSignal = () => AbortSignal.timeout(providerTimeoutMs());
+
 const configured = (provider: ServerAIProvider) => {
   if (provider === 'gemini') return Boolean(getGeminiApiKey());
   if (provider === 'openai') return Boolean(process.env.OPENAI_API_KEY);
@@ -31,7 +35,7 @@ async function callGemini(prompt: string): Promise<string> {
     : 'gemini-3.8-flash';
   const ai = new GoogleGenAI({
     apiKey: getGeminiApiKey(),
-    httpOptions: { headers: { 'User-Agent': 'aistudio-build' } }
+    httpOptions: { timeout: providerTimeoutMs(), headers: { 'User-Agent': 'aistudio-build' } }
   });
   const response = await ai.models.generateContent({
     model,
@@ -43,6 +47,8 @@ async function callGemini(prompt: string): Promise<string> {
 async function callOpenAI(prompt: string): Promise<string> {
   const response = await fetch(process.env.OPENAI_BASE_URL || 'https://api.openai.com/v1/chat/completions', {
     method: 'POST',
+    signal: providerSignal(),
+    redirect: 'error',
     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${process.env.OPENAI_API_KEY}` },
     body: JSON.stringify({
       model: process.env.OPENAI_MODEL || 'gpt-4o-mini',
@@ -58,6 +64,8 @@ async function callOpenAI(prompt: string): Promise<string> {
 async function callAnthropic(prompt: string): Promise<string> {
   const response = await fetch('https://api.anthropic.com/v1/messages', {
     method: 'POST',
+    signal: providerSignal(),
+    redirect: 'error',
     headers: {
       'Content-Type': 'application/json',
       'x-api-key': String(process.env.ANTHROPIC_API_KEY),
@@ -76,8 +84,10 @@ async function callAnthropic(prompt: string): Promise<string> {
 
 async function callHuggingFace(prompt: string): Promise<string> {
   const model = process.env.HF_MODEL || 'Qwen/Qwen2.5-7B-Instruct';
-  const response = await fetch(`https://router.huggingface.co/hf-inference/models/${model}`, {
+  const response = await fetch(`https://router.huggingface.co/hf-inference/models/${model.split('/').map(encodeURIComponent).join('/')}`, {
     method: 'POST',
+    signal: providerSignal(),
+    redirect: 'error',
     headers: { Authorization: `Bearer ${process.env.HF_TOKEN}`, 'Content-Type': 'application/json' },
     body: JSON.stringify({ inputs: prompt, parameters: { max_new_tokens: 4096, temperature: 0.2, return_full_text: false } }),
   });

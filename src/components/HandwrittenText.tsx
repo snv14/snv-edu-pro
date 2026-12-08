@@ -7,6 +7,7 @@ import {
   clearPenFormattingInSelection,
   formatSemanticHtml,
 } from '../services/handwritingStyle';
+import { sanitizeRichText } from '../utils/sanitizeHtml';
 
 interface HandwrittenTextProps {
   text?: string | null;
@@ -63,7 +64,7 @@ export const HandwrittenText: React.FC<HandwrittenTextProps> = ({
       className={className}
       style={style}
       {...editableProps}
-      dangerouslySetInnerHTML={{ __html: html }}
+      dangerouslySetInnerHTML={{ __html: sanitizeRichText(html) }}
     />
   );
 };

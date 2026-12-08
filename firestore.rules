@@ -29,12 +29,17 @@ service cloud.firestore {
       return request.resource.data.keys().hasOnly(['userId', 'config', 'items', 'lessons', 'data', 'updatedAt']);
     }
 
+    // الطابع الزمني يأتي من الخادم فقط (serverTimestamp) فلا يمكن للعميل تزويره.
+    function hasServerTimestamp() {
+      return request.resource.data.updatedAt == request.time;
+    }
+
     match /users/{userId}/data/{docId} {
       allow read: if isOwner(userId) && isAllowedDoc(docId);
       allow create: if isOwner(userId) && isValidId(docId) && isAllowedDoc(docId)
-        && hasValidOwner() && hasOnlyAllowedFields();
+        && hasValidOwner() && hasOnlyAllowedFields() && hasServerTimestamp();
       allow update: if isOwner(userId) && isValidId(docId) && isAllowedDoc(docId)
-        && hasValidOwner() && hasOnlyAllowedFields()
+        && hasValidOwner() && hasOnlyAllowedFields() && hasServerTimestamp()
         && resource.data.userId == request.auth.uid;
       allow delete: if isOwner(userId) && isAllowedDoc(docId);
     }

@@ -37,8 +37,9 @@ export const PreviewModal: React.FC<PreviewModalProps> = ({
       // Find the first memo-paper on the page (the main one)
       const original = document.getElementById('memo-paper');
       if (original) {
-        // Clone the HTML
-        previewRef.current.innerHTML = original.innerHTML;
+        // نسخ عُقد DOM مباشرة بدل إعادة تحليل innerHTML (يتجنب ثغرات mXSS عند إعادة التحليل).
+        previewRef.current.replaceChildren(...Array.from(original.childNodes, (node) => node.cloneNode(true)));
+        previewRef.current.querySelectorAll('script').forEach((node) => node.remove());
         
         // Remove contentEditable from the cloned version
         const editables = previewRef.current.querySelectorAll('[contenteditable]');

@@ -1,6 +1,7 @@
 import { PedagogicalNote, GradeLevel } from '../types/pedagogicalNote';
 import { buildGeminiSystemPrompt } from './geminiPrompts';
 import { sourcePriorityOf } from './aiSourcePriority';
+import { apiFetch } from './apiClient';
 
 /**
  * معالجة وتدقيق كود الـ JSON القادم من نموذج Gemini API مع المعالجة التلقائية للأخطاء (Error Handling & Validation)
@@ -260,7 +261,7 @@ export async function generatePedagogicalNote(
   }
 
   try {
-    const res = await fetch('/api/gemini/generate-pedagogical-note', {
+    const res = await apiFetch('/api/gemini/generate-pedagogical-note', {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',

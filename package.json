@@ -14,7 +14,8 @@
     "clean": "rm -rf dist",
     "lint": "tsc --noEmit",
     "test": "node --import tsx --test tests/*.test.ts",
-    "refresh:ai-knowledge": "node scripts/refresh-ai-knowledge.mjs"
+    "refresh:ai-knowledge": "node scripts/refresh-ai-knowledge.mjs",
+    "deploy:rules": "npx firebase-tools deploy --only firestore:rules,firestore:indexes"
   },
   "dependencies": {
     "@fontsource/cairo": "^5.3.0",
@@ -29,10 +30,12 @@
     "@tesseract.js-data/fra": "^1.0.0",
     "@vitejs/plugin-react": "^5.0.4",
     "docx": "^9.7.1",
+    "dompurify": "^3.5.1",
     "dotenv": "^17.2.3",
     "express": "^4.21.2",
     "firebase": "^12.18.0",
     "html2canvas": "^1.4.1",
+    "jose": "^6.2.19",
     "jspdf": "^3.0.3",
     "localforage": "^1.10.0",
     "lucide-react": "^0.546.0",
@@ -40,9 +43,11 @@
     "pdfjs-dist": "^6.5.438",
     "react": "^19.0.1",
     "react-dom": "^19.0.1",
+    "sanitize-html": "^2.18.2",
     "tesseract.js": "^7.0.0",
     "tsx": "^4.21.0",
-    "vite": "^6.2.3"
+    "vite": "^6.2.3",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@firebase/eslint-plugin-security-rules": "^0.0.2",
@@ -51,6 +56,7 @@
     "@types/node": "^22.14.0",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
+    "@types/sanitize-html": "^2.16.2",
     "autoprefixer": "^10.4.21",
     "esbuild": "^0.25.0",
     "fake-indexeddb": "^6.2.8",

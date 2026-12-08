@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { auth } from '../firebase';
 import { signInWithPopup, GoogleAuthProvider, User, signOut, onAuthStateChanged } from 'firebase/auth';
+import { setApiTokenProvider } from '../services/apiClient';
 
 interface AuthContextType {
   user: User | null;
@@ -25,11 +26,17 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       setLoading(false);
       return;
     }
+    // كل طلب إلى /api يحمل رمز ID Token حديثاً (يجدده Firebase تلقائياً قبل انتهائه).
+    const firebaseAuth = auth;
+    setApiTokenProvider(async () => (firebaseAuth.currentUser ? firebaseAuth.currentUser.getIdToken() : null));
     const unsubscribe = onAuthStateChanged(auth, (u) => {
       setUser(u);
       setLoading(false);
     });
-    return () => unsubscribe();
+    return () => {
+      unsubscribe();
+      setApiTokenProvider(null);
+    };
   }, []);
 
   const signIn = async () => {

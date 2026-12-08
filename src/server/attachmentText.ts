@@ -54,6 +54,11 @@ export function listZipEntries(buffer: Buffer): ZipEntry[] {
   return entries;
 }
 
+/** حد ناتج فك ضغط مُدخل ZIP واحد (حماية من قنابل الضغط: ملف 40KB قد يُفك إلى 4GB). */
+const MAX_ZIP_ENTRY_BYTES = 16 * 1024 * 1024;
+/** حد عدد الشرائح/الأوراق المقروءة من ملف واحد */
+const MAX_ZIP_PARTS = 300;
+
 function readEntry(buffer: Buffer, entry: ZipEntry): string | null {
   const { localOffset, compressedSize, method } = entry;
   if (localOffset + 30 > buffer.length || buffer.readUInt32LE(localOffset) !== 0x04034b50) return null;
@@ -61,8 +66,14 @@ function readEntry(buffer: Buffer, entry: ZipEntry): string | null {
   const localExtraLength = buffer.readUInt16LE(localOffset + 28);
   const dataStart = localOffset + 30 + localNameLength + localExtraLength;
   const data = buffer.subarray(dataStart, dataStart + compressedSize);
-  if (method === 0) return data.toString('utf8');
-  if (method === 8) return inflateRawSync(data).toString('utf8');
+  if (method === 0) return data.subarray(0, MAX_ZIP_ENTRY_BYTES).toString('utf8');
+  if (method === 8) {
+    try {
+      return inflateRawSync(data, { maxOutputLength: MAX_ZIP_ENTRY_BYTES }).toString('utf8');
+    } catch {
+      return null; // تالف أو يتجاوز الحد المسموح
+    }
+  }
   return null;
 }
 
@@ -125,7 +136,8 @@ export function extractPptxText(base64: string): string {
     const buffer = Buffer.from(base64, 'base64');
     const slides = listZipEntries(buffer)
       .filter(entry => /^ppt\/slides\/slide\d+\.xml$/.test(entry.name))
-      .sort((a, b) => slideNumber(a.name) - slideNumber(b.name));
+      .sort((a, b) => slideNumber(a.name) - slideNumber(b.name))
+      .slice(0, MAX_ZIP_PARTS);
     const parts = slides.map(entry => {
       const xml = readEntry(buffer, entry) || '';
       return decodeXml(xml
@@ -155,7 +167,8 @@ export function extractXlsxText(base64: string): string {
     }
     const sheets = entries
       .filter(entry => /^xl\/worksheets\/sheet\d+\.xml$/.test(entry.name))
-      .sort((a, b) => slideNumber(a.name) - slideNumber(b.name));
+      .sort((a, b) => slideNumber(a.name) - slideNumber(b.name))
+      .slice(0, MAX_ZIP_PARTS);
     const lines: string[] = [];
     for (const sheet of sheets) {
       const xml = readEntry(buffer, sheet) || '';

@@ -39,6 +39,24 @@ export const checkServerEnv = (): EnvReport => {
     report.info.push('TIP: خلف وسيط عكسي (Nginx/Cloud Run) اضبط TRUST_PROXY=1 ليعمل تحديد المعدّل لكل مستخدم.');
   }
 
+  // أي سر يبدأ بـ VITE_ يُدمج في حزمة المتصفح ويصبح علنياً لكل زائر.
+  const leakedSecrets = Object.keys(process.env).filter((name) =>
+    name.startsWith('VITE_')
+    && name !== 'VITE_FIREBASE_API_KEY' // مفتاح Firebase للويب معرّف عام بطبيعته؛ الحماية في firestore.rules
+    && /(SECRET|TOKEN|PASSWORD|PRIVATE|API_KEY|_KEY$)/i.test(name)
+    && has(name));
+  if (leakedSecrets.length) {
+    report.errors.push(`متغيرات سرية ببادئة VITE_ ستُكشف في المتصفح: ${leakedSecrets.join(', ')}. أزل البادئة واستعملها على الخادم فقط.`);
+  }
+
+  const authMode = String(process.env.API_AUTH_MODE || '').trim().toLowerCase();
+  if (nodeEnv === 'production' && (authMode === 'off' || authMode === 'optional')) {
+    report.warnings.push(`API_AUTH_MODE=${authMode} في الإنتاج: نقاط الذكاء الاصطناعي متاحة دون تسجيل دخول وقد تُستنزف مفاتيحك المدفوعة.`);
+  }
+  if (nodeEnv === 'production' && authMode !== 'off' && !has('FIREBASE_PROJECT_ID') && !has('VITE_FIREBASE_PROJECT_ID')) {
+    report.warnings.push('لا يوجد FIREBASE_PROJECT_ID: لا يمكن التحقق من رموز الدخول، وستبقى نقاط الذكاء الاصطناعي دون مصادقة.');
+  }
+
   const firebaseMissing = ['VITE_FIREBASE_API_KEY', 'VITE_FIREBASE_PROJECT_ID', 'VITE_FIREBASE_APP_ID'].filter((n) => !has(n));
   if (firebaseMissing.length) {
     report.info.push('Firebase غير مفعّل (المزامنة السحابية متوقفة): ينقص ' + firebaseMissing.join(', '));

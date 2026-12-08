@@ -27,6 +27,7 @@ import {
   type DocxFontAttrs,
   type PrepareDocxFontsOptions,
 } from './docxFontEmbed';
+import { escapeHtmlText, sanitizePrintHtml } from './sanitizeHtml';
 
 const safe = (s: string) => (s || 'مذكرة_تصحيح').replace(/[^\u0600-\u06FFa-zA-Z0-9_-]+/g, '_').slice(0, 80);
 const stripHash = (hex: string) => hex.replace(/^#/, '').toUpperCase();
@@ -133,7 +134,7 @@ export function printCorrectionMemo(element: HTMLElement, title: string) {
   const printFont = getEffectiveExportFontFamily('pdf', hwStyle, 'memos');
   const win = window.open('', '_blank', 'noopener,noreferrer,width=900,height=1000');
   if (!win) return;
-  win.document.write(`<!doctype html><html dir="rtl"><head><title>${title}</title><style>@page{size:A4;margin:12mm}body{margin:0;background:#fff;font-family:${printFont};color:#172033;-webkit-print-color-adjust:exact;print-color-adjust:exact}.sheet{width:100%}</style></head><body><div class="sheet">${element.innerHTML}</div><script>window.onload=function(){window.print();}</script></body></html>`);
+  win.document.write(`<!doctype html><html dir="rtl"><head><title>${escapeHtmlText(title)}</title><style>@page{size:A4;margin:12mm}body{margin:0;background:#fff;font-family:${printFont};color:#172033;-webkit-print-color-adjust:exact;print-color-adjust:exact}.sheet{width:100%}</style></head><body><div class="sheet">${sanitizePrintHtml(element.innerHTML)}</div><script>window.onload=function(){window.print();}</script></body></html>`);
   win.document.close();
 }
 
