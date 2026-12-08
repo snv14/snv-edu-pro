@@ -304,6 +304,12 @@ export const App: React.FC = () => {
   // الطباعة الاحتياطية: A4 بهوامش ثابتة، والختم ورقم الصفحة في الهامش السفلي لكل صفحة
   // (يثبّتها MemoSheet عند حدث beforeprint، فتشمل Ctrl+P أيضًا).
   const printMemoWithBrowser = async () => {
+    try {
+      const { warmMemoPrintStamp } = await import('./utils/memoPrintStyle');
+      await warmMemoPrintStamp(); // صورة الختم جاهزة قبل فتح نافذة الطباعة
+    } catch (warmError) {
+      console.warn('Stamp warm-up failed:', warmError);
+    }
     window.print();
   };
 
@@ -311,7 +317,7 @@ export const App: React.FC = () => {
     try {
       showToast('جاري تجهيز صفحات A4 للطباعة...');
       const { printMemoPages } = await import('./utils/pdfExport');
-      await printMemoPages(currentLesson?.ta3alom || 'مذكرة بيداغوجية');
+      await printMemoPages(currentLesson?.ta3alom || 'مذكرة بيداغوجية', config);
     } catch (error) {
       console.warn('Paged print failed, falling back to browser print:', error);
       await printMemoWithBrowser();

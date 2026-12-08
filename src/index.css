@@ -228,6 +228,24 @@ html[data-hw-enabled="true"] .hw-notebook-scope .memo-diagram-canvas svg tspan {
   .print-document .page-break-after { break-after: page !important; page-break-after: always !important; }
   .print-toolbar, .export-toolbar, .print-controls { display: none !important; }
 
+  /* ختم الأستاذ: لا يُخفى ولا يُبهت ولا يُقص عند الطباعة، ويبقى في مكانه داخل كتلة التوقيعات
+     (التموضع المطلق هنا كان سيكدّس الأختام فوق المحتوى؛ التكرار أسفل كل صفحة يتولاه memoPrintStyle/pdfExport). */
+  .teacher-stamp,
+  .teacher-stamp svg,
+  .teacher-stamp img {
+    visibility: visible !important;
+    opacity: 1 !important;
+    filter: none !important;
+  }
+  .teacher-stamp {
+    overflow: visible !important;
+    break-inside: avoid !important;
+    page-break-inside: avoid !important;
+    flex-shrink: 0 !important;
+  }
+  .teacher-stamp svg { display: block !important; width: 100% !important; height: 100% !important; }
+  .teacher-stamp img { display: block !important; max-width: 100% !important; max-height: 100% !important; object-fit: contain !important; }
+
   /* Header and signatures avoid orphan splits */
   .memo-header,
   .memo-footer {

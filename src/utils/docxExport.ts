@@ -1,3 +1,4 @@
+import { buildTeacherStampSvg, stampColorForLevel } from './teacherStampSvg';
 import {  
   Document, 
   Packer, 
@@ -96,22 +97,6 @@ const svgToPngData = async (svg: string, width = 860, height = 590): Promise<Uin
   }
 };
 
-const buildTeacherStampSvg = (config: MemoConfig, size = 420) => {
-  const name = (config.teacherName || "").replace(/[<>&"]/g, "");
-  const school = (config.schoolName || "").slice(0, 30).replace(/[<>&"]/g, "");
-  const grade = (config.teacherGrade || "أستاذ المادة").replace("للتعليم المتوسط", "").trim().replace(/[<>&"]/g, "");
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 ${size} ${size}">
-    <rect width="100%" height="100%" fill="white"/>
-    <circle cx="210" cy="210" r="170" fill="#eff6ff" fill-opacity=".55" stroke="#1d4ed8" stroke-width="7" stroke-dasharray="12 6"/>
-    <circle cx="210" cy="210" r="132" fill="none" stroke="#1d4ed8" stroke-width="3"/>
-    <text x="210" y="105" text-anchor="middle" font-family="Arial" font-size="25" font-weight="bold" fill="#1e40af">الجمهورية الجزائرية الديمقراطية الشعبية</text>
-    <text x="210" y="150" text-anchor="middle" font-family="Arial" font-size="23" font-weight="bold" fill="#1e40af">وزارة التربية الوطنية</text>
-    <text x="210" y="200" text-anchor="middle" font-family="Arial" font-size="22" font-weight="bold" fill="#1e40af">علوم الطبيعة والحياة</text>
-    <text x="210" y="245" text-anchor="middle" font-family="Arial" font-size="30" font-weight="900" fill="#1e40af">${name}</text>
-    <text x="210" y="285" text-anchor="middle" font-family="Arial" font-size="20" font-weight="bold" fill="#1e40af">${grade}</text>
-    <text x="210" y="320" text-anchor="middle" font-family="Arial" font-size="17" fill="#1e40af">${school}</text>
-  </svg>`;
-};
 
 const THEMES: Record<string, { hex: string, bg: string, text: string, bgSoft: string }> = {
   '1am': { hex: '0284c7', bg: 'e0f2fe', text: '0284c7', bgSoft: 'f0f9ff' },
@@ -286,7 +271,7 @@ export const generateDocx = async (
 
   const teacherStampData = config.teacherStamp?.startsWith("data:image/")
     ? await imageDataUrlToPng(config.teacherStamp)
-    : await svgToPngData(buildTeacherStampSvg(config), 420, 420);
+    : await svgToPngData(buildTeacherStampSvg(config, { color: stampColorForLevel(config.level), width: 420, height: 420, idPrefix: 'docx-stamp' }), 420, 420);
 
   const teacherStampRun = new ImageRun({
     type: "png",
@@ -733,7 +718,7 @@ export const generateDocx = async (
                         })
                       : new Paragraph({
                           alignment: AlignmentType.CENTER,
-                          children: [new ImageRun({ type: "png", data: await svgToPngData(buildTeacherStampSvg(config)), transformation: { width: 110, height: 110 } })]
+                          children: [new ImageRun({ type: "png", data: await svgToPngData(buildTeacherStampSvg(config, { color: stampColorForLevel(config.level), width: 420, height: 420, idPrefix: 'docx-stamp' })), transformation: { width: 110, height: 110 } })]
                         })
                   ]
                 }),

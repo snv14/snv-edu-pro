@@ -1,3 +1,4 @@
+import { buildTeacherStampSvg, stampColorForLevel } from './teacherStampSvg';
 import { 
   Document, 
   Packer, 
@@ -92,21 +93,6 @@ const svgToPngData = async (svg: string, width = 420, height = 420): Promise<Uin
   } finally { URL.revokeObjectURL(url); }
 };
 
-const buildTeacherStampSvg = (config: MemoConfig, size = 420) => {
-  const esc = (v: string) => v.replace(/[<>&"]/g, "");
-  const name = esc(config.teacherName || "");
-  const school = esc((config.schoolName || "").slice(0, 30));
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}">
-    <rect width="100%" height="100%" fill="white"/>
-    <circle cx="210" cy="210" r="170" fill="#eff6ff" fill-opacity=".55" stroke="#1d4ed8" stroke-width="7" stroke-dasharray="12 6"/>
-    <circle cx="210" cy="210" r="132" fill="none" stroke="#1d4ed8" stroke-width="3"/>
-    <text x="210" y="105" text-anchor="middle" font-family="Arial" font-size="25" font-weight="bold" fill="#1e40af">الجمهورية الجزائرية الديمقراطية الشعبية</text>
-    <text x="210" y="150" text-anchor="middle" font-family="Arial" font-size="23" font-weight="bold" fill="#1e40af">وزارة التربية الوطنية</text>
-    <text x="210" y="205" text-anchor="middle" font-family="Arial" font-size="22" font-weight="bold" fill="#1e40af">علوم الطبيعة والحياة</text>
-    <text x="210" y="250" text-anchor="middle" font-family="Arial" font-size="30" font-weight="900" fill="#1e40af">${name}</text>
-    <text x="210" y="292" text-anchor="middle" font-family="Arial" font-size="18" font-weight="bold" fill="#1e40af">${school}</text>
-  </svg>`;
-};
 
 
 interface DistHwContext {
@@ -265,7 +251,7 @@ export const generateDistributionDocx = async (
 
   const teacherStampData = config.teacherStamp?.startsWith("data:image/")
     ? await imageDataUrlToPng(config.teacherStamp)
-    : await svgToPngData(buildTeacherStampSvg(config));
+    : await svgToPngData(buildTeacherStampSvg(config, { color: stampColorForLevel(config.level), width: 420, height: 420, idPrefix: 'docx-stamp' }));
 
   const doc = new Document({
     fonts: embeddedFonts.fonts,

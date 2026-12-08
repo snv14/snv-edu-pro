@@ -1,3 +1,4 @@
+import { buildTeacherStampSvg, stampColorForLevel } from './teacherStampSvg';
 import { 
   Document, 
   Packer, 
@@ -351,24 +352,6 @@ const imageDataUrlToPng = async (dataUrl: string): Promise<Uint8Array> => {
   }
 };
 
-const buildTeacherStampSvg = (config: MemoConfig, size = 420): string => {
-  const name = (config.teacherName || "").replace(/[<>&"]/g, "");
-  const school = (config.schoolName || "").slice(0, 30).replace(/[<>&"]/g, "");
-  const grade = (config.teacherGrade || "أستاذ التعليم المتوسط").replace("للتعليم المتوسط", "").trim().replace(/[<>&"]/g, "");
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 ${size} ${size}">
-    <rect width="100%" height="100%" fill="white"/>
-    <circle cx="210" cy="210" r="185" fill="#eff6ff" fill-opacity=".7" stroke="#1d4ed8" stroke-width="7" stroke-dasharray="14 6"/>
-    <circle cx="210" cy="210" r="148" fill="none" stroke="#1d4ed8" stroke-width="3"/>
-    <text x="210" y="85" text-anchor="middle" font-family="Arial, Tahoma, sans-serif" font-size="21" font-weight="900" fill="#1e40af">الجمهورية الجزائرية الديمقراطية الشعبية</text>
-    <text x="210" y="125" text-anchor="middle" font-family="Arial, Tahoma, sans-serif" font-size="19" font-weight="bold" fill="#0369a1">★ وزارة التربية الوطنية ★</text>
-    <text x="210" y="170" text-anchor="middle" font-family="Arial, Tahoma, sans-serif" font-size="20" font-weight="bold" fill="#0284c7">علوم الطبيعة والحياة</text>
-    <line x1="80" y1="185" x2="340" y2="185" stroke="#1d4ed8" stroke-width="1.5" stroke-dasharray="4 2"/>
-    <text x="210" y="235" text-anchor="middle" font-family="Arial, Tahoma, sans-serif" font-size="28" font-weight="900" fill="#1e3a8a">${name}</text>
-    <text x="210" y="275" text-anchor="middle" font-family="Arial, Tahoma, sans-serif" font-size="20" font-weight="bold" fill="#1d4ed8">${grade}</text>
-    <text x="210" y="315" text-anchor="middle" font-family="Arial, Tahoma, sans-serif" font-size="18" font-weight="bold" fill="#475569">${school}</text>
-    <text x="210" y="350" text-anchor="middle" font-family="Arial, Tahoma, sans-serif" font-size="15" fill="#64748b">تأشيرة الأستاذ(ة) وختمه الرقمي</text>
-  </svg>`;
-};
 
 const svgToPngData = async (svg: string, width = 420, height = 420): Promise<Uint8Array> => {
   if (!svg || !svg.trim()) return FALLBACK_1X1_PNG;
@@ -489,7 +472,7 @@ export const generateLogbookDocx = async (
   const [stampPngBytes, scienceLeftPngBytes, scienceRightPngBytes, cornerLeavesPngBytes] = await Promise.all([
     config.teacherStamp?.startsWith("data:image/")
       ? imageDataUrlToPng(config.teacherStamp)
-      : svgToPngData(buildTeacherStampSvg(config, 220), 220, 220),
+      : svgToPngData(buildTeacherStampSvg(config, { color: stampColorForLevel(config.level), width: 220, height: 220, idPrefix: 'docx-stamp' }), 220, 220),
     svgToPngData(SCIENCE_HEADER_LEFT_SVG, 130, 115),
     svgToPngData(SCIENCE_HEADER_RIGHT_SVG, 130, 115),
     svgToPngData(CORNER_LEAVES_SVG, 65, 65),
