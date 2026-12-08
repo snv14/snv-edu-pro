@@ -4,7 +4,8 @@ import { apiFetch } from './apiClient';
 /**
  * القارئ المحلي الموحّد للمنصة (مذكرة التصحيح، وكيل المستندات، المساعد الذكي، مساحات المعرفة):
  * - النصوص (TXT/MD/CSV/JSON/HTML/RTF): داخل المتصفح.
- * - Word وODT وPowerPoint وExcel وPDF النصي: قارئ خادم المنصة (/api/document/read).
+ * - Word وODT وPowerPoint وExcel: داخل المتصفح أولًا، ثم قارئ خادم المنصة (/api/document/read) احتياطًا.
+ * - PDF النصي: قارئ الخادم، وإن كان مشوّشًا أو لا يوجد خادم (استضافة ثابتة) فـpdf.js داخل المتصفح.
  * - الصور وPDF المصوّر: قارئ بصري (OCR) عربي/فرنسي داخل المتصفح.
  * لا يُرسل أي ملف إلى مزوّد خارجي، وما لا يُقرأ يعود نصًا فارغًا مع ملاحظة صريحة.
  */
@@ -122,7 +123,22 @@ async function readUncached(input: LocalReadInput, onProgress?: (message: string
     }
   }
 
-  // 3) المستندات المكتبية وPDF: قارئ الخادم أولًا
+  // 3) المستندات المكتبية: قراءة داخل المتصفح أولًا (تعمل على الاستضافة الثابتة دون خادم).
+  if (format.kind === 'office' || format.kind === 'doc') {
+    onProgress?.('قراءة المستند داخل المتصفح…');
+    const { readOfficeInBrowser } = await import('./browserOfficeReader');
+    const text = (await readOfficeInBrowser(new Uint8Array(await blob.arrayBuffer()), input.name)).slice(0, MAX_TEXT);
+    if (text.trim()) {
+      return {
+        text,
+        method: 'text',
+        notes: format.kind === 'doc' ? ['قراءة تقريبية لملف Word القديم (.doc)؛ راجع النص قبل الاعتماد.'] : [],
+        needsVision: false,
+      };
+    }
+  }
+
+  // 4) PDF والمستندات التي تعذرت قراءتها في المتصفح: قارئ الخادم
   onProgress?.(format.kind === 'pdf' ? 'قراءة طبقة نص PDF…' : 'قراءة المستند…');
   const dataUrl = input.dataUrl
     ? `data:${mime};base64,${input.dataUrl.slice(input.dataUrl.indexOf(',') + 1)}`
@@ -135,17 +151,18 @@ async function readUncached(input: LocalReadInput, onProgress?: (message: string
     serverError = error instanceof Error ? error.message : 'تعذر قراءة الملف.';
   }
   const serverText = server?.text.trim() || '';
-  const pdfNeedsVisual = format.kind === 'pdf' && (!server || server.needsVision || serverText.length < 120 || server.quality?.flags?.includes('garbled'));
+  const { looksFragmentedText } = await import('./arabicTextRepair');
+  const pdfNeedsVisual = format.kind === 'pdf' && (!server || server.needsVision || serverText.length < 120 || server.quality?.flags?.includes('garbled') || looksFragmentedText(serverText));
 
   if (!pdfNeedsVisual && server) {
     return { text: server.text.slice(0, MAX_TEXT), pages: server.pages, method: 'server', notes: server.notes, needsVision: false };
   }
   if (format.kind !== 'pdf') {
-    if (serverError) throw new Error(serverError);
+    if (serverError) throw new Error(`${serverError} (تعذرت قراءة الملف داخل المتصفح أيضًا؛ احفظه بصيغة DOCX أو PDF ثم أعد المحاولة.)`);
     return { text: '', method: 'none', notes: server?.notes || [], needsVision: false };
   }
 
-  // 4) PDF مصوّر: pdf.js ثم القارئ البصري للصفحات
+  // 5) PDF مصوّر أو مشوّش: pdf.js ثم القارئ البصري للصفحات
   if (!browserCanReadVisually()) {
     return { text: server?.text || '', pages: server?.pages, method: serverText ? 'server' : 'none', notes: server?.notes || [], needsVision: !serverText };
   }

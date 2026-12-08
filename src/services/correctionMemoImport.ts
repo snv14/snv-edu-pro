@@ -2,6 +2,8 @@ import { CorrectionMemoData, INTEGRATION_CRITERIA, examStructure, fillFromPlatfo
 import { LessonMemo, MemoConfig } from '../types';
 import { applyApprovedAnswerMemory, APPROVED_MEMORY_LABEL } from './approvedAnswerStore';
 import { parseOfficialCorrection } from './officialCorrectionParser';
+import { parseTeacherCorrection } from './teacherCorrectionParser';
+import { repairExtractedArabic } from './arabicTextRepair';
 import { getOfficialCurriculumDatabase } from '../data/memos/curriculumDb';
 import type { AgentAnalysis, AgentReadResponse } from './documentAgent';
 import { correctionMimeOf, detectCorrectionFormat, isSupportedCorrectionFormat, textFromLocalFormat } from './correctionFileFormats';
@@ -131,13 +133,12 @@ export function extractDocumentReferences(text: string): string[] {
  * يعتمد على ترويسات التمارين والأسئلة المرقّمة، ويعزل الوضعية (إن وجدت) والوثائق.
  */
 export function parseExamTextLocally(text: string): CorrectionSourceMapping | null {
-  const cleaned = (text || '')
-    .replace(/\r/g, '')
+  const cleaned = repairExtractedArabic(text || '')
     .replace(/[\u0660-\u0669]/g, digit => String('٠١٢٣٤٥٦٧٨٩'.indexOf(digit)))
     .replace(/[\u06F0-\u06F9]/g, digit => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(digit)));
 
   if (!cleaned.trim()) return null;
-  const official = parseOfficialCorrection(cleaned);
+  const official = parseOfficialCorrection(cleaned) || parseTeacherCorrection(cleaned);
   if (official) return official;
 
   // الجزآن حاويتان لا تمرينان؛ لا نحذف ترويسة الوضعية نفسها.
@@ -580,6 +581,21 @@ export async function importCorrectionFile(args: ImportCorrectionArgs): Promise<
       }
     }
   } else {
+    // Word/ODT/PowerPoint/Excel تُقرأ داخل المتصفح أولًا: تعمل حتى على الاستضافة الثابتة بلا خادم.
+    if (format.kind === 'office' || format.kind === 'doc') {
+      onProgress?.('قراءة المستند داخل المتصفح…');
+      const { readOfficeInBrowser } = await import('./browserOfficeReader');
+      const officeText = await readOfficeInBrowser(dataUrlBytes(dataUrl), file.name);
+      if (officeText.trim()) {
+        readVia = 'text';
+        if (format.kind === 'doc') readerNotes.push('قراءة تقريبية لملف Word القديم (.doc)؛ راجع الأسئلة والنقاط قبل الاعتماد.');
+        onProgress?.('تحليل النص المقروء…');
+        mapping = await mapText(officeText);
+        if (!mapping) notice = 'قُرئ المستند لكن لم تظهر تمارين مرقّمة بوضوح. حرّر التمارين يدويًا أو الصق النص.';
+      }
+    }
+  }
+  if (!mapping && format && !viaAgent && (format.kind === 'pdf' || format.kind === 'office' || format.kind === 'doc')) {
     onProgress?.(format.kind === 'pdf' ? 'قراءة طبقة نص PDF…' : 'قراءة المستند على خادم المنصة…');
     const service = await analyzeWithPlatform({
       examType,
@@ -594,6 +610,8 @@ export async function importCorrectionFile(args: ImportCorrectionArgs): Promise<
       const visual = await readPdfVisually();
       mapping = visual.mapping;
       notice = visual.notice;
+    } else if (!mapping && notice && [0, 404, 405, 501, 502, 504].includes(service.status)) {
+      // لا خادم (استضافة ثابتة): نُبقي ملاحظة القارئ المحلي لأنها أدق من «تعذر الاتصال».
     } else if (!mapping) {
       if (service.status === 0) notice = 'تعذر الاتصال بخدمة التحليل. أدخل التمارين يدويًا.';
       else if (service.status === 503) {

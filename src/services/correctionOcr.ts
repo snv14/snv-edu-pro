@@ -6,6 +6,8 @@
  * هذه الوحدة لا تُحمَّل إلا في المتصفح وعند الحاجة (استيراد ديناميكي).
  */
 
+import { pageItemsToText } from './pdfTextLayout';
+
 export type OcrProgress = (message: string) => void;
 
 const OCR_BASE = '/ocr';
@@ -131,7 +133,9 @@ export async function ocrImageFile(file: Blob, onProgress?: OcrProgress): Promis
 type PdfDocument = {
   numPages: number;
   getPage: (index: number) => Promise<any>;
-  destroy: () => Promise<void>;
+  /** pdf.js ≤ 4. منذ pdf.js 5/6 يُغلق المستند عبر loadingTask.destroy(). */
+  destroy?: () => Promise<void>;
+  loadingTask?: { destroy: () => Promise<void> };
 };
 
 async function openPdf(data: ArrayBuffer): Promise<PdfDocument> {
@@ -142,36 +146,14 @@ async function openPdf(data: ArrayBuffer): Promise<PdfDocument> {
   return pdfjs.getDocument({ data: new Uint8Array(data.slice(0)), isEvalSupported: false, useSystemFonts: true }).promise;
 }
 
-const ARABIC = /[\u0600-\u06ff]/;
-
-/** ترتيب عناصر نص الصفحة في أسطر: من الأعلى إلى الأسفل، ومن اليمين لليسار للأسطر العربية. */
-function pageItemsToText(items: Array<{ str: string; transform: number[]; hasEOL?: boolean }>): string {
-  const rows: Array<{ y: number; parts: Array<{ x: number; str: string }> }> = [];
-  for (const item of items) {
-    if (!item?.str) continue;
-    const x = item.transform?.[4] || 0;
-    const y = item.transform?.[5] || 0;
-    let row = rows.find(candidate => Math.abs(candidate.y - y) < 3);
-    if (!row) {
-      row = { y, parts: [] };
-      rows.push(row);
-    }
-    row.parts.push({ x, str: item.str });
+/** إغلاق المستند بأمان مهما كان إصدار pdf.js؛ لا يرمي أبدًا. */
+export async function closePdf(pdf: PdfDocument): Promise<void> {
+  try {
+    if (typeof pdf.loadingTask?.destroy === 'function') await pdf.loadingTask.destroy();
+    else if (typeof pdf.destroy === 'function') await pdf.destroy();
+  } catch {
+    /* الإغلاق لا يجب أن يُفشل قراءة نجحت */
   }
-  rows.sort((a, b) => b.y - a.y);
-  return rows
-    .map(row => {
-      const joined = row.parts.map(part => part.str).join('');
-      const rtl = ARABIC.test(joined);
-      return row.parts
-        .sort((a, b) => (rtl ? b.x - a.x : a.x - b.x))
-        .map(part => part.str)
-        .join(' ')
-        .replace(/\s+/g, ' ')
-        .trim();
-    })
-    .filter(Boolean)
-    .join('\n');
 }
 
 const looksReadable = (text: string): boolean => {
@@ -247,6 +229,7 @@ export async function readPdfInBrowser(file: Blob, onProgress?: OcrProgress): Pr
     });
     return { ...result, pages: pageCount };
   } finally {
-    await pdf.destroy().catch(() => undefined);
+    // pdf.js 6 حذف PDFDocumentProxy.destroy؛ استدعاؤها كان يرمي TypeError فيُفشل قراءة كل PDF في المتصفح.
+    await closePdf(pdf);
   }
 }
