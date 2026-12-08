@@ -6,7 +6,6 @@ import { Buffer } from 'node:buffer';
 import fs from 'node:fs';
 import { buildGeminiSystemPrompt } from '../services/geminiPrompts';
 import { generateTextWithGateway, getAIProviderStatus, NoConfiguredAIProviderError } from './aiGateway';
-import { extractDocxText } from './attachmentText';
 import { sourcePriorityOf } from '../services/aiSourcePriority';
 import {
   buildKnowledgeContext,
@@ -207,7 +206,23 @@ apiApp.post('/api/gemini/smart-assistant', validateBody(schemas.smartAssistant),
         return res.status(400).json({ error: 'صيغة .doc القديمة غير مدعومة؛ احفظ الملف بصيغة .docx أو PDF.' });
       }
       if (isDocx) {
-        const text = extractDocxText(dataUrl.slice(prefix.length));
+        // فك ضغط DOCX وتحويل XML (حتى 16MB) يتم في Worker معزول بحد زمني وذاكرة،
+        // لا في خيط الخادم الرئيسي: ملف صغير مضغوط قد يجمّد الخادم لكل المستخدمين ثوانيَ.
+        let text = '';
+        try {
+          const parsed = await readDocumentIsolated({
+            buffer: Buffer.from(dataUrl.slice(prefix.length), 'base64'),
+            // الاسم والنوع ثابتان لضمان مسار DOCX نفسه كما في السابق مهما كان امتداد اسم الملف.
+            name: 'assistant-attachment.docx',
+            mime: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+          });
+          text = parsed.text;
+        } catch (error) {
+          if (error instanceof DocumentParseError && error.status === 503) {
+            return res.status(503).json({ error: error.message });
+          }
+          // ملف تالف أو تجاوز الحدود: نفس رسالة التعذر السابقة.
+        }
         if (!text.trim()) {
           return res.status(400).json({ error: 'تعذر قراءة نص ملف Word. تأكد أنه ملف .docx سليم أو حوّله إلى PDF.' });
         }

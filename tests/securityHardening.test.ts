@@ -204,3 +204,55 @@ test('القراءة المعزولة في Worker تعمل وتعيد النص',
   const result = await readDocumentIsolated({ buffer: Buffer.from('نص تجريبي للوثيقة'), name: 'a.txt', mime: 'text/plain' });
   assert.match(result.text, /نص تجريبي/);
 });
+
+test('مرفق DOCX في المساعد الذكي يُقرأ في Worker دون تجميد خيط الخادم', async () => {
+  const originalFetch = globalThis.fetch;
+  const keys = ['AI_PROVIDER', 'AI_PROVIDER_FALLBACKS', 'OPENAI_API_KEY', 'OPENAI_BASE_URL', 'GEMINI_API_KEY', 'GOOGLE_API_KEY', 'ANTHROPIC_API_KEY', 'HF_TOKEN', 'NOTEBOOKLM_BRIDGE_URL'];
+  const previous = new Map(keys.map(key => [key, process.env[key]]));
+  for (const key of keys) delete process.env[key];
+  process.env.AI_PROVIDER = 'openai';
+  process.env.AI_PROVIDER_FALLBACKS = 'openai';
+  process.env.OPENAI_API_KEY = 'test-only';
+  process.env.OPENAI_BASE_URL = 'https://provider.example/chat';
+  let prompt = '';
+  globalThis.fetch = (async (input: any, init: any) => {
+    if (String(input) === process.env.OPENAI_BASE_URL) {
+      prompt = JSON.parse(init.body).messages.map((message: { content: string }) => message.content).join('\n');
+      return new Response(JSON.stringify({ choices: [{ message: { content: 'تمت القراءة.' } }] }));
+    }
+    return originalFetch(input, init);
+  }) as typeof fetch;
+  // ~16MB من XML تُضغط إلى بضع عشرات KB: فكها وتحويلها كان يجمّد الخيط الرئيسي ثوانيَ.
+  const unit = '<w:p><w:r><w:t>&#1575;</w:t></w:r><w:tab/></w:p>';
+  const head = '<w:p><w:r><w:t>عبارة-مميزة-للاختبار</w:t></w:r></w:p>';
+  const xml = Buffer.from(head + unit.repeat(Math.floor((16 * 1024 * 1024 - 1024) / unit.length)));
+  const docx = zipWithEntry('word/document.xml', xml);
+  assert.ok(docx.length < 200_000);
+  const mime = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+  const { base, close } = await listen(apiApp);
+  let maxGap = 0;
+  let last = Date.now();
+  const ticker = setInterval(() => { const now = Date.now(); maxGap = Math.max(maxGap, now - last); last = now; }, 10);
+  try {
+    const response = await originalFetch(`${base}/api/gemini/smart-assistant`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      // أربعة مرفقات (الحد الأقصى): كانت تُعالج دفعة واحدة متزامنة فيتراكم التجميد.
+      body: JSON.stringify({ question: 'لخص الملف', attachments: [1, 2, 3, 4].map(index => ({ name: `درس-${index}.docx`, mimeType: mime, dataUrl: `data:${mime};base64,${docx.toString('base64')}` })) }),
+    });
+    assert.equal(response.status, 200);
+    assert.match(prompt, /عبارة-مميزة-للاختبار/);
+    assert.ok(maxGap < 2_000, `event loop blocked for ${maxGap}ms`);
+
+    const broken = await originalFetch(`${base}/api/gemini/smart-assistant`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ question: 'لخص الملف', attachments: [{ name: 'تالف.docx', mimeType: mime, dataUrl: `data:${mime};base64,${Buffer.from('ليس ملفاً مضغوطاً').toString('base64')}` }] }),
+    });
+    assert.equal(broken.status, 400);
+    assert.match((await broken.json()).error, /تعذر قراءة نص ملف Word/);
+  } finally {
+    clearInterval(ticker);
+    await close();
+    globalThis.fetch = originalFetch;
+    for (const [key, value] of previous) { if (value === undefined) delete process.env[key]; else process.env[key] = value; }
+  }
+});
