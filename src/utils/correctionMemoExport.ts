@@ -1,3 +1,4 @@
+import { buildDocxTextRuns } from './docxTextRuns';
 import { Document, Packer, Paragraph, TextRun, AlignmentType, PageOrientation, Table, TableRow, TableCell, WidthType, BorderStyle, ShadingType, LineRuleType } from 'docx';
 import type { CorrectionMemoData } from '../services/correctionMemoModel';
 import { criterionTotal, exerciseTotal, formatPoints, hasSituationSection, integrationTotal, ITQAN_INDICATOR_TEXT, levelLabel, part1Total, toNumber } from '../services/correctionMemoModel';
@@ -13,7 +14,6 @@ import { safeHtml2Canvas, sanitizeOklchForHtml2Canvas } from './html2canvasSanit
 import { MemoConfig } from '../types';
 import {
   applyHandwritingCssVars,
-  buildDocxTextRuns,
   getDocxLineSpacing,
   getEffectiveExportFontFamily,
   isHandwritingActiveFor,

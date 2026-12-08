@@ -1,4 +1,4 @@
-import { CharacterSet } from 'docx';
+import type { CharacterSet } from 'docx';
 import {
   HANDWRITING_FONTS,
   isHandwritingActiveFor,
@@ -92,6 +92,9 @@ export interface DocxEmbeddedFontEntry {
   bold?: Buffer;
   characterSet: (typeof CharacterSet)[keyof typeof CharacterSet];
 }
+
+/** قيمة CharacterSet.ARABIC في docx ("B2")؛ نصّية حتى لا يُستورد docx في الحزمة الأولية، والنوع يضمن صحتها. */
+const ARABIC_CHARACTER_SET: DocxEmbeddedFontEntry['characterSet'] = 'B2';
 
 export interface DocxFontAttrs {
   ascii: string;
@@ -353,7 +356,7 @@ export async function prepareDocxFonts(
           name: spec.familyName,
           data: regularBuf,
           bold: boldBuf,
-          characterSet: CharacterSet.ARABIC,
+          characterSet: ARABIC_CHARACTER_SET,
         },
       ],
       regularEmbedded: true,

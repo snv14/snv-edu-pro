@@ -1,3 +1,4 @@
+import { buildDocxTextRuns } from "./docxTextRuns";
 import { buildTeacherStampSvg, stampColorForLevel } from './teacherStampSvg';
 import {  
   Document, 
@@ -17,7 +18,6 @@ import {
   Footer, PageNumber , ImageRun } from "docx";
 import { LessonMemo, MemoConfig, Activity } from "../types";
 import {
-  buildDocxTextRuns,
   getDocxLineSpacing,
   isHandwritingActiveFor,
   loadHandwritingSettings,
