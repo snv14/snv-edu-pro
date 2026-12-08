@@ -9,6 +9,7 @@ import {
 } from '../services/handwritingStyle';
 import { HandwrittenText } from './HandwrittenText';
 import { sanitizeSvg } from '../utils/sanitizeHtml';
+import { installMemoPrintStyle } from '../utils/memoPrintStyle';
 
 interface MemoSheetProps {
   lesson: LessonMemo | null;
@@ -158,6 +159,30 @@ export const MemoSheet: React.FC<MemoSheetProps> = ({
   const activeFontFamily = hwActive
     ? (HANDWRITING_FONTS[hwStyle.fontId] || HANDWRITING_FONTS.playpen).cssFamily
     : HANDWRITING_FONTS.cairo.cssFamily;
+
+  // طباعة المتصفح (Ctrl+P أو الطباعة الاحتياطية): A4 بهوامش ثابتة + الختم ورقم الصفحة في هامش كل صفحة.
+  React.useEffect(() => {
+    if (!lesson || typeof window === 'undefined') return undefined;
+    let removeStyle: (() => void) | null = null;
+    const before = () => {
+      try {
+        removeStyle = installMemoPrintStyle();
+      } catch (error) {
+        console.warn('Memo print style unavailable:', error);
+      }
+    };
+    const after = () => {
+      removeStyle?.();
+      removeStyle = null;
+    };
+    window.addEventListener('beforeprint', before);
+    window.addEventListener('afterprint', after);
+    return () => {
+      window.removeEventListener('beforeprint', before);
+      window.removeEventListener('afterprint', after);
+      after();
+    };
+  }, [lesson]);
 
   if (!lesson) {
     return (
@@ -980,7 +1005,8 @@ export const MemoSheet: React.FC<MemoSheetProps> = ({
             </div>
           </div>
 
-          <div className="mr-2">
+          {/* data-memo-stamp: مصدر الختم المصغّر الذي يتكرر أسفل يمين كل صفحة عند التصدير والطباعة. */}
+          <div className="mr-2" data-memo-stamp="true">
             <TeacherOfficialStamp
               config={config}
               size="sm"

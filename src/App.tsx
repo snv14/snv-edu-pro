@@ -299,8 +299,23 @@ export const App: React.FC = () => {
   };
 
   // 8. طباعة مباشرة عبر المتصفح
-  const handleDirectPrint = () => {
+  // الطباعة تستعمل صفحات A4 نفسها المولّدة لملف PDF (الختم في كل صفحة، دون قص أو فيض)،
+  // وتعود إلى طباعة المتصفح العادية إذا تعذر الرسم.
+  // الطباعة الاحتياطية: A4 بهوامش ثابتة، والختم ورقم الصفحة في الهامش السفلي لكل صفحة
+  // (يثبّتها MemoSheet عند حدث beforeprint، فتشمل Ctrl+P أيضًا).
+  const printMemoWithBrowser = async () => {
     window.print();
+  };
+
+  const handleDirectPrint = async () => {
+    try {
+      showToast('جاري تجهيز صفحات A4 للطباعة...');
+      const { printMemoPages } = await import('./utils/pdfExport');
+      await printMemoPages(currentLesson?.ta3alom || 'مذكرة بيداغوجية');
+    } catch (error) {
+      console.warn('Paged print failed, falling back to browser print:', error);
+      await printMemoWithBrowser();
+    }
   };
 
   // 9. Export as real PDF file (with graceful print fallback)
@@ -319,7 +334,7 @@ export const App: React.FC = () => {
       console.warn('PDF export error, offering browser print:', error);
       showToast('⚠️ تعذر التحميل المباشر. جاري فتح نافذة الطباعة كبديل...');
       try {
-        window.print();
+        await printMemoWithBrowser();
       } catch (printErr) {
         showToast('❌ تعذر إنشاء PDF أو فتح الطباعة');
       }

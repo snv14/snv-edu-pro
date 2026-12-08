@@ -113,6 +113,14 @@ html[data-hw-enabled="true"] .hw-notebook-scope .memo-diagram-canvas svg tspan {
   .print-orientation-landscape {
     page: landscape-print;
   }
+  /* المذكرة البيداغوجية (طباعة المتصفح الاحتياطية): A4 عمودي بهوامش ثابتة دائمًا. */
+  @page memo-a4 {
+    size: A4 portrait;
+    margin: 10mm 10mm 12mm 10mm;
+  }
+  #memo-paper {
+    page: memo-a4;
+  }
 
   html, body {
     background: #ffffff !important;
