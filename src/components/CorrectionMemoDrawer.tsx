@@ -2,7 +2,7 @@ import type { AssessmentStore } from '../assessment/assessmentStore';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle, CheckCircle2, FileDown, FileUp, Loader2, Printer, RotateCcw,
-  Sparkles, X, ClipboardPaste, BarChart3,
+  Sparkles, X, ClipboardPaste, BarChart3, GraduationCap,
 } from 'lucide-react';
 import { LessonMemo, MemoConfig } from '../types';
 import {
@@ -20,6 +20,7 @@ import { CorrectionMemoSheet } from './CorrectionMemoSheet';
 import { CorrectionImportRecovery, RecoveryPreset, RecoveryStatus, RecoverySummary } from './CorrectionImportRecovery';
 import { DocxFontFallbackModal, useDocxFontFallbackDialog } from './DocxFontFallbackModal';
 import { DocxFontEmbedError } from '../utils/docxFontEmbed';
+import { CorrectionTutorPanel } from './CorrectionTutorPanel';
 
 export interface CorrectionMeta {
   field: string;
@@ -125,6 +126,7 @@ export const CorrectionMemoDrawer: React.FC<{
   const [pointSuggestion, setPointSuggestion] = useState<PointSuggestion | null>(null);
   const [recovery, setRecovery] = useState<RecoveryState | null>(null);
   const [pasteOpen, setPasteOpen] = useState(false);
+  const [tutorOpen, setTutorOpen] = useState(false);
   const [pastedText, setPastedText] = useState('');
   const sheetRef = useRef<HTMLDivElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -501,6 +503,9 @@ export const CorrectionMemoDrawer: React.FC<{
               {busy === 'matching' ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Sparkles className="w-3.5 h-3.5" />}
               الإجابة النموذجية والتنقيط
             </button>
+            <button type="button" onClick={() => setTutorOpen(true)} title="أستاذ افتراضي يراجع التصحيح مع التلميذ سؤالًا بسؤال" className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-[11.5px] font-black">
+              <GraduationCap className="w-3.5 h-3.5" /> مراجعة التصحيح مع التلميذ
+            </button>
             <span className="flex-1" />
             <button type="button" onClick={() => printRef.current && printCorrectionMemo(printRef.current, data.title)} className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#152344] text-white text-[11.5px] font-black">
               <Printer className="w-3.5 h-3.5" /> طباعة
@@ -655,6 +660,7 @@ export const CorrectionMemoDrawer: React.FC<{
           />
         )}
       </aside>
+      {tutorOpen && <CorrectionTutorPanel data={data} onClose={() => setTutorOpen(false)} />}
       <DocxFontFallbackModal
         error={pendingWordFontError}
         onConfirmFallback={confirmWordFallback}

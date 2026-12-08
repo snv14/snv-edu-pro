@@ -1,6 +1,7 @@
 import { inflateRawSync, inflateSync } from 'node:zlib';
 import { extractDocxText, extractLegacyDocText, extractOpenDocumentText, extractPptxText, extractXlsxText } from './attachmentText';
 import { decodeTextBytes, detectCorrectionFormat, htmlToText, textFromLocalFormat } from '../services/correctionFileFormats';
+import { looksFragmentedText, repairExtractedArabic } from '../services/arabicTextRepair';
 
 /**
  * قارئ المستندات المحلي للوكيل:
@@ -520,7 +521,8 @@ export function measureText(text: string): DocumentQuality {
   const replacement = (text.match(/[\uFFFD]/g) || []).length;
   const flags: string[] = [];
   if (chars < 20) flags.push('empty');
-  if (chars >= 20 && letters / Math.max(1, chars) < 0.35) flags.push('garbled');
+  // نص مقطّع (حرف أو حرفان في كل سطر) من خطوط Word العربية بلا ترتيب صحيح يُعد مشوّشًا أيضًا.
+  if (chars >= 20 && (letters / Math.max(1, chars) < 0.35 || looksFragmentedText(text))) flags.push('garbled');
   if (replacement > chars * 0.02) flags.push('broken-encoding');
   const score = Math.max(0, Math.min(100, Math.round((letters / Math.max(1, chars)) * 100 - flags.length * 20)));
   return {
@@ -539,14 +541,17 @@ export function readDocument(input: { buffer: Buffer; name: string; mime?: strin
   const base = { format, chars: 0, quality: measureText(''), needsVision: false, notes: [] as string[] };
 
   if (format === 'pdf') {
-    const { text, pages } = extractPdfText(input.buffer);
+    const extracted = extractPdfText(input.buffer);
+    const pages = extracted.pages;
+    const text = looksFragmentedText(extracted.text) ? extracted.text : repairExtractedArabic(extracted.text);
     const quality = measureText(text);
     const notes: string[] = [];
     const thin = text.trim().length < 120;
     if (!text.trim() || thin) notes.push('لا توجد طبقة نص كافية في هذا PDF (ورق مصوَّر أو خطوط بلا خريطة)؛ يحتاج قراءة بصرية أو إدخال النص يدويًا.');
     else if (quality.flags.includes('garbled')) notes.push('النص المستخرج مشوّش؛ غالبًا خطوط بلا خريطة ToUnicode. أعد تصدير PDF من Word أو استعمل OCR.');
     if (quality.flags.includes('broken-encoding')) notes.push('توجد أحرف تالفة في الاستخراج؛ راجع النص قبل الاعتماد.');
-    return { ...base, text: text.slice(0, MAX_TEXT), chars: text.length, pages, quality, needsVision: thin, notes };
+    // نص مشوّش لا يُعتمد: المتصفح يعيد القراءة بـpdf.js أو القارئ البصري.
+    return { ...base, text: text.slice(0, MAX_TEXT), chars: text.length, pages, quality, needsVision: thin || quality.flags.includes('garbled'), notes };
   }
 
   if (format === 'docx') {
