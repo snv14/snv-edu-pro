@@ -8,4 +8,6 @@ test('correction memo toolbar no longer exposes the lesson-file builder', () => 
   assert.match(source, /استيراد الورقة/);
   assert.match(source, /لصق النص/);
   assert.match(source, /الإجابة النموذجية والتنقيط/);
+  assert.doesNotMatch(source, /TEMPLATE_CHOICES|الاختبارات والنتائج/);
+  assert.match(source, /قالب جديد/);
 });

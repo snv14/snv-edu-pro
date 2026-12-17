@@ -2,11 +2,11 @@ import type { AssessmentStore } from '../assessment/assessmentStore';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle, CheckCircle2, FileDown, FileUp, Loader2, Printer, RotateCcw,
-  Sparkles, X, ClipboardPaste, BarChart3, GraduationCap,
+  Sparkles, X, ClipboardPaste, GraduationCap,
 } from 'lucide-react';
 import { LessonMemo, MemoConfig } from '../types';
 import {
-  CorrectionMemoData, MemoFieldSource, applyExamStructure, createDefaultCorrectionMemo, examStructure, fillFromPlatform,
+  CorrectionMemoData, MemoFieldSource, createDefaultCorrectionMemo, fillFromPlatform,
   normalizeCorrectionMemo, overallTotal, validateCorrectionMemo,
 } from '../services/correctionMemoModel';
 import {
@@ -94,13 +94,6 @@ const deepClone = <T,>(value: T): T => {
   return JSON.parse(JSON.stringify(value)) as T;
 };
 
-/** قالبان فقط كما في النموذج الرسمي: الاختبار (تمرينان + وضعية إدماجية) والفرض (تمرينان أو ثلاثة). */
-const TEMPLATE_CHOICES: Array<{ id: string; examType: 'فرض' | 'اختبار'; count: 2 | 3; label: string; hint: string }> = [
-  { id: 'exam', examType: 'اختبار', count: 2, label: 'اختبار', hint: '6 + 6 + وضعية 8' },
-  { id: 'devoir-2', examType: 'فرض', count: 2, label: 'فرض بتمرينين', hint: '10 + 10' },
-  { id: 'devoir-3', examType: 'فرض', count: 3, label: 'فرض بثلاثة تمارين', hint: '7 + 7 + 6' },
-];
-
 const toolButton = 'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white border border-blue-200 text-[#152344] hover:bg-[#eff6fe] text-[11.5px] font-black disabled:opacity-50';
 
 export const CorrectionMemoDrawer: React.FC<{
@@ -112,9 +105,7 @@ export const CorrectionMemoDrawer: React.FC<{
   assessmentStore?: AssessmentStore;
   /** «page»: قسم مذكرة التصحيح داخل المنصة (بجانب الشريط الأزرق)، «drawer»: نافذة جانبية فوق الصفحة. */
   variant?: 'drawer' | 'page';
-  /** رابط اختياري لمساحة الاختبارات والنتائج. */
-  onOpenResults?: () => void;
-}> = ({ isOpen, onClose, currentLesson, curriculumLessons = [], config, assessmentStore, variant = 'drawer', onOpenResults }) => {
+}> = ({ isOpen, onClose, currentLesson, curriculumLessons = [], config, assessmentStore, variant = 'drawer' }) => {
   const [data, setData] = useState<CorrectionMemoData>(() => loadStored());
   const [filledFromPlatform, setFilledFromPlatform] = useState<string[]>([]);
   const [skippedFromPlatform, setSkippedFromPlatform] = useState<string[]>([]);
@@ -168,17 +159,6 @@ export const CorrectionMemoDrawer: React.FC<{
     });
   }, []);
 
-  const changeExamType = (examType: 'فرض' | 'اختبار') => {
-    if (examType === data.examType) return;
-    const count = data.exercises.filter(exercise => exercise.part === 1).length;
-    setData(applyExamStructure(data, examType, count));
-    setLocalResult(null);
-    setPointSuggestion(null);
-    setNotice(examType === 'فرض'
-      ? 'تحوّلت الورقة إلى فرض: تمارين فقط بلا وضعية إدماجية، والمجموع من 20.'
-      : 'تحوّلت الورقة إلى اختبار: تمرينان (6+6) ووضعية إدماجية من 8 نقاط.');
-  };
-
   const proposePoints = () => {
     setPointSuggestion(buildPointSuggestion(data));
     setNotice('اقتراح تنقيط متوازن جاهز للمراجعة. لم يُطبّق بعد؛ راجع التوزيع ثم اختر «تطبيق التنقيط».');
@@ -191,24 +171,6 @@ export const CorrectionMemoDrawer: React.FC<{
     setData(synced.data);
     setPointSuggestion(null);
     setNotice(`طُبّق التنقيط المقترح على ${applied.applied} خانة فارغة${synced.updated ? `، ووُزّعت نقاط ${synced.updated} سؤالًا على عناصر الإجابة` : ''}. ما كتبته يدويًا لم يُستبدل.`);
-  };
-
-  /** اختيار القالب: اختبار، أو فرض بتمرينين/ثلاثة. */
-  const chooseTemplate = (examType: 'فرض' | 'اختبار', count: 2 | 3) => {
-    if (examType !== data.examType) changeExamType(examType);
-    if (examType === 'فرض') {
-      const current = data.exercises.filter(exercise => exercise.part === 1).length;
-      if (data.examType !== 'فرض' || current !== count) {
-        const next = applyExamStructure(data, 'فرض', count);
-        setData(next);
-        setLocalResult(null);
-        setPointSuggestion(null);
-        const updated = next.exercises.filter(exercise => exercise.part === 1).length;
-        setNotice(updated === count
-          ? `قالب الفرض: ${count === 3 ? 'ثلاثة تمارين' : 'تمرينان'} بتوزيع ${examStructure('فرض', count).exercisePoints.join(' + ')} = 20 نقطة.`
-          : 'بقي التمرين الزائد لأن به محتوى؛ احذف أسئلته من الورقة ثم أعد الاختيار.');
-      }
-    }
   };
 
   /** زر واحد: تعبئة بيانات المنصة والمناهج، ثم اقتراح الإجابة النموذجية والتنقيط للمراجعة. */
@@ -443,42 +405,11 @@ export const CorrectionMemoDrawer: React.FC<{
             </div>
           </div>
           <div className="flex items-center gap-1.5 shrink-0">
-            {onOpenResults && (
-              <button type="button" onClick={onOpenResults} className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-white/15 hover:bg-white/25 text-[11px] font-black">
-                <BarChart3 className="w-3.5 h-3.5" /> الاختبارات والنتائج
-              </button>
-            )}
             <button type="button" onClick={onClose} aria-label="إغلاق" className="p-1.5 rounded-lg hover:bg-white/15"><X className="w-5 h-5" /></button>
           </div>
         </header>
 
         <div className="cm-toolbar p-3 space-y-2">
-          <div className="flex flex-wrap items-center gap-1.5 bg-white rounded-2xl border border-blue-100 p-2">
-            <span className="text-[11px] font-black text-slate-500 px-1">القالب</span>
-            {TEMPLATE_CHOICES.map(choice => {
-              const active = data.examType === choice.examType && (choice.examType === 'اختبار' || data.exercises.filter(exercise => exercise.part === 1).length === choice.count);
-              return (
-                <button
-                  key={choice.id}
-                  type="button"
-                  onClick={() => chooseTemplate(choice.examType, choice.count)}
-                  aria-pressed={active}
-                  title={choice.hint}
-                  className={`px-3 py-1.5 rounded-xl text-[11.5px] font-black border transition ${active
-                    ? 'bg-[#1f6fc9] text-white border-[#1f6fc9]'
-                    : 'bg-white text-[#152344] border-blue-200 hover:bg-[#eff6fe]'}`}
-                >
-                  {choice.label}
-                  <span className={`ms-1.5 text-[10px] font-bold ${active ? 'text-white/80' : 'text-slate-400'}`}>{choice.hint}</span>
-                </button>
-              );
-            })}
-            <span className="flex-1" />
-            <button type="button" onClick={resetAll} title="قالب فارغ جديد" className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-slate-500 hover:bg-slate-100 text-[11px] font-black">
-              <RotateCcw className="w-3.5 h-3.5" /> قالب جديد
-            </button>
-          </div>
-
           <div className="flex flex-wrap items-center gap-1.5 bg-white rounded-2xl border border-blue-100 p-2">
             <button type="button" onClick={() => fileRef.current?.click()} disabled={busy !== null} className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#1f6fc9] hover:bg-[#1a5aa8] text-white text-[11.5px] font-black disabled:opacity-50">
               {busy === 'import' ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <FileUp className="w-3.5 h-3.5" />}
@@ -505,6 +436,9 @@ export const CorrectionMemoDrawer: React.FC<{
             </button>
             <button type="button" onClick={() => setTutorOpen(true)} title="أستاذ افتراضي يراجع التصحيح مع التلميذ سؤالًا بسؤال" className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-[11.5px] font-black">
               <GraduationCap className="w-3.5 h-3.5" /> مراجعة التصحيح مع التلميذ
+            </button>
+            <button type="button" onClick={resetAll} title="قالب فارغ جديد" className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-slate-500 hover:bg-slate-100 text-[11px] font-black">
+              <RotateCcw className="w-3.5 h-3.5" /> قالب جديد
             </button>
             <span className="flex-1" />
             <button type="button" onClick={() => printRef.current && printCorrectionMemo(printRef.current, data.title)} className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#152344] text-white text-[11.5px] font-black">

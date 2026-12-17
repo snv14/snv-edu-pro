@@ -1229,7 +1229,6 @@ export const App: React.FC = () => {
             curriculumLessons={curriculumLessons}
             config={config}
             onClose={() => setActiveSection(assessmentLesson?.level || 'home')}
-            onOpenResults={() => setAssessmentView('hub')}
           />
         </Suspense>
       )}
