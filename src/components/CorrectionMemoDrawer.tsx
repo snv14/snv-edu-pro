@@ -1,8 +1,8 @@
 import type { AssessmentStore } from '../assessment/assessmentStore';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  AlertTriangle, CheckCircle2, FileDown, FileUp, Loader2, Printer, RotateCcw,
-  Sparkles, X, ClipboardPaste, GraduationCap,
+  AlertTriangle, BookOpen, CheckCircle2, FileDown, FileUp, GraduationCap, Library, Loader2, Printer, RotateCcw,
+  Sparkles, Trash2, X, ClipboardPaste,
 } from 'lucide-react';
 import { LessonMemo, MemoConfig } from '../types';
 import {
@@ -21,6 +21,16 @@ import { CorrectionImportRecovery, RecoveryPreset, RecoveryStatus, RecoverySumma
 import { DocxFontFallbackModal, useDocxFontFallbackDialog } from './DocxFontFallbackModal';
 import { DocxFontEmbedError } from '../utils/docxFontEmbed';
 import { CorrectionTutorPanel } from './CorrectionTutorPanel';
+import { readWithLocalReader } from '../services/localReader';
+import {
+  BUILT_IN_CORRECTION_MEMO_REFERENCE,
+  CORRECTION_MEMO_METHOD_TOPICS,
+  correctionMemoMethodologyChecklist,
+  learnCorrectionMemoReference,
+  referenceTopicLabels,
+  type CorrectionMemoReference,
+} from '../services/correctionMemoMethodology';
+import { deleteCorrectionMemoReference, listCorrectionMemoReferences } from '../services/correctionMemoReferenceLibrary';
 
 export interface CorrectionMeta {
   field: string;
@@ -119,8 +129,13 @@ export const CorrectionMemoDrawer: React.FC<{
   const [pasteOpen, setPasteOpen] = useState(false);
   const [tutorOpen, setTutorOpen] = useState(false);
   const [pastedText, setPastedText] = useState('');
+  const [referenceLibraryOpen, setReferenceLibraryOpen] = useState(false);
+  const [referenceBusy, setReferenceBusy] = useState(false);
+  const [referenceProgress, setReferenceProgress] = useState('');
+  const [referenceDocs, setReferenceDocs] = useState<CorrectionMemoReference[]>([]);
   const sheetRef = useRef<HTMLDivElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
+  const referenceFileRef = useRef<HTMLInputElement>(null);
   const printRef = useRef<HTMLDivElement>(null);
   const [savedAt, setSavedAt] = useState<string>('');
   const {
@@ -147,7 +162,19 @@ export const CorrectionMemoDrawer: React.FC<{
     setSavedAt(new Date().toLocaleTimeString('ar-DZ', { hour: '2-digit', minute: '2-digit' }));
   }, [data, isOpen]);
 
+  useEffect(() => {
+    if (!isOpen) return;
+    let cancelled = false;
+    void listCorrectionMemoReferences().then(references => {
+      if (!cancelled) setReferenceDocs(references);
+    }).catch(() => {
+      if (!cancelled) setReferenceDocs([]);
+    });
+    return () => { cancelled = true; };
+  }, [isOpen]);
+
   const warnings = useMemo(() => validateCorrectionMemo(data), [data]);
+  const methodologyChecklist = useMemo(() => correctionMemoMethodologyChecklist(data), [data]);
   const total = useMemo(() => overallTotal(data), [data]);
 
   const mutate = useCallback((updater: (draft: CorrectionMemoData) => void) => {
@@ -349,6 +376,55 @@ export const CorrectionMemoDrawer: React.FC<{
     setError('');
   };
 
+  const handleReferenceUpload = async (file: File) => {
+    if (!/\.(pdf|docx)$/i.test(file.name)) {
+      setError('المكتبة المرجعية تقبل ملفات PDF وWord بصيغة DOCX فقط.');
+      return;
+    }
+    if (file.size > 15 * 1024 * 1024) {
+      setError('حجم النموذج المرجعي أكبر من 15 ميغابايت؛ قلّصه ثم أعد رفعه.');
+      return;
+    }
+    setReferenceBusy(true);
+    setReferenceProgress('قراءة النموذج المرجعي…');
+    setError('');
+    try {
+      const extracted = await readWithLocalReader({ name: file.name, mimeType: file.type, blob: file }, setReferenceProgress);
+      if (!extracted.text.trim()) {
+        throw new Error(extracted.notes[0] || 'تعذر استخراج نص من الملف. جرّب PDF نصيًا أو Word DOCX.');
+      }
+      const existingIds = new Set((await listCorrectionMemoReferences()).map(reference => reference.id));
+      const saved = await learnCorrectionMemoReference({
+        name: file.name,
+        text: extracted.text,
+        pageCount: extracted.pages,
+        extractionMethod: extracted.method,
+        notes: [
+          ...extracted.notes,
+          ...(extracted.text.length >= 120_000 ? ['بلغ النص المستخرج حد القراءة الحالي؛ قد لا يشمل آخر صفحات الملف.'] : []),
+        ],
+      });
+      setReferenceDocs(await listCorrectionMemoReferences());
+      setNotice(`${existingIds.has(saved.id) ? 'هذا النموذج موجود مسبقًا؛ لم تُنشأ نسخة مكررة.' : `أُضيف النموذج «${file.name}» إلى مكتبة المراجع المنهجية.`} حُفظ النص المستخرج وعناوينه المنهجية للاستفادة من الطريقة دون نقل إجابات أو نتائج قديمة.`);
+      setReferenceProgress('');
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'تعذر حفظ النموذج المرجعي.');
+    } finally {
+      setReferenceBusy(false);
+    }
+  };
+
+  const handleDeleteReference = async (reference: CorrectionMemoReference) => {
+    if (typeof window !== 'undefined' && !window.confirm(`حذف النموذج المرجعي «${reference.title}»؟`)) return;
+    try {
+      await deleteCorrectionMemoReference(reference.id);
+      setReferenceDocs(await listCorrectionMemoReferences());
+      setNotice(`حُذف النموذج المرجعي «${reference.title}».`);
+    } catch {
+      setError('تعذر حذف النموذج من مكتبة المراجع.');
+    }
+  };
+
   const handleExportWord = async () => {
     setError('');
     try {
@@ -429,6 +505,9 @@ export const CorrectionMemoDrawer: React.FC<{
             <button type="button" onClick={() => setPasteOpen(open => !open)} disabled={busy !== null} aria-expanded={pasteOpen} className={toolButton}>
               <ClipboardPaste className="w-3.5 h-3.5" /> لصق النص
             </button>
+            <button type="button" onClick={() => setReferenceLibraryOpen(open => !open)} aria-expanded={referenceLibraryOpen} className={toolButton}>
+              <Library className="w-3.5 h-3.5" /> مكتبة النماذج ({referenceDocs.length})
+            </button>
             <span className="w-px h-5 bg-blue-100 mx-1" />
             <button type="button" onClick={() => void fillAnswersAndPoints()} disabled={busy !== null} className={toolButton}>
               {busy === 'matching' ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Sparkles className="w-3.5 h-3.5" />}
@@ -467,6 +546,72 @@ export const CorrectionMemoDrawer: React.FC<{
                 <button type="button" onClick={() => { setPasteOpen(false); setPastedText(''); }} className="px-3 py-1.5 rounded-xl border border-slate-200 text-slate-600 text-[11.5px] font-black">إلغاء</button>
               </div>
             </div>
+          )}
+
+          {referenceLibraryOpen && (
+            <section className="bg-white rounded-2xl border border-violet-200 p-3 space-y-3" aria-label="مكتبة النماذج المرجعية">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <BookOpen className="w-4 h-4 text-violet-700" />
+                  <h3 className="text-[12px] font-black text-violet-950">مكتبة تعليم منهجية مذكرة التصحيح</h3>
+                </div>
+                <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-violet-700 hover:bg-violet-800 text-white text-[11px] font-black cursor-pointer">
+                  {referenceBusy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <FileUp className="w-3.5 h-3.5" />}
+                  إضافة نموذج PDF أو Word
+                  <input
+                    ref={referenceFileRef}
+                    type="file"
+                    accept=".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+                    hidden
+                    disabled={referenceBusy}
+                    onChange={event => {
+                      const file = event.target.files?.[0];
+                      if (file) void handleReferenceUpload(file);
+                      event.target.value = '';
+                    }}
+                  />
+                </label>
+              </div>
+              <p className="text-[10.5px] leading-relaxed text-slate-600">
+                تُقرأ الملفات محليًا أو عبر قارئ المنصة، ويُحفظ النص المستخرج والعناوين المنهجية في هذا الجهاز. تُستعمل النماذج لفهم طريقة العمل لا لنسخ إجاباتها أو نتائجها إلى اختبار جديد. تضاف المراجع دون حذف السابقة؛ الحذف يدوي فقط.
+              </p>
+              {referenceBusy && <p className="text-[10.5px] font-bold text-violet-800" role="status">{referenceProgress || 'جارٍ تحليل النموذج…'}</p>}
+              <div className="rounded-xl bg-violet-50 border border-violet-100 p-2.5 space-y-1">
+                <div className="text-[10.5px] font-black text-violet-950">منهجية تعلمتها المنصة من النموذج المرجعي المرفق</div>
+                {CORRECTION_MEMO_METHOD_TOPICS.map(topic => (
+                  <div key={topic.id} className="text-[10px] leading-relaxed text-slate-700"><b>{topic.label}:</b> {topic.guidance}</div>
+                ))}
+                <div className="text-[9.5px] text-slate-500">{BUILT_IN_CORRECTION_MEMO_REFERENCE.note}</div>
+              </div>
+              <div className="rounded-xl bg-amber-50 border border-amber-100 p-2.5 space-y-1">
+                <div className="text-[10.5px] font-black text-amber-950">قائمة تحقق للمذكرة الحالية</div>
+                {methodologyChecklist.map((item, index) => <div key={index} className="text-[10px] text-amber-900">• {item}</div>)}
+              </div>
+              <div className="space-y-1.5">
+                <div className="text-[10.5px] font-black text-slate-800">النماذج المحفوظة ({referenceDocs.length})</div>
+                {referenceDocs.length === 0 ? (
+                  <p className="text-[10px] text-slate-500">لم تُضف نماذج أخرى بعد. المنهجية العامة أعلاه متاحة الآن، ويمكن إضافة مراجع مستقبلية من هنا.</p>
+                ) : referenceDocs.map(reference => (
+                  <div key={reference.id} className="flex items-start justify-between gap-2 rounded-xl border border-slate-200 px-2.5 py-2">
+                    <div className="min-w-0">
+                      <div className="truncate text-[10.5px] font-black text-slate-800">{reference.title}</div>
+                      <div className="text-[9.5px] text-slate-500">
+                        {reference.sourceFormat.toUpperCase()}{reference.pageCount ? ` · ${reference.pageCount} صفحة` : ''} · {reference.text.length.toLocaleString('ar-DZ')} محرف
+                        {reference.extractionMethod ? ` · ${reference.extractionMethod}` : ''}
+                      </div>
+                      <div className="mt-1 flex flex-wrap gap-1">
+                        {referenceTopicLabels(reference.topics).map(label => <span key={label} className="rounded-full bg-violet-50 px-1.5 py-0.5 text-[9px] text-violet-800">{label}</span>)}
+                        {!reference.topics.length && <span className="text-[9px] text-amber-700">لم تُتعرف عناوين منهجية؛ يُستخدم كمرجع عام فقط.</span>}
+                      </div>
+                      {reference.extractionNotes.length > 0 && <div className="mt-1 text-[9px] text-amber-800">{reference.extractionNotes.join(' · ')}</div>}
+                    </div>
+                    <button type="button" onClick={() => void handleDeleteReference(reference)} aria-label={`حذف النموذج ${reference.title}`} title="حذف هذا النموذج" className="shrink-0 rounded-lg p-1 text-red-600 hover:bg-red-50">
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </section>
           )}
 
           {notice && <div className="rounded-xl bg-emerald-50 border border-emerald-200 px-3 py-2 text-[11.5px] font-bold text-emerald-900">{notice}</div>}
