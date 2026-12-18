@@ -12,7 +12,7 @@ export type AssistantAvatarState =
 export type AssistantAvatarSize = 'xs' | 'sm' | 'md' | 'lg' | 'xl';
 
 export const ASSISTANT_AVATAR_STATE_LABELS: Record<AssistantAvatarState, string> = {
-  idle: 'المساعد الذكي جاهز',
+  idle: 'رفيق علوم الطبيعة والحياة جاهز',
   thinking: 'يحلل السؤال...',
   searching: 'أبحث في الوثائق...',
   answering: 'يصوغ الإجابة...',
