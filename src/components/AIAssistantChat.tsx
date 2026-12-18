@@ -910,7 +910,7 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
   return (
     <section
       dir="rtl"
-      aria-label="محادثة المساعد التربوي"
+      aria-label="محادثة رفيق علوم الطبيعة والحياة"
       data-assistant-theme={theme}
       className={shellClass}
     >
@@ -935,13 +935,6 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
         </div>
 
         <div className="flex shrink-0 items-center gap-1.5" ref={menuRef}>
-          <a href="https://arena.ai/agent" target="_blank" rel="noopener noreferrer"
-            title="فتح Arena في نافذة منفصلة؛ لا تُنقل الأسئلة أو الملفات تلقائيًا"
-            aria-label="فتح Arena في نافذة منفصلة"
-            className="inline-flex items-center gap-1 rounded-xl border px-2 py-1.5 text-xs font-bold"
-            style={{ borderColor: 'var(--asst-line)', color: 'var(--asst-ink)' }}>
-            <Globe className="h-4 w-4" /> <span>Arena ↗</span>
-          </a>
           {conversationStarted && (
             <button
               type="button"
@@ -1080,7 +1073,7 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
               size="xl"
               variant="stage"
               state={avatarState}
-              label="المساعد الذكي التربوي"
+              label="رفيق علوم الطبيعة والحياة"
               className="mb-5"
             />
 
@@ -1163,7 +1156,7 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
                     </div>
                   </article>
                 ) : (
-                  /* رسالة المساعد التربوي */
+                  /* رسالة رفيق علوم الطبيعة والحياة */
                   <article
                     key={entry.id}
                     className="assistant-message-enter flex items-start gap-3 sm:gap-3.5"
