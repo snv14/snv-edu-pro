@@ -103,7 +103,19 @@ const normalizeDataUrl = (dataUrl: string, mime: string): string => {
 };
 
 const isIntegrationHeading = (heading: string): boolean =>
-  /الوضعية\s*(الإدماجية|الادماجية|الانطلاقية)?/.test(heading) || /وضعية\s*(إدماجية|ادماجية|انطلاقية)?/.test(heading);
+  /الوضعية\s*(الإدماجية|الادماجية|الإندماجية|الاندماجية|الإندماجيه|الانطلاقية|الانطلاقيه)?/.test(heading)
+  || /وضعية\s*(إدماجية|ادماجية|اندماجية|انطلاقية|انطلاقيه)?/.test(heading);
+
+/**
+ * إزالة البادئات الوصفية قبل ترويسة الوضعية الإدماجية في أوراق الاختبار:
+ * «الثاني: الوضعية الإدماجية»، «القسم: الوضعية ...»، «2- الوضعية ...» وغيرها.
+ * تُطبَّق على أسطر الوضعية فقط — لا تُغيَّر ترويسات التمارين.
+ */
+const stripSituationHeadingPrefix = (line: string): string =>
+  line.replace(
+    /^[ \t]*(?:(?:القسم|الحالة|المرحلة|المسألة|النوع|البند|المطلب|المرحلة)[ \t]*(?:[ \t]+(?:الثاني|الثانية|الثانيه|2))?[ \t]*[:：.\-–)ـ]{1,3}[ \t]*|(?:الثاني|الثانية|الثانيه|2)[ \t]*[:：.\-–)ـ]{1,3}[ \t]*|(?:الثاني|الثانية|الثانيه|2)[ \t]+[:：.\-–)ـ]{0,3}[ \t]*|[0-9]{1,2}[ \t]*[:：.\-–)ـ][ \t]*|[[:：.\-–)ـ][ \t]*)(?=الوضعية)/,
+    '',
+  );
 
 const ORDINAL_MAP: Record<string, string> = {
   'الأول': '1', 'الاول': '1',
@@ -133,7 +145,8 @@ export function extractDocumentReferences(text: string): string[] {
  * يعتمد على ترويسات التمارين والأسئلة المرقّمة، ويعزل الوضعية (إن وجدت) والوثائق.
  */
 export function parseExamTextLocally(text: string): CorrectionSourceMapping | null {
-  const cleaned = repairExtractedArabic(text || '')
+  // ترقيم التطويل (1ـ 2ـ) يُحوَّل إلى ترقيم قياسي قبل أن تزيل مرحلة إصلاح النص علامة التطويل.
+  const cleaned = repairExtractedArabic((text || '').replace(/^([0-9\u0660-\u0669\u06F0-\u06F9]{1,2})[ \t]*ـ[ \t]*/gm, '$1) '))
     .replace(/[\u0660-\u0669]/g, digit => String('٠١٢٣٤٥٦٧٨٩'.indexOf(digit)))
     .replace(/[\u06F0-\u06F9]/g, digit => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(digit)));
 
@@ -142,16 +155,25 @@ export function parseExamTextLocally(text: string): CorrectionSourceMapping | nu
   if (official) return official;
 
   // الجزآن حاويتان لا تمرينان؛ لا نحذف ترويسة الوضعية نفسها.
+  // البادئات الوصفية قبل ترويسة الوضعية (مثل «الثاني: الوضعية الإدماجية») تُزال
+  // حتى تُقرأ الوضعية الإدماجية من أوراق الاختبار الحقيقية.
   const structuralText = cleaned
     .replace(/^[ \t]*الجزء[ \t]+(?:الأول|الاول|1)[^\n]*$/gm, '')
     .replace(/^[ \t]*الجزء[ \t]+(?:الثاني|2)[ \t]*[:：.\-–]?[ \t]*(?=الوضعية)/gm, '')
-    .replace(/^[ \t]*الجزء[ \t]+(?:الثاني|2)[^\n]*$/gm, '');
-  const exercisePattern = /(?:^|\n)\s*(التمرين(?:\s+(?:الأول|الاول|الثاني|الثالث|الرابع|الخامس))?|الوضعية(?:\s+(?:الإدماجية|الادماجية|الانطلاقية))?)[ \t]*([0-9]*)?[ \t]*[:：.\-–]?[ \t]*(?:\([ \t]*([0-9]+(?:[.,][0-9]+)?)[ \t]*(?:نقطة|نقاط|ن)[ \t]*\))?[ \t]*[:：.\-–]?[ \t]*/g;
+    .replace(/^[ \t]*الجزء[ \t]+(?:الثاني|2)[^\n]*$/gm, '')
+    .split('\n')
+    .map(line => stripSituationHeadingPrefix(line))
+    .join('\n');
+  const exercisePattern = /(?:^|\n)\s*(التمرين(?:\s+(?:الأول|الاول|الثاني|الثالث|الرابع|الخامس))?|الوضعية(?:\s+(?:الإدماجية|الادماجية|الإندماجية|الاندماجية|الإندماجيه|الانطلاقية|الانطلاقيه))?)[ \t]*([0-9]*)?[ \t]*[:：.\-–]?[ \t]*(?:\([ \t]*([0-9]+(?:[.,][0-9]+)?)[ \t]*(?:نقطة|نقاط|ن)[ \t]*\))?[ \t]*[:：.\-–]?[ \t]*/g;
   const matches = Array.from(structuralText.matchAll(exercisePattern));
   if (!matches.length) return null;
 
   const exercises: MappedExercise[] = [];
   let situationText = '';
+  // أسئلة الوضعية الإدماجية تُرقَّم أحيانًا بالحروف (أ) ب) ج) أو بعلامة التطويل (1ـ)؛
+  // التمارين العادية تبقى بترقيم رقمي فقط كما في الأوراق الرسمية.
+  const digitQuestionPattern = /(?:^|\n)\s*([0-9]{1,2})\s*[)\-–.:]([\s\S]*?)(?=\n\s*(?:[0-9]{1,2})\s*[)\-–.:]|\n\s*(?:التمرين|الجزء|الوضعية)|$)/g;
+  const integrationQuestionPattern = /(?:^|\n)\s*([0-9]{1,2}|[أإآا-ي])\s*[)\-–.:ـ]([\s\S]*?)(?=\n\s*(?:[0-9]{1,2}|[أإآا-ي])\s*[)\-–.:ـ]|\n\s*(?:التمرين|الجزء|الوضعية)|$)/g;
   matches.forEach((match, index) => {
     const start = (match.index || 0) + match[0].length;
     const end = index + 1 < matches.length ? (matches[index + 1].index || structuralText.length) : structuralText.length;
@@ -161,7 +183,8 @@ export function parseExamTextLocally(text: string): CorrectionSourceMapping | nu
     const heading = rawHeading.includes('الجزء') ? 'الجزء' : rawHeading.startsWith('التمرين') ? 'التمرين' : rawHeading;
     const number = match[2] || (ordinalWord ? ORDINAL_MAP[ordinalWord] : String(index + 1));
 
-    const questionPattern = /(?:^|\n)\s*([0-9]{1,2})\s*[)\-–.:]([\s\S]*?)(?=\n\s*(?:[0-9]{1,2})\s*[)\-–.:]|\n\s*(?:التمرين|الجزء|الوضعية)|$)/g;
+    const integration = isIntegrationHeading(rawHeading);
+    const questionPattern = integration ? integrationQuestionPattern : digitQuestionPattern;
     const questionMatches = Array.from(body.matchAll(questionPattern));
     const questions: MappedQuestion[] = questionMatches
       .map(questionMatch => {
@@ -176,7 +199,6 @@ export function parseExamTextLocally(text: string): CorrectionSourceMapping | nu
       })
       .filter((item): item is MappedQuestion => Boolean(item));
 
-    const integration = isIntegrationHeading(rawHeading);
     if (integration && body.trim() && !situationText) {
       situationText = body.trim();
     }
