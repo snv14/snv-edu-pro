@@ -34,6 +34,15 @@ import { detectAssistantContext, suggestFollowUps } from './assistantContext';
 import { evidenceFromReferences, evidenceFromWeb } from './assistantEvidence';
 import { analyzeDocumentLocally } from './documentAgent';
 import { localDocumentProvider } from './assistantProviders';
+import {
+  filterByLevelScope,
+  inLevelScope,
+  levelAbsenceDeclaration,
+  LEVEL_LABELS,
+  normalizeLevel,
+  resolveConversationScope,
+} from './assistantLevelScope';
+import { searchAcquiredKnowledge, type AcquiredKnowledgeRecord } from './acquiredKnowledgeStore';
 
 /**
  * منسق «رفيق علوم الطبيعة والحياة» (Conversation-First Orchestrator):
@@ -447,6 +456,7 @@ const SOURCE_KIND_ARABIC: Record<KnowledgeSourceKind, string> = {
   teacherGuide: 'دليل الأستاذ',
   memo: 'المذكرات التربوية',
   teacherDocument: 'الملف المرفق',
+  acquiredKnowledge: 'المعرفة المكتسبة',
 };
 
 const wantsTableOutput = (question: string): boolean =>
@@ -489,8 +499,10 @@ export function synthesizeEducationalAnswer(args: {
   references: KnowledgeReference[];
   spaceCitations?: SpaceCitation[];
   nearbyReferences?: KnowledgeReference[];
+  /** مستوى المحادثة المُلزِم: عند غياب المعلومة يُصرَّح بالمستوى ولا يُعوَّض من مستوى آخر. */
+  scopeLevel?: KnowledgeLevel;
 }): string {
-  const { question, plan, references, spaceCitations = [], nearbyReferences = [] } = args;
+  const { question, plan, references, spaceCitations = [], nearbyReferences = [], scopeLevel = 'all' } = args;
 
   if (isConversationalGreeting(question)) {
     return [
@@ -501,6 +513,9 @@ export function synthesizeEducationalAnswer(args: {
 
   if (!references.length && !spaceCitations.length) {
     const lines = [NO_CONFIRMED_INFORMATION];
+    if (scopeLevel !== 'all') {
+      lines.push(levelAbsenceDeclaration(scopeLevel, plan.topic));
+    }
     if (plan.requestedKinds?.length) {
       const restrictedLabel = plan.requestedKinds.map(kind => SOURCE_KIND_ARABIC[kind]).join(' و');
       lines.push(`تم حصر البحث في **${restrictedLabel}** بناءً على طلبك، ولم يظهر نص صريح يطابق السؤال.`);
@@ -766,6 +781,8 @@ export interface OrchestratorRequest {
   settings?: Partial<KnowledgeSettings>;
   localFirst?: boolean;
   allowWebFallback?: boolean;
+  /** مالك الذاكرة المكتسبة (معرّف الأستاذ)؛ لا تُقرأ معرفة أساتذة آخرين. */
+  knowledgeOwner?: string;
   signal?: AbortSignal;
   onStage?: (stage: string) => void;
 }
@@ -778,6 +795,30 @@ const toSpaceCitations = (hits: SpaceSearchHit[]): SpaceCitation[] =>
     snippet: hit.snippet,
     score: hit.score,
   }));
+
+/** تحويل معلومة مكتسبة معتمدة إلى مرجع استرجاع مصنّف بمستوى وميدان ومقطع. */
+const toAcquiredReference = (record: AcquiredKnowledgeRecord): KnowledgeReference => ({
+  id: record.id,
+  kind: 'acquiredKnowledge',
+  kindLabel: 'معرفة مكتسبة',
+  title: record.title,
+  section: [record.midan, record.maqta].filter(Boolean).join(' ← ') || 'معرفة معتمدة من الأستاذ',
+  facet: 'reference',
+  facetLabel: 'معرفة مكتسبة',
+  level: normalizeLevel(record.level),
+  status: 'teacher',
+  statusLabel: 'معرفة مكتسبة معتمدة',
+  sourceLabel: record.sourceLabel,
+  snippet: trimExcerpt(record.text, 260),
+  score: 11,
+  scopeLabel: [record.midan, record.maqta].filter(Boolean).join(' ← '),
+});
+
+/** مرفقات المحادثة الحالية (chat-upload-*) تبقى في السياق مهما كان تصنيفها؛ ما عداها يخضع للفصل الصارم بين السنوات. */
+const isCurrentChatAttachment = (ref: KnowledgeReference): boolean => ref.id.startsWith('chat-upload-');
+
+const strictLevelFilter = (refs: KnowledgeReference[], level: KnowledgeLevel): KnowledgeReference[] =>
+  refs.filter(ref => isCurrentChatAttachment(ref) || inLevelScope(ref.level, level));
 
 export async function runAssistantOrchestrator(request: OrchestratorRequest): Promise<AssistantOutcome> {
   const question = clean(request.question);
@@ -841,16 +882,18 @@ export async function runAssistantOrchestrator(request: OrchestratorRequest): Pr
     };
   }
 
-  // 3. توسيع السياق الحواري واستنتاج المستوى وتقييد الوثائق الصريح
+  // 3. توسيع السياق الحواري وحسم مستوى المحادثة (فصل صارم بين السنوات) وتقييد الوثائق الصريح
   const retrievalQuestion = expandConversationQuery(question, history);
-  const inferredLevel = inferConversationLevel(question, history);
+  const detectedLevel = inferConversationLevel(question, history);
+  const scope = resolveConversationScope(detectedLevel, request.level);
+  const inferredLevel = scope.level;
   const requestedKinds = detectRequestedSourceKinds(question);
   const revealLevel = wantsLevel(question);
 
   const plan = planAssistantQuery({
     question: retrievalQuestion,
     level: inferredLevel,
-    explicitLevel: inferredLevel !== 'all',
+    explicitLevel: scope.levelFixed ? wantsLevel(question) : inferredLevel !== 'all',
     requestedKinds,
     lesson: null,
     curriculum: request.curriculum,
@@ -889,14 +932,29 @@ export async function runAssistantOrchestrator(request: OrchestratorRequest): Pr
     extraDocs: attachmentBundle.teacherDocs,
   });
 
+  // فصل صارم بين السنوات: نتائج المنصة تخضع لنطاق المستوى، ومرفقات المحادثة الحالية تبقى في السياق
+  const scopedCollectedRefs = strictLevelFilter(collected.references, scope.level);
+  const spaceHitsInScope = request.space && !inLevelScope(request.space.level, scope.level) ? [] : collected.spaceHits;
+
+  // الذاكرة المكتسبة المعتمدة من الأستاذ جزء من أدلة المحادثة ضمن نفس المستوى
+  const acquiredRecords = await searchAcquiredKnowledge(retrievalQuestion, {
+    owner: request.knowledgeOwner,
+    level: scope.level,
+    limit: 3,
+  });
+  const acquiredRefs = acquiredRecords.map(toAcquiredReference);
+
   const mergedInitialRefs = [
     ...attachmentBundle.references,
-    ...collected.references.filter(ref => !attachmentBundle.references.some(att => att.id === ref.id)),
+    ...acquiredRefs,
+    ...scopedCollectedRefs.filter(
+      ref => !attachmentBundle.references.some(att => att.id === ref.id) && !acquiredRefs.some(att => att.id === ref.id),
+    ),
   ];
-  const spaceCitations = toSpaceCitations(collected.spaceHits);
+  const spaceCitations = toSpaceCitations(spaceHitsInScope);
   const evidence = evidenceFromReferences(mergedInitialRefs);
 
-  // البحث عن مراجع قريبة في حال عدم وجود تطابق صريح (المتطلب 20)
+  // البحث عن مراجع قريبة في حال عدم وجود تطابق صريح (المتطلب 20) — ضمن مستوى المحادثة فقط
   let nearbyReferences: KnowledgeReference[] = [];
   if (!mergedInitialRefs.length && !spaceCitations.length) {
     try {
@@ -904,11 +962,11 @@ export async function runAssistantOrchestrator(request: OrchestratorRequest): Pr
       const broadHits = searchKnowledge(plan.topic || question, {
         officialDocs: getCachedOfficialSources(),
         lessons: request.curriculum,
-        level: 'all',
+        level: scope.level === 'all' ? 'all' : scope.level,
         topK: 2,
         minScore: 0.15,
       });
-      nearbyReferences = toKnowledgeReferences(broadHits, 2);
+      nearbyReferences = strictLevelFilter(toKnowledgeReferences(broadHits, 2), scope.level);
     } catch {
       nearbyReferences = [];
     }
@@ -924,9 +982,10 @@ export async function runAssistantOrchestrator(request: OrchestratorRequest): Pr
     // المقتطف الافتتاحي للملف يُعرض كقراءة فقط، وليس دليلًا على إجابة كل سؤال.
     const localRefs = hasAttachments ? collected.references : mergedInitialRefs;
     const localText = [
+      scope.notice || '',
       plan.webMode === 'explicit' ? 'البحث في الويب غير متاح في الوضع المحلي. يمكنك اختيار الوضع المتصل.' : '',
       attachmentBundle.analysisSummary,
-      synthesizeEducationalAnswer({ question, expandedQuestion: retrievalQuestion, plan, references: localRefs, spaceCitations, nearbyReferences }),
+      synthesizeEducationalAnswer({ question, expandedQuestion: retrievalQuestion, plan, references: localRefs, spaceCitations, nearbyReferences, scopeLevel: scope.level }),
     ].filter(Boolean).join('\n\n');
     return {
       text: localText,
@@ -946,6 +1005,12 @@ export async function runAssistantOrchestrator(request: OrchestratorRequest): Pr
 
   try {
     const extraLines: string[] = [];
+    if (scope.level !== 'all') {
+      extraLines.push(
+        `سياق المحادثة: ${LEVEL_LABELS[scope.level]}. التزم بهذا المستوى في كل الإجابة ولا تخلط محتوى السنوات الأخرى؛ وإذا لم ترد المعلومة فيه فصرّح بذلك ولا تعوّضها من مستوى آخر.`,
+      );
+    }
+    if (scope.notice) extraLines.push(scope.notice);
     if (plan.requestedKinds?.length) {
       extraLines.push(
         `تقييد صريح من الأستاذ: اعتمد فقط على المصادر من نوع (${plan.requestedKinds.map(k => SOURCE_KIND_ARABIC[k]).join('، ')}). إذا لم توجد المعلومة صراحةً قل: "${NO_CONFIRMED_INFORMATION}".`,
@@ -958,10 +1023,10 @@ export async function runAssistantOrchestrator(request: OrchestratorRequest): Pr
     if (attachmentBundle.analysisSummary) {
       extraLines.push(`نتيجة القراءة الأولية للملف المرفق:\n${attachmentBundle.analysisSummary}`);
     }
-    if (collected.spaceHits.length && request.space) {
+    if (spaceHitsInScope.length && request.space) {
       extraLines.push(
         `مقتطفات من ملفات الأستاذ («${request.space.title}»):\n` +
-          collected.spaceHits
+          spaceHitsInScope
             .map((hit, idx) => `[م${idx + 1}] ${hit.source.name}${hit.chunk.page ? ` ص ${hit.chunk.page}` : ''}: ${hit.snippet}`)
             .join('\n'),
       );
@@ -973,7 +1038,7 @@ export async function runAssistantOrchestrator(request: OrchestratorRequest): Pr
       curriculum: request.curriculum,
       attachments: request.attachments,
       useWeb,
-      level: plan.explicitLevel ? plan.level : 'all',
+      level: scope.level,
       expertMode: true,
       conversationMode: true,
       sourcesAllowed: wantsSources(question),
@@ -992,10 +1057,9 @@ export async function runAssistantOrchestrator(request: OrchestratorRequest): Pr
 
     if (!aiResponse) throw new Error('لم يُرجع المزود ردًا.');
 
-    const mergedReferences = [
-      ...mergedInitialRefs,
-      ...(aiResponse.knowledge || []).filter(ref => !mergedInitialRefs.some(existing => existing.id === ref.id)),
-    ].filter(ref => !plan.requestedKinds?.length || plan.requestedKinds.includes(ref.kind) || ref.kind === 'teacherDocument');
+    const mergedReferences = strictLevelFilter([...mergedInitialRefs, ...(aiResponse.knowledge || [])], scope.level)
+      .filter((ref, index, all) => all.findIndex(existing => existing.id === ref.id) === index)
+      .filter(ref => !plan.requestedKinds?.length || plan.requestedKinds.includes(ref.kind) || ref.kind === 'teacherDocument');
 
     // إذا كان الجواب مستخرجًا محليًا لغياب مزود خارجي، نستعمل الصياغة التربوية المنظمة بدل النص الخام المبتور
     let finalText = aiResponse.localAnswer
@@ -1008,6 +1072,7 @@ export async function runAssistantOrchestrator(request: OrchestratorRequest): Pr
             references: mergedReferences,
             spaceCitations,
             nearbyReferences,
+            scopeLevel: scope.level,
           }),
         ].filter(Boolean).join('\n\n')
       : validateCitationMarkers(aiResponse.text, mergedReferences.length);
@@ -1015,6 +1080,8 @@ export async function runAssistantOrchestrator(request: OrchestratorRequest): Pr
     if (!wantsSources(question) && !aiResponse.localAnswer) {
       finalText = stripSourceDetails(finalText);
     }
+
+    if (scope.notice) finalText = `${scope.notice}\n\n${finalText}`;
 
     const webSources = aiResponse.sources || [];
     const fullEvidence = [
@@ -1039,6 +1106,7 @@ export async function runAssistantOrchestrator(request: OrchestratorRequest): Pr
   } catch (error) {
     if (request.signal?.aborted) throw error;
     const synthesized = [
+      scope.notice || '',
       attachmentBundle.analysisSummary,
       synthesizeEducationalAnswer({
         question,
@@ -1047,6 +1115,7 @@ export async function runAssistantOrchestrator(request: OrchestratorRequest): Pr
         references: mergedInitialRefs,
         spaceCitations,
         nearbyReferences,
+        scopeLevel: scope.level,
       }),
     ].filter(Boolean).join('\n\n');
 

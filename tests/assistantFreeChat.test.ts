@@ -105,7 +105,7 @@ test('local fallback is direct content and exposes provenance only on request', 
   assert.ok(prepared && prepared.candidateCount > 0);
 });
 
-test('browser sends contextual history and a global scope, suppressing routine metadata', async () => {
+test('browser sends contextual history and the conversation level as retrieval scope, suppressing routine metadata', async () => {
   const originalFetch = globalThis.fetch;
   let payload: any;
   globalThis.fetch = (async (input: any, init: any) => {
@@ -117,7 +117,8 @@ test('browser sends contextual history and a global scope, suppressing routine m
   }) as typeof fetch;
   try {
     const reply = await askSmartAi({ question: 'أضف تجربة', level: '1am', lesson: lessons[0], history: [{ role: 'user', text: topic }], knowledge: { settings: { includeProgression: false, includeCorpus: false, includeOfficialSources: false } } });
-    assert.equal(payload.level, 'all');
+    // مستوى المحادثة سياق الاسترجاع: يُرسل للخادم لفصل صارم بين السنوات.
+    assert.equal(payload.level, '1am');
     assert.equal(payload.currentLesson, null);
     assert.equal(payload.history[0].text, topic);
     assert.match(payload.knowledgeContext, /الهضم/);

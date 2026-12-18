@@ -88,6 +88,7 @@ export const schemas = {
 
   smartAssistant: z.object({
     question: longText(20_000),
+    level,
     attachments: z.array(attachmentSchema(15_000_000)).max(4).optional(),
     useWeb: flag,
     expertMode: flag,

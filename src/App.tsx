@@ -26,6 +26,7 @@ import {
 } from './components/DocxFontFallbackModal';
 import { DocxFontEmbedError } from './utils/docxFontEmbed';
 import { LessonMemo, MemoConfig } from './types';
+import type { CorrectionMemoData } from './services/correctionMemoModel';
 import { LEVELS } from './data/memos/lessonsData';
 import { SidebarControls } from './components/SidebarControls';
 import { MemoSheet } from './components/MemoSheet';
@@ -95,6 +96,8 @@ export const App: React.FC = () => {
   const [assessmentLesson, setAssessmentLesson] = useState<LessonMemo | null>(null);
   // قسم «مذكرة التصحيح»: memo = قالب التصحيح (الافتراضي)، workspace = تقويم الدرس، hub = الاختبارات والنتائج.
   const [assessmentView, setAssessmentView] = useState<'memo' | 'workspace' | 'hub'>('memo');
+  // مسودة مذكرة تصحيح تُنقل من محادثة «رفيق علوم الطبيعة والحياة» إلى القالب المعتمد دون إعادة إدخال.
+  const [pendingCorrectionMemo, setPendingCorrectionMemo] = useState<CorrectionMemoData | null>(null);
   const [assistantContext, setAssistantContext] = useState<AssistantLaunchContext | null>(null);
   const [assistantContextKey, setAssistantContextKey] = useState('');
   const [infoModalTab, setInfoModalTab] = useState<'about' | 'contact' | 'guide' | null>(null);
@@ -1228,6 +1231,7 @@ export const App: React.FC = () => {
             currentLesson={assessmentLesson}
             curriculumLessons={curriculumLessons}
             config={config}
+            initialData={pendingCorrectionMemo}
             onClose={() => setActiveSection(assessmentLesson?.level || 'home')}
           />
         </Suspense>
@@ -1274,6 +1278,14 @@ export const App: React.FC = () => {
             curriculumLessons={curriculumLessons}
             context={assistantContext}
             contextKey={assistantContextKey}
+            onSendToCorrectionMemo={draftMemo => {
+              // نقل مسودة المساعد إلى قالب مذكرة التصحيح المعتمد ثم فتح القسم مباشرة.
+              setPendingCorrectionMemo(draftMemo);
+              setAssistantContext(null);
+              setAssistantContextKey('');
+              setActiveSection('assessment');
+              setAssessmentView('memo');
+            }}
           />
         </Suspense>
       )}

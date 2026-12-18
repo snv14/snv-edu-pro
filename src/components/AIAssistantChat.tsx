@@ -14,7 +14,10 @@ import {
   Moon,
   MoreHorizontal,
   Paperclip,
+  Pencil,
   Plus,
+  RefreshCw,
+  Search,
   Square,
   Sun,
   Trash2,
@@ -52,6 +55,17 @@ import {
 } from '../services/assistantThreads';
 import { runAssistantOrchestrator } from '../services/assistantOrchestrator';
 import type { AssistantOutcome, SpaceCitation } from '../services/assistantTypes';
+import { LEVEL_LABELS, levelChangeNotice, normalizeLevel } from '../services/assistantLevelScope';
+import {
+  deleteAcquiredKnowledge,
+  loadAcquiredKnowledge,
+  rememberAcquiredKnowledge,
+  setAcquiredKnowledgeStatus,
+  updateAcquiredKnowledge,
+  type AcquiredKnowledgeRecord,
+} from '../services/acquiredKnowledgeStore';
+import { buildCorrectionMemoDraft } from '../services/assistantCorrectionHandoff';
+import type { CorrectionMemoData } from '../services/correctionMemoModel';
 import { KnowledgeBasePanel } from './KnowledgeBasePanel';
 import { AssistantAvatar, type AssistantAvatarState } from './AssistantAvatar';
 import {
@@ -85,6 +99,8 @@ interface ChatEntry {
   webSources?: Array<{ title: string; uri: string }>;
   revealSources?: boolean;
   error?: boolean;
+  /** تنبيه سياق (مثل تغيير المستوى) وليس ردًا. */
+  notice?: boolean;
 }
 
 const STARTER_PROMPTS = [
@@ -343,6 +359,8 @@ export interface AIAssistantDrawerProps {
   currentLesson: LessonMemo | null;
   curriculumLessons: LessonMemo[];
   onApplyText?: (text: string, mode: 'activity' | 'taqwim' | 'irsae') => void;
+  /** نقل مسودة مذكرة التصحيح إلى القالب المعتمد في المنصة دون إعادة إدخال. */
+  onSendToCorrectionMemo?: (draft: CorrectionMemoData) => void;
   mode?: 'drawer' | 'section';
   context?: AssistantLaunchContext | null;
   contextKey?: string | number;
@@ -355,6 +373,7 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
   currentLesson,
   curriculumLessons,
   onApplyText,
+  onSendToCorrectionMemo,
   mode = 'drawer',
   context,
   contextKey,
@@ -379,6 +398,17 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
   const [draft, setDraft] = useState('');
   const [attachments, setAttachments] = useState<SmartAiAttachment[]>([]);
   const [sessionDocs, setSessionDocs] = useState<SessionUploadedDoc[]>([]);
+
+  // مستوى المحادثة: سياق ثابت لا يتغير تلقائيًا؛ يُغيَّر يدوياً بتنبيه واضح.
+  const [conversationLevel, setConversationLevel] = useState<string>(() => normalizeLevel(selectedLevel));
+  const [historyQuery, setHistoryQuery] = useState('');
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editDraft, setEditDraft] = useState('');
+  const [revealing, setRevealing] = useState<{ id: string; shown: number } | null>(null);
+  const [acquiredRecords, setAcquiredRecords] = useState<AcquiredKnowledgeRecord[]>([]);
+  const [spacesTab, setSpacesTab] = useState<'files' | 'knowledge'>('files');
+  const [editingKnowledgeId, setEditingKnowledgeId] = useState<string | null>(null);
+  const [editingKnowledgeText, setEditingKnowledgeText] = useState('');
 
   const [localMode, setLocalMode] = useState(true);
   const [pending, setPending] = useState(false);
@@ -491,9 +521,64 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
     }, nextState === 'success' ? 1500 : 2400);
   }, []);
 
+  /** العرض التدريجي للنص: يبدأ من مقتطف قصير وينمو؛ زر الإيقاف يُظهر النص كاملًا فورًا.
+   * النص الكامل يبقى محفوظًا في السجل دائمًا (آمن مع SSR والاختبارات). */
+  const beginReveal = useCallback((entryId: string, fullLength: number) => {
+    if (typeof window === 'undefined' || fullLength <= 220) return;
+    setRevealing({ id: entryId, shown: 160 });
+  }, []);
+
+  useEffect(() => {
+    if (!revealing) return;
+    const entry = entries.find(item => item.id === revealing.id);
+    if (!entry || revealing.shown >= entry.text.length) {
+      setRevealing(null);
+      return;
+    }
+    const step = Math.max(28, Math.round(entry.text.length / 48));
+    const timer = window.setTimeout(() => {
+      setRevealing(prev => (prev && prev.id === revealing.id
+        ? { ...prev, shown: Math.min(prev.shown + step, entry.text.length) }
+        : prev));
+    }, 26);
+    return () => window.clearTimeout(timer);
+  }, [revealing, entries]);
+
+  // تحميل سجلات الذاكرة المكتسبة عند فتح لوحة الإدارة على تبويب المعرفة.
+  useEffect(() => {
+    if (!spacesModalOpen || spacesTab !== 'knowledge') return;
+    let cancelled = false;
+    void loadAcquiredKnowledge().then(records => {
+      if (!cancelled) setAcquiredRecords(records);
+    }).catch(() => setAcquiredRecords([]));
+    return () => { cancelled = true; };
+  }, [spacesModalOpen, spacesTab]);
+
+  const refreshAcquiredRecords = useCallback(async () => {
+    try {
+      setAcquiredRecords(await loadAcquiredKnowledge());
+    } catch {
+      setAcquiredRecords([]);
+    }
+  }, []);
+
+  /** تعديل نص معلومة مكتسبة: النسخة المصححة هي المعتمدة في الاسترجاع لاحقًا. */
+  const saveKnowledgeEdit = useCallback(async (recordId: string) => {
+    const nextText = editingKnowledgeText.trim();
+    if (!nextText) return;
+    try {
+      await updateAcquiredKnowledge(recordId, { text: nextText });
+      setEditingKnowledgeId(null);
+      setEditingKnowledgeText('');
+      await refreshAcquiredRecords();
+    } catch (error) {
+      setNotice((error as Error)?.message || 'تعذر تعديل المعلومة.');
+    }
+  }, [editingKnowledgeText, refreshAcquiredRecords]);
+
   const persistToThread = useCallback((nextEntries: ChatEntry[]) => {
     const messages: SmartAiMessage[] = nextEntries
-      .filter(entry => !entry.error && entry.text.trim())
+      .filter(entry => !entry.error && !entry.notice && entry.text.trim())
       .map(entry => ({ role: entry.role, text: entry.text }));
     if (!messages.length) return;
 
@@ -502,25 +587,27 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
     setThreads(prev => {
       const existing = prev.find(item => item.id === activeThreadId);
       const updatedThread: AssistantThread = existing
-        ? { ...existing, title, messages, updatedAt: new Date().toISOString() }
-        : { ...createThread(selectedLevel, title), messages };
+        ? { ...existing, title, level: conversationLevel, messages, updatedAt: new Date().toISOString() }
+        : { ...createThread(conversationLevel, title), messages };
       if (!existing) setActiveThreadId(updatedThread.id);
       const nextList = [updatedThread, ...prev.filter(item => item.id !== updatedThread.id)];
       saveThreads(nextList);
       return nextList;
     });
-  }, [activeThreadId, selectedLevel]);
+  }, [activeThreadId, conversationLevel]);
 
   const startNewConversation = useCallback(() => {
     abortRef.current?.abort();
     setPending(false);
     setStageText('');
     setAvatarState('idle');
+    setRevealing(null);
     const fresh = createThread(selectedLevel);
     setActiveThreadId(fresh.id);
     setEntries([]);
     setDraft('');
     setAttachments([]);
+    setConversationLevel(normalizeLevel(selectedLevel));
     setMenuOpen(false);
     setHistoryOpen(false);
     window.setTimeout(() => textareaRef.current?.focus(), 40);
@@ -530,6 +617,7 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
     abortRef.current?.abort();
     setPending(false);
     setAvatarState('idle');
+    setRevealing(null);
     setActiveThreadId(thread.id);
     setEntries(
       thread.messages.map(msg => ({
@@ -538,6 +626,8 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
         text: msg.text,
       })),
     );
+    // مستوى المحادثة المحفوظ جزء من سياقها؛ يُستعاد عند الفتح.
+    if (thread.level) setConversationLevel(normalizeLevel(thread.level));
     setHistoryOpen(false);
     setMenuOpen(false);
   }, []);
@@ -595,28 +685,11 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
     return [];
   }, [entries]);
 
-  const sendMessage = useCallback(async (overrideQuestion?: string) => {
-    const rawQuestion = overrideQuestion ?? draft;
-    const effectiveQuestion = rawQuestion.trim()
-      || (attachments.length ? 'حلل هذا الملف واستخرج منه الكفاءات والموارد المرتبطة به.' : '');
-    if (!effectiveQuestion || pending) return;
-
-    const attachedSnap = attachments.slice();
-    const userEntry: ChatEntry = {
-      id: makeId(),
-      role: 'user',
-      text: effectiveQuestion,
-      attachments: attachedSnap.map(item => item.name),
-    };
-
-    const historyForTurn: SmartAiMessage[] = entries
-      .filter(entry => !entry.error && entry.text.trim())
-      .map(entry => ({ role: entry.role, text: entry.text }));
-
-    const nextEntries = [...entries, userEntry];
-    setEntries(nextEntries);
-    if (!overrideQuestion) setDraft('');
-    setAttachments([]);
+  const runTurn = useCallback(async (
+    effectiveQuestion: string,
+    nextEntries: ChatEntry[],
+    attachedSnap: SmartAiAttachment[],
+  ) => {
     setNotice(null);
     setPending(true);
     setAvatarState('thinking');
@@ -625,10 +698,15 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
     const controller = new AbortController();
     abortRef.current = controller;
 
+    const historyForTurn: SmartAiMessage[] = nextEntries
+      .filter(entry => !entry.error && !entry.notice && entry.text.trim())
+      .slice(0, -1)
+      .map(entry => ({ role: entry.role, text: entry.text }));
+
     try {
       const outcome: AssistantOutcome = await runAssistantOrchestrator({
         question: effectiveQuestion,
-        level: selectedLevel,
+        level: conversationLevel,
         lesson: currentLesson,
         curriculum: curriculumLessons,
         localFirst: localMode,
@@ -664,6 +742,7 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
       setEntries(completed);
       persistToThread(completed);
       flashTransientAvatar('success');
+      beginReveal(assistantEntry.id, outcome.text.length);
 
       if (outcome.openSourceRequest && outcome.references[0]) {
         setViewerTarget(targetFromReference(outcome.references[0]));
@@ -689,11 +768,7 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
       abortRef.current = null;
     }
   }, [
-    draft,
-    attachments,
-    pending,
-    entries,
-    selectedLevel,
+    conversationLevel,
     currentLesson,
     curriculumLessons,
     activeSpace,
@@ -704,11 +779,108 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
     flashTransientAvatar,
   ]);
 
+  const sendMessage = useCallback(async (overrideQuestion?: string) => {
+    const rawQuestion = overrideQuestion ?? draft;
+    const effectiveQuestion = rawQuestion.trim()
+      || (attachments.length ? 'حلل هذا الملف واستخرج منه الكفاءات والموارد المرتبطة به.' : '');
+    if (!effectiveQuestion || pending) return;
+
+    const attachedSnap = attachments.slice();
+    const userEntry: ChatEntry = {
+      id: makeId(),
+      role: 'user',
+      text: effectiveQuestion,
+      attachments: attachedSnap.map(item => item.name),
+    };
+
+    const nextEntries = [...entries, userEntry];
+    setEntries(nextEntries);
+    if (!overrideQuestion) setDraft('');
+    setAttachments([]);
+    await runTurn(effectiveQuestion, nextEntries, attachedSnap);
+  }, [draft, attachments, pending, entries, runTurn]);
+
+  /** إعادة توليد آخر إجابة مع بقاء سؤال الأستاذ كما هو (زر إعادة المحاولة). */
+  const retryLastAnswer = useCallback(() => {
+    if (pending) return;
+    let lastUserIdx = -1;
+    for (let i = entries.length - 1; i >= 0; i -= 1) {
+      if (entries[i].role === 'user') { lastUserIdx = i; break; }
+    }
+    if (lastUserIdx < 0) return;
+    const base = entries.slice(0, lastUserIdx + 1);
+    setEntries(base);
+    setRevealing(null);
+    void runTurn(entries[lastUserIdx].text, base, []);
+  }, [entries, pending, runTurn]);
+
+  /** تعديل سؤال سابق وإعادة إرساله: تُحذف الردود التالية ويُعاد بناء السياق من جديد. */
+  const resendEditedQuestion = useCallback((entryId: string) => {
+    const nextText = editDraft.trim();
+    if (!nextText || pending) return;
+    const idx = entries.findIndex(entry => entry.id === entryId);
+    if (idx < 0 || entries[idx].role !== 'user') return;
+    const editedEntry: ChatEntry = { ...entries[idx], text: nextText };
+    const base = [...entries.slice(0, idx), editedEntry];
+    setEntries(base);
+    setEditingId(null);
+    setEditDraft('');
+    setRevealing(null);
+    void runTurn(nextText, base, []);
+  }, [editDraft, entries, pending, runTurn]);
+
+  /** تغيير المستوى يدويًا: تنبيه واضح بأن سياق المحادثة سيتغير، دون أي تغيير تلقائي. */
+  const changeConversationLevel = useCallback((next: string) => {
+    const target = normalizeLevel(next) === 'all' ? 'all' : next;
+    if (target === conversationLevel) return;
+    const label = LEVEL_LABELS[normalizeLevel(target)] || target;
+    const message = levelChangeNotice(normalizeLevel(target), normalizeLevel(conversationLevel));
+    if (typeof window !== 'undefined' && !window.confirm(
+      `تغيير المستوى إلى ${label} سيغيّر سياق المحادثة: سأعتمد هذا المستوى في البحث والإجابة ولن أخلط محتوى السنوات الأخرى، وتبقى محادثاتك السابقة محفوظة كما هي. هل تريد المتابعة؟`,
+    )) return;
+    setConversationLevel(target);
+    setNotice(message);
+    setEntries(prev => (prev.length ? [...prev, { id: makeId(), role: 'assistant', text: message, notice: true }] : prev));
+  }, [conversationLevel]);
+
+  /** حفظ إجابة كمعرفة مكتسبة معتمدة في ذاكرة الأستاذ (باعتماده الصريح). */
+  const saveAsAcquiredKnowledge = useCallback(async (entry: ChatEntry) => {
+    try {
+      const firstLine = entry.text.split('\n').find(line => line.trim()) || 'معرفة مكتسبة';
+      const { record, created } = await rememberAcquiredKnowledge({
+        title: firstLine.replace(/^[#*\-\s]+/, '').slice(0, 120),
+        text: entry.text,
+        level: conversationLevel,
+        sourceLabel: 'محادثة مع «رفيق علوم الطبيعة والحياة»',
+        origin: 'approval',
+        approved: true,
+      });
+      setNotice(created
+        ? 'تم حفظ المعلومة في ذاكرتي المكتسبة واعتمادها؛ سأستعملها في محادثاتك القادمة ضمن نفس المستوى.'
+        : 'هذه المعلومة محفوظة مسبقًا في الذاكرة المكتسبة (تم منع التكرار).');
+      if (spacesTab === 'knowledge') setAcquiredRecords(await loadAcquiredKnowledge());
+    } catch (error) {
+      setNotice((error as Error)?.message || 'تعذر حفظ المعلومة المكتسبة.');
+    }
+  }, [conversationLevel, spacesTab]);
+
+  /** نقل مسودة مذكرة التصحيح إلى القالب المعتمد في المنصة. */
+  const sendToCorrectionMemo = useCallback((entry: ChatEntry) => {
+    if (!onSendToCorrectionMemo) return;
+    const questionIdx = entries.findIndex(item => item.id === entry.id);
+    const questionText = [...entries.slice(0, questionIdx)].reverse().find(item => item.role === 'user')?.text || '';
+    const draftMemo = buildCorrectionMemoDraft({ text: entry.text, question: questionText, level: conversationLevel });
+    onSendToCorrectionMemo(draftMemo);
+    setNotice('تم تجهيز مسودة مذكرة التصحيح على القالب المعتمد ونقلها إلى قسم مذكرة التصحيح للمراجعة والاعتماد.');
+  }, [entries, conversationLevel, onSendToCorrectionMemo]);
+
   const stopGeneration = () => {
     abortRef.current?.abort();
     setPending(false);
     setStageText('');
     setAvatarState('idle');
+    // إيقاف العرض التدريجي يُظهر النص كاملًا فورًا.
+    setRevealing(null);
   };
 
   const copyMessage = async (id: string, text: string) => {
@@ -765,6 +937,13 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
   if (!isOpen) return null;
 
   const conversationStarted = entries.length > 0 || pending;
+  const lastAssistantId = [...entries].reverse().find(entry => entry.role === 'assistant' && !entry.notice && !entry.error)?.id || null;
+  const historyLower = historyQuery.trim().toLowerCase();
+  const visibleThreads = historyLower
+    ? threads.filter(thread =>
+        thread.title.toLowerCase().includes(historyLower)
+        || thread.messages.some(message => message.text.toLowerCase().includes(historyLower)))
+    : threads;
 
   /* ───────────── حقل الكتابة الموحد (المحادثة هي الأساس) ───────────── */
   const renderComposer = (centeredHero: boolean) => (
@@ -786,6 +965,28 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
       )}
 
       <div className="mb-2 flex flex-wrap items-center gap-2 text-[11px] font-bold" aria-label="طريقة عمل المساعد">
+        <label
+          className="inline-flex items-center gap-1.5 rounded-lg border px-2 py-1"
+          style={{ borderColor: 'var(--asst-line-strong)', color: 'var(--asst-ink-secondary)' }}
+        >
+          <BookOpen className="h-3.5 w-3.5" style={{ color: 'var(--asst-brand)' }} />
+          <span>المستوى:</span>
+          <select
+            dir="rtl"
+            value={conversationLevel}
+            disabled={pending}
+            onChange={event => changeConversationLevel(event.target.value)}
+            aria-label="مستوى المحادثة"
+            className="max-w-[150px] rounded-md border bg-transparent px-1.5 py-0.5 text-[11px] font-bold focus:outline-none disabled:opacity-50"
+            style={{ borderColor: 'var(--asst-line)', color: 'var(--asst-ink)' }}
+          >
+            <option value="all">كل المستويات</option>
+            <option value="1am">السنة الأولى متوسط</option>
+            <option value="2am">السنة الثانية متوسط</option>
+            <option value="3am">السنة الثالثة متوسط</option>
+            <option value="4am">السنة الرابعة متوسط</option>
+          </select>
+        </label>
         <button type="button" disabled={pending} aria-pressed={localMode} onClick={() => setLocalMode(true)}
           className="rounded-lg border px-2 py-1 disabled:opacity-50" style={{ borderColor: 'var(--asst-line-strong)', color: localMode ? 'var(--asst-brand)' : 'var(--asst-muted)' }}>
           بحث محلي مجاني
@@ -1133,9 +1334,42 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
                       >
                         الأستاذ
                       </span>
-                      <p className="whitespace-pre-line text-[15px] leading-relaxed">
-                        {entry.text}
-                      </p>
+                      {editingId === entry.id ? (
+                        <div className="space-y-2">
+                          <textarea
+                            dir="rtl"
+                            value={editDraft}
+                            onChange={event => setEditDraft(event.target.value)}
+                            aria-label="تعديل السؤال"
+                            rows={3}
+                            className="w-full resize-none rounded-xl border bg-transparent px-3 py-2 text-[15px] leading-relaxed focus:outline-none"
+                            style={{ borderColor: 'var(--asst-line-strong)', color: 'var(--asst-ink)' }}
+                          />
+                          <div className="flex items-center gap-2">
+                            <button
+                              type="button"
+                              onClick={() => resendEditedQuestion(entry.id)}
+                              disabled={!editDraft.trim() || pending}
+                              className="rounded-lg px-3 py-1.5 text-[11.5px] font-extrabold text-white disabled:opacity-40"
+                              style={{ background: 'var(--asst-brand)' }}
+                            >
+                              إرسال التعديل
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => { setEditingId(null); setEditDraft(''); }}
+                              className="rounded-lg border px-3 py-1.5 text-[11.5px] font-bold"
+                              style={{ borderColor: 'var(--asst-line-strong)', color: 'var(--asst-muted)' }}
+                            >
+                              إلغاء
+                            </button>
+                          </div>
+                        </div>
+                      ) : (
+                        <p className="whitespace-pre-line text-[15px] leading-relaxed">
+                          {entry.text}
+                        </p>
+                      )}
                       {entry.attachments && entry.attachments.length > 0 && (
                         <div className="mt-2 flex flex-wrap gap-1.5">
                           {entry.attachments.map(fileName => (
@@ -1153,6 +1387,32 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
                           ))}
                         </div>
                       )}
+                    </div>
+                    {!editingId && !pending && (
+                      <button
+                        type="button"
+                        onClick={() => { setEditingId(entry.id); setEditDraft(entry.text); }}
+                        className="mt-1 inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11.5px] font-bold transition"
+                        style={{ color: 'var(--asst-muted)' }}
+                        aria-label="تعديل السؤال وإعادة إرساله"
+                      >
+                        <Pencil className="h-3.5 w-3.5" />
+                        <span>تعديل وإعادة الإرسال</span>
+                      </button>
+                    )}
+                  </article>
+                ) : entry.notice ? (
+                  /* تنبيه سياق (تغيير المستوى) */
+                  <article key={entry.id} className="assistant-message-enter">
+                    <div
+                      className="rounded-2xl border px-4 py-2.5 text-xs font-bold leading-relaxed"
+                      style={{
+                        borderColor: 'var(--asst-line-strong)',
+                        background: 'var(--asst-surface-soft)',
+                        color: 'var(--asst-ink-secondary)',
+                      }}
+                    >
+                      {entry.text}
                     </div>
                   </article>
                 ) : (
@@ -1174,7 +1434,7 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
                         </span>
                       </div>
 
-                      <ChatRichText text={entry.text} />
+                      <ChatRichText text={revealing && revealing.id === entry.id ? entry.text.slice(0, revealing.shown) : entry.text} />
 
                       {/* المصادر المدمجة القابلة للضغط وفتح الصفحة والمقطع */}
                       {entry.revealSources && (
@@ -1251,6 +1511,45 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
                             )}
                           </button>
 
+                          {entry.id === lastAssistantId && !pending && (
+                            <button
+                              type="button"
+                              onClick={retryLastAnswer}
+                              className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11.5px] font-bold transition"
+                              style={{ color: 'var(--asst-muted)' }}
+                              aria-label="إعادة توليد الإجابة"
+                            >
+                              <RefreshCw className="h-3.5 w-3.5" />
+                              <span>إعادة المحاولة</span>
+                            </button>
+                          )}
+
+                          <button
+                            type="button"
+                            onClick={() => void saveAsAcquiredKnowledge(entry)}
+                            className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11.5px] font-bold transition"
+                            style={{ color: 'var(--asst-muted)' }}
+                            aria-label="حفظ الإجابة كمعرفة معتمدة"
+                            title="حفظ المعلومة في الذاكرة المكتسبة باعتمادك الصريح لاستعمالها في محادثاتك القادمة"
+                          >
+                            <Check className="h-3.5 w-3.5" />
+                            <span>حفظ كمعرفة معتمدة</span>
+                          </button>
+
+                          {onSendToCorrectionMemo && (
+                            <button
+                              type="button"
+                              onClick={() => sendToCorrectionMemo(entry)}
+                              className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11.5px] font-bold transition"
+                              style={{ color: 'var(--asst-brand)' }}
+                              aria-label="نقل إلى مذكرة التصحيح"
+                              title="نقل هذه المسودة إلى قالب مذكرة التصحيح المعتمد في المنصة"
+                            >
+                              <FileText className="h-3.5 w-3.5" />
+                              <span>نقل إلى مذكرة التصحيح</span>
+                            </button>
+                          )}
+
                           {onApplyText && (
                             <button
                               type="button"
@@ -1262,6 +1561,21 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
                               <span>إدراج في المذكرة</span>
                             </button>
                           )}
+                        </div>
+                      )}
+                      {entry.error && (
+                        <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                          <button
+                            type="button"
+                            onClick={retryLastAnswer}
+                            disabled={pending}
+                            className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11.5px] font-bold transition disabled:opacity-40"
+                            style={{ color: 'var(--asst-brand)' }}
+                            aria-label="إعادة المحاولة بعد التعثر"
+                          >
+                            <RefreshCw className="h-3.5 w-3.5" />
+                            <span>إعادة المحاولة</span>
+                          </button>
                         </div>
                       )}
                     </div>
@@ -1346,13 +1660,34 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
               <span>محادثة جديدة</span>
             </button>
 
+            <label
+              className="mb-3 flex items-center gap-2 rounded-xl border px-3 py-2"
+              style={{ borderColor: 'var(--asst-line)', background: 'var(--asst-bg)' }}
+            >
+              <Search className="h-4 w-4 shrink-0" style={{ color: 'var(--asst-muted)' }} />
+              <input
+                dir="rtl"
+                type="search"
+                value={historyQuery}
+                onChange={event => setHistoryQuery(event.target.value)}
+                placeholder="ابحث في المحادثات السابقة..."
+                aria-label="البحث في المحادثات السابقة"
+                className="w-full bg-transparent text-xs focus:outline-none"
+                style={{ color: 'var(--asst-ink)' }}
+              />
+            </label>
+
             <div className="flex-1 space-y-1.5 overflow-y-auto">
               {threads.length === 0 ? (
                 <p className="py-10 text-center text-xs" style={{ color: 'var(--asst-muted)' }}>
                   لا توجد محادثات سابقة محفوظة بعد.
                 </p>
+              ) : visibleThreads.length === 0 ? (
+                <p className="py-10 text-center text-xs" style={{ color: 'var(--asst-muted)' }}>
+                  لا نتائج مطابقة لبحثك في المحادثات.
+                </p>
               ) : (
-                threads.map(thread => (
+                visibleThreads.map(thread => (
                   <div
                     key={thread.id}
                     className="flex items-center justify-between gap-2 rounded-xl border px-3 py-2.5"
@@ -1419,6 +1754,169 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
               </button>
             </div>
 
+            {/* تبويبات لوحة إدارة المعرفة */}
+            <div className="mb-3 flex gap-1.5" role="tablist" aria-label="تبويبات لوحة إدارة المعرفة">
+              <button
+                type="button"
+                role="tab"
+                aria-selected={spacesTab === 'files'}
+                onClick={() => setSpacesTab('files')}
+                className="rounded-lg border px-3 py-1.5 text-xs font-bold"
+                style={{
+                  borderColor: spacesTab === 'files' ? 'var(--asst-brand)' : 'var(--asst-line)',
+                  color: spacesTab === 'files' ? 'var(--asst-brand)' : 'var(--asst-muted)',
+                  background: spacesTab === 'files' ? 'var(--asst-brand-tint)' : 'transparent',
+                }}
+              >
+                الملفات
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={spacesTab === 'knowledge'}
+                onClick={() => setSpacesTab('knowledge')}
+                className="rounded-lg border px-3 py-1.5 text-xs font-bold"
+                style={{
+                  borderColor: spacesTab === 'knowledge' ? 'var(--asst-brand)' : 'var(--asst-line)',
+                  color: spacesTab === 'knowledge' ? 'var(--asst-brand)' : 'var(--asst-muted)',
+                  background: spacesTab === 'knowledge' ? 'var(--asst-brand-tint)' : 'transparent',
+                }}
+              >
+                المعرفة المكتسبة
+              </button>
+            </div>
+
+            {spacesTab === 'knowledge' ? (
+              <div className="max-h-[55vh] space-y-2 overflow-y-auto" aria-label="سجلات المعرفة المكتسبة">
+                {acquiredRecords.length === 0 ? (
+                  <p className="py-8 text-center text-xs leading-relaxed" style={{ color: 'var(--asst-muted)' }}>
+                    لا توجد معرفة مكتسبة بعد. احفظ إجابات المساعد بزر «حفظ كمعرفة معتمدة» لتظهر هنا مع إمكانية
+                    المراجعة والتعديل والاعتماد أو الرفض.
+                  </p>
+                ) : (
+                  acquiredRecords.map(record => (
+                    <div
+                      key={record.id}
+                      className="rounded-xl border p-3"
+                      style={{ borderColor: 'var(--asst-line)', background: 'var(--asst-bg)' }}
+                    >
+                      {editingKnowledgeId === record.id ? (
+                        <div className="space-y-2">
+                          <textarea
+                            dir="rtl"
+                            rows={4}
+                            value={editingKnowledgeText}
+                            onChange={event => setEditingKnowledgeText(event.target.value)}
+                            aria-label={`تعديل المعرفة ${record.title}`}
+                            className="w-full resize-none rounded-xl border bg-transparent px-3 py-2 text-xs leading-relaxed focus:outline-none"
+                            style={{ borderColor: 'var(--asst-line-strong)', color: 'var(--asst-ink)' }}
+                          />
+                          <div className="flex gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => void saveKnowledgeEdit(record.id)}
+                              className="rounded-lg px-3 py-1.5 text-[11px] font-extrabold text-white"
+                              style={{ background: 'var(--asst-brand)' }}
+                            >
+                              حفظ التعديل
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => { setEditingKnowledgeId(null); setEditingKnowledgeText(''); }}
+                              className="rounded-lg border px-3 py-1.5 text-[11px] font-bold"
+                              style={{ borderColor: 'var(--asst-line-strong)', color: 'var(--asst-muted)' }}
+                            >
+                              إلغاء
+                            </button>
+                          </div>
+                        </div>
+                      ) : (
+                        <>
+                          <div className="flex items-start justify-between gap-2">
+                            <div className="min-w-0">
+                              <p className="truncate text-xs font-extrabold">{record.title}</p>
+                              <p className="mt-0.5 text-[10.5px] font-bold" style={{ color: 'var(--asst-muted)' }}>
+                                {[LEVEL_LABELS[normalizeLevel(record.level)], record.midan, record.maqta].filter(Boolean).join(' ← ') || 'بلا تصنيف محدد'}
+                                {' · '}
+                                <span
+                                  style={{
+                                    color: record.status === 'approved' ? '#059669' : record.status === 'rejected' ? '#e11d48' : 'var(--asst-muted)',
+                                  }}
+                                >
+                                  {record.status === 'approved' ? 'معتمدة' : record.status === 'rejected' ? 'مرفوضة' : 'بانتظار الاعتماد'}
+                                </span>
+                              </p>
+                            </div>
+                          </div>
+                          <p
+                            className="mt-1.5 whitespace-pre-line text-[11px] leading-relaxed"
+                            style={{ color: 'var(--asst-ink-secondary)' }}
+                          >
+                            {record.text.length > 280 ? `${record.text.slice(0, 280)}…` : record.text}
+                          </p>
+                          <div className="mt-2 flex flex-wrap gap-1.5">
+                            {record.status !== 'approved' && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  void (async () => {
+                                    await setAcquiredKnowledgeStatus(record.id, 'approved');
+                                    await refreshAcquiredRecords();
+                                  })();
+                                }}
+                                className="rounded-lg border px-2.5 py-1 text-[11px] font-bold text-emerald-600"
+                                style={{ borderColor: 'var(--asst-line-strong)' }}
+                              >
+                                اعتماد
+                              </button>
+                            )}
+                            {record.status !== 'rejected' && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  void (async () => {
+                                    await setAcquiredKnowledgeStatus(record.id, 'rejected');
+                                    await refreshAcquiredRecords();
+                                  })();
+                                }}
+                                className="rounded-lg border px-2.5 py-1 text-[11px] font-bold text-rose-600"
+                                style={{ borderColor: 'var(--asst-line-strong)' }}
+                              >
+                                رفض
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => { setEditingKnowledgeId(record.id); setEditingKnowledgeText(record.text); }}
+                              className="inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-[11px] font-bold"
+                              style={{ borderColor: 'var(--asst-line-strong)', color: 'var(--asst-ink-secondary)' }}
+                            >
+                              <Pencil className="h-3 w-3" />
+                              تعديل
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                void (async () => {
+                                  await deleteAcquiredKnowledge(record.id);
+                                  await refreshAcquiredRecords();
+                                })();
+                              }}
+                              className="inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-[11px] font-bold text-rose-600"
+                              style={{ borderColor: 'var(--asst-line-strong)' }}
+                            >
+                              <Trash2 className="h-3 w-3" />
+                              حذف
+                            </button>
+                          </div>
+                        </>
+                      )}
+                    </div>
+                  ))
+                )}
+              </div>
+            ) : (
+            <>
             <div className="mb-3 flex gap-2">
               <input
                 type="text"
@@ -1500,6 +1998,8 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
                   </div>
                 ))}
               </div>
+            )}
+            </>
             )}
           </div>
         </div>

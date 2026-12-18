@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { apiApp } from '../src/server/api';
 
-test('server enforces global conversational policy and contextual retrieval independently of browser scope', async () => {
+test('server enforces conversational policy and level-scoped retrieval for the conversation year', async () => {
   const originalFetch = globalThis.fetch;
   const keys = ['AI_PROVIDER', 'AI_PROVIDER_FALLBACKS', 'OPENAI_API_KEY', 'OPENAI_BASE_URL', 'GEMINI_API_KEY', 'GOOGLE_API_KEY', 'ANTHROPIC_API_KEY', 'HF_TOKEN', 'NOTEBOOKLM_BRIDGE_URL'];
   const previous = new Map(keys.map(key => [key, process.env[key]]));
@@ -29,13 +29,15 @@ test('server enforces global conversational policy and contextual retrieval inde
     });
     const result = await response.json();
     assert.equal(response.status, 200);
-    assert.match(generatedPrompt, /جميع المستويات/);
+    // فصل صارم بين السنوات: مستوى المحادثة نطاق الاسترجاع على الخادم.
+    assert.match(generatedPrompt, /السنة الأولى متوسط فقط/);
+    assert.doesNotMatch(generatedPrompt, /جميع المستويات/);
     assert.match(generatedPrompt, /الهضم/);
     assert.match(generatedPrompt, /مسودة نشاط تفاعلي/);
     assert.match(generatedPrompt, /مقتطف تدرج محفوظ عند الأستاذ/);
     assert.doesNotMatch(generatedPrompt, /قيد قديم|موضوع مختلف|ما عدا التدرج/);
     assert.doesNotMatch(result.text, /المصدر|المنهاج|متوسط|\[1\]/);
-    assert.equal(result.knowledgeSummary.level, 'all');
+    assert.equal(result.knowledgeSummary.level, '1am');
   } finally {
     server.closeAllConnections();
     await new Promise<void>(resolve => server.close(() => resolve()));

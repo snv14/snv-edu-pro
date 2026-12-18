@@ -105,8 +105,21 @@ export const CorrectionMemoDrawer: React.FC<{
   assessmentStore?: AssessmentStore;
   /** «page»: قسم مذكرة التصحيح داخل المنصة (بجانب الشريط الأزرق)، «drawer»: نافذة جانبية فوق الصفحة. */
   variant?: 'drawer' | 'page';
-}> = ({ isOpen, onClose, currentLesson, curriculumLessons = [], config, assessmentStore, variant = 'drawer' }) => {
-  const [data, setData] = useState<CorrectionMemoData>(() => loadStored());
+  /** مسودة مهيئة من محادثة «رفيق علوم الطبيعة والحياة» تُنقل إلى القالب دون إعادة إدخال. */
+  initialData?: CorrectionMemoData | null;
+}> = ({ isOpen, onClose, currentLesson, curriculumLessons = [], config, assessmentStore, variant = 'drawer', initialData }) => {
+  const [data, setData] = useState<CorrectionMemoData>(() => initialData ?? loadStored());
+
+  // نقل مسودة من المحادثة: تُطبَّق على القالب مع بقاء مراجعة الأستاذ واعتماده شرطًا للحفظ النهائي.
+  const appliedInitialRef = useRef<string>('');
+  useEffect(() => {
+    if (!initialData || !isOpen) return;
+    const signature = `${initialData.title}|${initialData.updatedAt}`;
+    if (appliedInitialRef.current === signature) return;
+    appliedInitialRef.current = signature;
+    setData(initialData);
+    setNotice('تم نقل مسودة مذكرة التصحيح من المحادثة إلى القالب المعتمد — راجع الحقول واعتمدها قبل الحفظ أو الطباعة.');
+  }, [initialData, isOpen]);
   const [filledFromPlatform, setFilledFromPlatform] = useState<string[]>([]);
   const [skippedFromPlatform, setSkippedFromPlatform] = useState<string[]>([]);
   const [busy, setBusy] = useState<'import' | 'matching' | null>(null);

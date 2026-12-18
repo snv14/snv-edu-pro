@@ -12,7 +12,8 @@ export type KnowledgeSourceKind =
   | 'companionDocument'
   | 'teacherGuide'
   | 'memo'
-  | 'teacherDocument';
+  | 'teacherDocument'
+  | 'acquiredKnowledge';
 
 /** نوع المعلومة داخل المصدر؛ يستعمل للاستخراج الموجه (الأنشطة، المشكلة، الفرضية، الإرساء…). */
 export type KnowledgeFacet =
@@ -213,6 +214,7 @@ export const KNOWLEDGE_KIND_LABELS: Record<KnowledgeSourceKind, string> = {
   teacherGuide: 'دليل الأستاذ',
   memo: 'المذكرات',
   teacherDocument: 'وثيقة الأستاذ',
+  acquiredKnowledge: 'معرفة مكتسبة',
 };
 
 export const KNOWLEDGE_STATUS_LABELS: Record<KnowledgeStatus, string> = {
