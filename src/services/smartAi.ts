@@ -254,8 +254,9 @@ export async function askSmartAi(request: SmartAiRequest): Promise<SmartAiRespon
       body: JSON.stringify({
         question,
         prompt,
-        // Active UI year is not a retrieval restriction. The server also enforces this.
-        level: 'all',
+        // مستوى المحادثة هو سياق الاسترجاع: يُطبَّق على الخادم لفصل صارم بين السنوات؛
+        // ولا يُقيَّد شيء عندما لا يكون هناك مستوى محدد ('all').
+        level: request.level && request.level !== 'all' ? request.level : 'all',
         currentLesson: null,
         curriculum: [],
         attachments: request.attachments || [],

@@ -37,9 +37,10 @@ const KIND_STYLE: Record<KnowledgeSourceKind, string> = {
   teacherGuide: 'bg-violet-100 text-violet-900 border-violet-300',
   memo: 'bg-emerald-100 text-emerald-900 border-emerald-300',
   teacherDocument: 'bg-amber-100 text-amber-900 border-amber-300',
+  acquiredKnowledge: 'bg-rose-100 text-rose-900 border-rose-300',
 };
 
-const FAMILIES: KnowledgeSourceKind[] = ['curriculum', 'companionDocument', 'teacherGuide', 'memo', 'progression', 'teacherDocument'];
+const FAMILIES: KnowledgeSourceKind[] = ['curriculum', 'companionDocument', 'teacherGuide', 'memo', 'progression', 'teacherDocument', 'acquiredKnowledge'];
 
 const EXTRACTION_FACETS: KnowledgeFacet[] = [
   'moshkila', 'faradiyat', 'activity', 'instructions', 'answers', 'irsae', 'taqwim',
