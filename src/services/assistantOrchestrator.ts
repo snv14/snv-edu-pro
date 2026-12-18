@@ -43,6 +43,7 @@ import {
   resolveConversationScope,
 } from './assistantLevelScope';
 import { searchAcquiredKnowledge, type AcquiredKnowledgeRecord } from './acquiredKnowledgeStore';
+import { runAgentLoop } from './assistantAgentLoop';
 
 /**
  * منسق «رفيق علوم الطبيعة والحياة» (Conversation-First Orchestrator):
@@ -900,6 +901,27 @@ export async function runAssistantOrchestrator(request: OrchestratorRequest): Pr
     space: request.space,
     allowWebFallback: request.allowWebFallback,
   });
+
+  // حلقة الوكيل: أي عملية كتابة على قاعدة البيانات تُحضَّر فقط بانتظار الموافقة
+  // الصريحة، وتُنفَّذ لاحقاً عبر طبقة إدارة قاعدتي البيانات مع قراءة النتيجة الفعلية.
+  const agentStep = await runAgentLoop(question, { level: scope.level, owner: request.knowledgeOwner });
+  if (agentStep.kind === 'operationPrepared' || agentStep.kind === 'clarify' || agentStep.kind === 'info') {
+    return {
+      text: agentStep.text,
+      references: [],
+      spaceCitations: [],
+      webSources: [],
+      plan,
+      evidence: [],
+      followUps: agentStep.kind === 'operationPrepared' ? ['راجع التفاصيل كاملة ثم أكّد التنفيذ أو ارفض العملية'] : [],
+      revealSources: false,
+      revealLevel: scope.levelFixed ? wantsLevel(question) : inferredLevel !== 'all',
+      matchedDocumentCount: 0,
+      usedLocal: true,
+      provider: 'agent-loop',
+      agentOperation: agentStep.plan,
+    };
+  }
 
   request.onStage?.('يحلل السؤال...');
 

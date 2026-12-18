@@ -1,5 +1,6 @@
 import type { KnowledgeReference } from './knowledgeBase';
 import type { KnowledgeSourceKind } from '../types/knowledge';
+import type { PreparedOperation, ExecuteOutcome } from './databaseManagementLayer';
 
 /** نوايا المساعد الذكي: تُستنتج من السؤال ولا يختارها الأستاذ. */
 export type AssistantIntent =
@@ -126,4 +127,8 @@ export interface AssistantOutcome {
   usedLocal: boolean;
   fallbackNotice?: string;
   provider?: string;
+  /** عملية وكيل مجهَّزة على قاعدة بيانات بانتظار الموافقة الصريحة (لا تنفيذ قبلها). */
+  agentOperation?: PreparedOperation;
+  /** نتيجة تنفيذ عملية بعد الموافقة (تُقرأ فعليًا من القاعدة). */
+  agentExecution?: ExecuteOutcome;
 }
