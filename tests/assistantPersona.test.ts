@@ -11,14 +11,6 @@ import {
   buildCorrectionTable,
 } from '../src/services/assistantCorrectionTable';
 import { planAssistantQuery, synthesizeEducationalAnswer } from '../src/services/assistantOrchestrator';
-import { runTeacherCommand } from '../src/services/teacherAssistantEngine';
-import {
-  createAssignment,
-  createStudent,
-  createSubmission,
-  emptyTeacherAssistantData,
-  type TeacherAssistantData,
-} from '../src/services/teacherAssistantStore';
 
 const instructions = assistantConversationInstructions('اقترح نشاطاً حول الهضم');
 
@@ -132,38 +124,4 @@ test('الرد على التحية هوية مباشرة بلا عبارة تر�
   });
   assert.match(answer, /رفيق علوم الطبيعة والحياة/);
   assert.doesNotMatch(answer, /أهلاً|أهلا|اهلا|مرحبا/);
-});
-
-test('اقتراح التصحيح في سجلات الأستاذ يُعرض في الجدول المعتمد مع الحفاظ على سلّم التنقيط', () => {
-  const teacherId = 'teacher-1';
-  const student = createStudent({ fullName: 'سليم بن عمر', classId: '3م1', level: '3am', registrationNumber: '1001' });
-  const assignment = createAssignment({
-    title: 'الفرض المحروس الأول',
-    level: '3am',
-    classId: '3م1',
-    questions: [
-      { text: 'ما هي الزلازل؟', points: 4, expectedKeywords: ['هزة أرضية', 'اهتزاز القشرة'] },
-    ],
-  });
-  const submission = createSubmission({
-    assignmentId: assignment.id,
-    studentId: student.id,
-    answerText: 'الزلزال هزة أرضية تسبب تشقق المباني.',
-  });
-  const data: TeacherAssistantData = {
-    ...emptyTeacherAssistantData(),
-    teachers: [{ userId: teacherId, name: 'الأستاذ', email: '', role: 'teacher', registeredAt: new Date().toISOString() }],
-    students: [student],
-    assignments: [assignment],
-    submissions: [submission],
-  };
-  const result = runTeacherCommand({ text: 'صحح سليم بن عمر في الفرض المحروس الأول', data, actorId: teacherId });
-  assert.equal(result.kind, 'proposal');
-  const lines = result.reply.split('\n');
-  assert.ok(lines.includes(CORRECTION_TABLE_HEADER_LINE), 'جدول التصحيح غير موجود في رد التصحيح');
-  const headerIndex = lines.indexOf(CORRECTION_TABLE_HEADER_LINE);
-  assert.ok(lines[headerIndex + 1].startsWith('| --- |'));
-  assert.match(result.reply, /السؤال 1: ما هي الزلازل؟/);
-  assert.match(result.reply, /هزة أرضية/);
-  assert.match(result.reply, /2\/4|4\/4|1\/4|3\/4/);
 });

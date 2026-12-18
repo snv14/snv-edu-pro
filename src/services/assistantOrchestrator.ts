@@ -36,7 +36,7 @@ import { analyzeDocumentLocally } from './documentAgent';
 import { localDocumentProvider } from './assistantProviders';
 
 /**
- * منسق المساعد الذكي التربوي (Conversation-First Orchestrator):
+ * منسق «رفيق علوم الطبيعة والحياة» (Conversation-First Orchestrator):
  * يحلل سؤال الأستاذ في سياق المحادثة المستمرة، يحدد نطاق البحث تلقائيًا أو حسب التقييد الصريح،
  * يسترجع الأدلة بصفحاتها، يصوغ شرحًا تربويًا منظمًا بدون مصطلحات تقنية، ولا يخترع معلومة غائبة.
  */
@@ -924,7 +924,7 @@ export async function runAssistantOrchestrator(request: OrchestratorRequest): Pr
     // المقتطف الافتتاحي للملف يُعرض كقراءة فقط، وليس دليلًا على إجابة كل سؤال.
     const localRefs = hasAttachments ? collected.references : mergedInitialRefs;
     const localText = [
-      plan.webMode === 'explicit' ? 'البحث في الويب غير متاح في الوضع المحلي. يمكنك فتح Arena بشكل منفصل أو اختيار الوضع المتصل.' : '',
+      plan.webMode === 'explicit' ? 'البحث في الويب غير متاح في الوضع المحلي. يمكنك اختيار الوضع المتصل.' : '',
       attachmentBundle.analysisSummary,
       synthesizeEducationalAnswer({ question, expandedQuestion: retrievalQuestion, plan, references: localRefs, spaceCitations, nearbyReferences }),
     ].filter(Boolean).join('\n\n');

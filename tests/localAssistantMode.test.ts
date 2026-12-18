@@ -12,14 +12,13 @@ const lesson: LessonMemo = {
 };
 const attachment = (name: string, text: string) => ({ name, mimeType:'text/plain', dataUrl:`data:text/plain;base64,${Buffer.from(text).toString('base64')}` });
 
-test('الواجهة تبدأ محليًا وتفتح Arena بشكل منفصل دون إدراج السؤال في الرابط', () => {
+test('الواجهة تبدأ محليًا دون روابط خارجية أو إدراج السؤال في أي رابط', () => {
   const html = renderToStaticMarkup(React.createElement(AIAssistantDrawer, { isOpen:true, onClose:() => {}, selectedLevel:'4am', currentLesson:null, curriculumLessons:[lesson] }));
   assert.match(html, /بحث محلي مجاني/);
   assert.match(html, /aria-pressed="true"[^>]*>\s*بحث محلي مجاني/);
   assert.match(html, /مساعد متصل/);
   assert.match(html, /قد تُقرأ ملفات Word وPDF على خادم المنصة/);
-  assert.match(html, /href="https:\/\/arena\.ai\/agent" target="_blank" rel="noopener noreferrer"/);
-  assert.match(html, /لا تُنقل الأسئلة أو الملفات تلقائيًا/);
+  assert.doesNotMatch(html, /arena\.ai|Arena/i);
 });
 
 test('الوضع المحلي يقرأ مرفقًا نصيًا ويبحث في المذكرات دون طلب خدمة توليد', async () => {
