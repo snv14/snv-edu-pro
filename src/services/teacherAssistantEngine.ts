@@ -1,5 +1,6 @@
 import {
   TeacherAssistantError,
+  buildRubric,
   decideProposal,
   finalizeGrade,
   getAssignment,
@@ -13,6 +14,7 @@ import {
   sendNotification,
   type RubricView,
 } from './teacherAssistantTools';
+import { buildCorrectionTable } from './assistantCorrectionTable';
 import {
   type AssignmentRecord,
   type ProposedScore,
@@ -198,7 +200,7 @@ export function runTeacherCommand(input: TeacherCommandInput): TeacherCommandRes
     if (/^(مرحبا|السلام عليكم|اهلا|سلام|صباح الخير|مساء الخير)/.test(normalized)) {
       return {
         data,
-        reply: `أهلًا بك. ${getUserRole(data, actorId).message}\n${teacherAssistantHelp()}`,
+        reply: `${getUserRole(data, actorId).message}\n${teacherAssistantHelp()}`,
         kind: 'text',
       };
     }
@@ -299,9 +301,26 @@ export function runTeacherCommand(input: TeacherCommandInput): TeacherCommandRes
         };
       }
       const outcome = proposeGrade(data, { submissionId: submission.id }, actorId);
+      // اعرض التصحيح عند ملاءمته في جدول: | السؤال | الإجابة المنتظرة | ملاحظة على إجابة التلميذ | العلامة |
+      const { proposal, assignment: correctedAssignment } = outcome.value;
+      const rubric = buildRubric(correctedAssignment);
+      const table = buildCorrectionTable(
+        proposal.perQuestion.map(score => {
+          const question = correctedAssignment.questions.find(item => item.number === score.questionNumber);
+          const expected = rubric.criteria
+            .filter(criterion => criterion.questionNumber === score.questionNumber)
+            .map(criterion => criterion.label);
+          return {
+            question: question ? `السؤال ${score.questionNumber}: ${question.text}` : `السؤال ${score.questionNumber}`,
+            expectedAnswer: (expected.length ? expected : [...score.matched, ...score.missing]).join('؛ '),
+            studentNote: score.rationale,
+            mark: `${score.score}/${score.maxPoints}`,
+          };
+        }),
+      );
       return {
         data: outcome.data,
-        reply: outcome.message,
+        reply: table ? `${outcome.message}\n\n${table}` : outcome.message,
         kind: 'proposal',
         proposalId: outcome.value.proposal.id,
         submissionId: submission.id,

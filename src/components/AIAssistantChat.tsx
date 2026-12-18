@@ -926,7 +926,7 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
           <AssistantAvatar size="sm" state={avatarState} />
           <div className="min-w-0">
             <h1 className="truncate text-sm font-extrabold sm:text-[15px]">
-              المساعد الذكي
+              رفيق علوم الطبيعة والحياة
             </h1>
             <p className="truncate text-[11px]" style={{ color: 'var(--asst-muted)' }}>
               {pending && stageText ? stageText : 'مساعدك التربوي في علوم الطبيعة والحياة'}
