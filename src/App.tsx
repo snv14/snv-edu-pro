@@ -1278,6 +1278,7 @@ export const App: React.FC = () => {
             curriculumLessons={curriculumLessons}
             context={assistantContext}
             contextKey={assistantContextKey}
+            ownerUid={user?.uid || 'local'}
             onSendToCorrectionMemo={draftMemo => {
               // نقل مسودة المساعد إلى قالب مذكرة التصحيح المعتمد ثم فتح القسم مباشرة.
               setPendingCorrectionMemo(draftMemo);

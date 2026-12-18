@@ -57,6 +57,18 @@ import { runAssistantOrchestrator } from '../services/assistantOrchestrator';
 import type { AssistantOutcome, SpaceCitation } from '../services/assistantTypes';
 import { LEVEL_LABELS, levelChangeNotice, normalizeLevel } from '../services/assistantLevelScope';
 import {
+  approveAgentOperation,
+  rejectAgentOperation,
+  undoOperation,
+} from '../services/assistantAgentLoop';
+import {
+  DATABASE_LABELS,
+  OPERATION_KIND_LABELS,
+  type ExecuteOutcome,
+  type PreparedOperation,
+} from '../services/databaseManagementLayer';
+import { loadAuditLog, type AgentAuditEntry } from '../services/agentAuditLog';
+import {
   deleteAcquiredKnowledge,
   loadAcquiredKnowledge,
   rememberAcquiredKnowledge,
@@ -101,6 +113,12 @@ interface ChatEntry {
   error?: boolean;
   /** تنبيه سياق (مثل تغيير المستوى) وليس ردًا. */
   notice?: boolean;
+  /** عملية وكيل مجهَّزة بانتظار الموافقة الصريحة. */
+  agentPlan?: PreparedOperation;
+  /** نتيجة التنفيذ الفعلي بعد الموافقة (أو الرفض). */
+  agentExecution?: ExecuteOutcome;
+  /** تم التراجع عن العملية. */
+  agentUndone?: boolean;
 }
 
 const STARTER_PROMPTS = [
@@ -361,6 +379,8 @@ export interface AIAssistantDrawerProps {
   onApplyText?: (text: string, mode: 'activity' | 'taqwim' | 'irsae') => void;
   /** نقل مسودة مذكرة التصحيح إلى القالب المعتمد في المنصة دون إعادة إدخال. */
   onSendToCorrectionMemo?: (draft: CorrectionMemoData) => void;
+  /** هوية الأستاذ (uid) لعمليات الوكيل وسجل التدقيق وعزل البيانات. */
+  ownerUid?: string;
   mode?: 'drawer' | 'section';
   context?: AssistantLaunchContext | null;
   contextKey?: string | number;
@@ -374,6 +394,7 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
   curriculumLessons,
   onApplyText,
   onSendToCorrectionMemo,
+  ownerUid,
   mode = 'drawer',
   context,
   contextKey,
@@ -406,9 +427,11 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
   const [editDraft, setEditDraft] = useState('');
   const [revealing, setRevealing] = useState<{ id: string; shown: number } | null>(null);
   const [acquiredRecords, setAcquiredRecords] = useState<AcquiredKnowledgeRecord[]>([]);
-  const [spacesTab, setSpacesTab] = useState<'files' | 'knowledge'>('files');
+  const [spacesTab, setSpacesTab] = useState<'files' | 'knowledge' | 'audit'>('files');
   const [editingKnowledgeId, setEditingKnowledgeId] = useState<string | null>(null);
   const [editingKnowledgeText, setEditingKnowledgeText] = useState('');
+  const [agentBusyId, setAgentBusyId] = useState<string | null>(null);
+  const [auditRecords, setAuditRecords] = useState<AgentAuditEntry[]>([]);
 
   const [localMode, setLocalMode] = useState(true);
   const [pending, setPending] = useState(false);
@@ -553,6 +576,16 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
     }).catch(() => setAcquiredRecords([]));
     return () => { cancelled = true; };
   }, [spacesModalOpen, spacesTab]);
+
+  // تحميل سجل التدقيق عند فتح تبويب «سجل العمليات».
+  useEffect(() => {
+    if (!spacesModalOpen || spacesTab !== 'audit') return;
+    let cancelled = false;
+    void loadAuditLog({ actorUid: ownerUid || 'local', limit: 40 }).then(entries => {
+      if (!cancelled) setAuditRecords(entries);
+    }).catch(() => setAuditRecords([]));
+    return () => { cancelled = true; };
+  }, [spacesModalOpen, spacesTab, ownerUid]);
 
   const refreshAcquiredRecords = useCallback(async () => {
     try {
@@ -736,6 +769,7 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
         spaceCitations: outcome.spaceCitations,
         webSources: outcome.webSources,
         revealSources: outcome.revealSources,
+        agentPlan: outcome.agentOperation,
       };
 
       const completed = [...nextEntries, assistantEntry];
@@ -873,6 +907,55 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
     onSendToCorrectionMemo(draftMemo);
     setNotice('تم تجهيز مسودة مذكرة التصحيح على القالب المعتمد ونقلها إلى قسم مذكرة التصحيح للمراجعة والاعتماد.');
   }, [entries, conversationLevel, onSendToCorrectionMemo]);
+
+  /* ───────────── عمليات الوكيل: موافقة صريحة ← تنفيذ ← قراءة فعلية ← تراجع ───────────── */
+
+  const patchAgentEntry = useCallback((entryId: string, patch: Partial<ChatEntry>) => {
+    setEntries(prev => prev.map(item => (item.id === entryId ? { ...item, ...patch } : item)));
+  }, []);
+
+  const handleApproveOperation = useCallback(async (entry: ChatEntry) => {
+    if (!entry.agentPlan || entry.agentExecution || agentBusyId) return;
+    setAgentBusyId(entry.id);
+    try {
+      const { outcome, text } = await approveAgentOperation(entry.agentPlan, { uid: ownerUid || 'local', role: 'teacher' });
+      patchAgentEntry(entry.id, { agentExecution: outcome });
+      setNotice(text);
+    } catch (error) {
+      setNotice((error as Error)?.message || 'تعذر تنفيذ العملية.');
+    } finally {
+      setAgentBusyId(null);
+    }
+  }, [agentBusyId, ownerUid, patchAgentEntry]);
+
+  const handleRejectOperation = useCallback(async (entry: ChatEntry) => {
+    if (!entry.agentPlan || entry.agentExecution || agentBusyId) return;
+    setAgentBusyId(entry.id);
+    try {
+      const { outcome, text } = await rejectAgentOperation(entry.agentPlan, { uid: ownerUid || 'local', role: 'teacher' });
+      patchAgentEntry(entry.id, { agentExecution: outcome });
+      setNotice(text);
+    } catch (error) {
+      setNotice((error as Error)?.message || 'تعذر تسجيل رفض العملية.');
+    } finally {
+      setAgentBusyId(null);
+    }
+  }, [agentBusyId, ownerUid, patchAgentEntry]);
+
+  const handleUndoOperation = useCallback(async (entry: ChatEntry) => {
+    const auditId = entry.agentExecution?.auditId;
+    if (!auditId || agentBusyId) return;
+    setAgentBusyId(entry.id);
+    try {
+      const outcome = await undoOperation(auditId, { uid: ownerUid || 'local', role: 'teacher' });
+      if (outcome.success) patchAgentEntry(entry.id, { agentUndone: true });
+      setNotice(outcome.message);
+    } catch (error) {
+      setNotice((error as Error)?.message || 'تعذر التراجع عن العملية.');
+    } finally {
+      setAgentBusyId(null);
+    }
+  }, [agentBusyId, ownerUid, patchAgentEntry]);
 
   const stopGeneration = () => {
     abortRef.current?.abort();
@@ -1489,6 +1572,112 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
                         </div>
                       )}
 
+                      {/* بطاقة عملية الوكيل: عرض كامل ← موافقة صريحة ← نتيجة فعلية ← تراجع */}
+                      {entry.agentPlan && (
+                        <div
+                          className="rounded-2xl border p-3.5"
+                          style={{
+                            borderColor: entry.agentExecution
+                              ? (entry.agentExecution.success ? '#34d399' : '#f87171')
+                              : 'var(--asst-line-strong)',
+                            background: 'var(--asst-surface-soft)',
+                          }}
+                          role="status"
+                          aria-label="عملية على قاعدة البيانات بانتظار الموافقة"
+                        >
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span
+                              className="rounded-lg border px-2 py-0.5 text-[10.5px] font-extrabold"
+                              style={{ borderColor: 'var(--asst-line-strong)', color: 'var(--asst-brand)' }}
+                            >
+                              {DATABASE_LABELS[entry.agentPlan.database]}
+                            </span>
+                            <span className="text-[11px] font-bold" style={{ color: 'var(--asst-muted)' }}>
+                              {OPERATION_KIND_LABELS[entry.agentPlan.kind]} · {entry.agentPlan.title}
+                            </span>
+                            <span
+                              className="text-[10.5px] font-extrabold"
+                              style={{
+                                color: !entry.agentExecution
+                                  ? '#d97706'
+                                  : entry.agentExecution.success
+                                    ? '#059669'
+                                    : entry.agentExecution.status === 'rejected' ? 'var(--asst-muted)' : '#dc2626',
+                              }}
+                            >
+                              {!entry.agentExecution
+                                ? 'بانتظار موافقتك الصريحة — لم يُنفَّذ أي تغيير بعد'
+                                : entry.agentExecution.success
+                                  ? (entry.agentUndone ? 'تم التنفيذ ثم التراجع عنها' : 'تم التنفيذ فعليًا')
+                                  : entry.agentExecution.status === 'rejected' ? 'مرفوضة — لم يُنفَّذ شيء' : 'فشلت — لم يُنفَّذ تغيير مؤكد'}
+                            </span>
+                          </div>
+
+                          <ul className="mt-2 space-y-1">
+                            {entry.agentPlan.preview.map((line, idx) => (
+                              <li key={idx} className="text-[12px] leading-relaxed" style={{ color: 'var(--asst-ink-secondary)' }}>
+                                • {line}
+                              </li>
+                            ))}
+                          </ul>
+
+                          {entry.agentPlan.warnings.length > 0 && (
+                            <ul className="mt-1.5 space-y-1">
+                              {entry.agentPlan.warnings.map((warning, idx) => (
+                                <li key={idx} className="text-[11.5px] font-bold leading-relaxed" style={{ color: '#d97706' }}>
+                                  ⚠️ {warning}
+                                </li>
+                              ))}
+                            </ul>
+                          )}
+
+                          {entry.agentExecution && (
+                            <p className="mt-2 text-[12px] font-bold leading-relaxed" style={{ color: 'var(--asst-ink)' }}>
+                              {entry.agentExecution.message}
+                            </p>
+                          )}
+
+                          <div className="mt-2.5 flex flex-wrap items-center gap-2">
+                            {!entry.agentExecution && (
+                              <>
+                                <button
+                                  type="button"
+                                  disabled={agentBusyId === entry.id}
+                                  onClick={() => void handleApproveOperation(entry)}
+                                  className="rounded-lg px-3.5 py-1.5 text-[11.5px] font-extrabold text-white disabled:opacity-40"
+                                  style={{ background: 'var(--asst-brand)' }}
+                                  aria-label="موافقة وتنفيذ العملية"
+                                >
+                                  موافقة وتنفيذ
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={agentBusyId === entry.id}
+                                  onClick={() => void handleRejectOperation(entry)}
+                                  className="rounded-lg border px-3.5 py-1.5 text-[11.5px] font-bold disabled:opacity-40"
+                                  style={{ borderColor: 'var(--asst-line-strong)', color: '#dc2626' }}
+                                  aria-label="رفض العملية"
+                                >
+                                  رفض العملية
+                                </button>
+                              </>
+                            )}
+                            {entry.agentExecution?.success && entry.agentExecution.undoable && !entry.agentUndone && (
+                              <button
+                                type="button"
+                                disabled={agentBusyId === entry.id}
+                                onClick={() => void handleUndoOperation(entry)}
+                                className="rounded-lg border px-3.5 py-1.5 text-[11.5px] font-bold disabled:opacity-40"
+                                style={{ borderColor: 'var(--asst-line-strong)', color: 'var(--asst-ink-secondary)' }}
+                                aria-label="تراجع عن العملية"
+                              >
+                                تراجع عن العملية
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      )}
+
                       {/* إجراءات هادئة أسفل الرد */}
                       {!entry.error && (
                         <div className="flex flex-wrap items-center gap-2 pt-0.5">
@@ -1784,9 +1973,73 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
               >
                 المعرفة المكتسبة
               </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={spacesTab === 'audit'}
+                onClick={() => setSpacesTab('audit')}
+                className="rounded-lg border px-3 py-1.5 text-xs font-bold"
+                style={{
+                  borderColor: spacesTab === 'audit' ? 'var(--asst-brand)' : 'var(--asst-line)',
+                  color: spacesTab === 'audit' ? 'var(--asst-brand)' : 'var(--asst-muted)',
+                  background: spacesTab === 'audit' ? 'var(--asst-brand-tint)' : 'transparent',
+                }}
+              >
+                سجل العمليات
+              </button>
             </div>
 
-            {spacesTab === 'knowledge' ? (
+            {spacesTab === 'audit' ? (
+              <div className="max-h-[55vh] space-y-2 overflow-y-auto" aria-label="سجل تدقيق العمليات">
+                {auditRecords.length === 0 ? (
+                  <p className="py-8 text-center text-xs leading-relaxed" style={{ color: 'var(--asst-muted)' }}>
+                    لا توجد عمليات مسجلة بعد. كل إضافة أو تعديل أو حذف أو إلغاء تنفّذه عبر «رفيق»
+                    يُسجَّل هنا مع نتيجته الفعلية وإمكانية التراجع.
+                  </p>
+                ) : (
+                  auditRecords.map(entry => (
+                    <div
+                      key={entry.id}
+                      className="rounded-xl border p-3"
+                      style={{ borderColor: 'var(--asst-line)', background: 'var(--asst-bg)' }}
+                    >
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span
+                          className="rounded-lg border px-2 py-0.5 text-[10.5px] font-extrabold"
+                          style={{ borderColor: 'var(--asst-line-strong)', color: 'var(--asst-brand)' }}
+                        >
+                          {DATABASE_LABELS[entry.database]}
+                        </span>
+                        <span className="text-[11px] font-bold" style={{ color: 'var(--asst-muted)' }}>
+                          {OPERATION_KIND_LABELS[entry.kind]}
+                        </span>
+                        <span
+                          className="text-[10.5px] font-extrabold"
+                          style={{
+                            color: entry.status === 'executed' ? '#059669'
+                              : entry.status === 'rejected' ? 'var(--asst-muted)'
+                              : entry.status === 'undone' ? '#d97706' : '#dc2626',
+                          }}
+                        >
+                          {entry.status === 'executed' ? 'مُنفَّذة'
+                            : entry.status === 'rejected' ? 'مرفوضة'
+                            : entry.status === 'undone' ? 'مُتراجع عنها' : 'فشلت'}
+                        </span>
+                        <span className="text-[10px]" style={{ color: 'var(--asst-muted)' }}>
+                          {entry.at.slice(0, 16).replace('T', ' ')}
+                        </span>
+                      </div>
+                      <p className="mt-1.5 text-[11.5px] font-bold" style={{ color: 'var(--asst-ink)' }}>{entry.title}</p>
+                      {entry.resultSummary && (
+                        <p className="mt-1 text-[11px] leading-relaxed" style={{ color: 'var(--asst-ink-secondary)' }}>
+                          {entry.resultSummary}
+                        </p>
+                      )}
+                    </div>
+                  ))
+                )}
+              </div>
+            ) : spacesTab === 'knowledge' ? (
               <div className="max-h-[55vh] space-y-2 overflow-y-auto" aria-label="سجلات المعرفة المكتسبة">
                 {acquiredRecords.length === 0 ? (
                   <p className="py-8 text-center text-xs leading-relaxed" style={{ color: 'var(--asst-muted)' }}>
