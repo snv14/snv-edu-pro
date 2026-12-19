@@ -544,6 +544,43 @@ export const generateDocx = async (
           rows: flowRows,
         }),
         createParagraph("ملاحظة = الأربعين دقيقة المتبقية تخصص للنشاطات إذا كان نشاط طويل تخصص له كل الوقت أو إذا كان بسيط فتنجز عدة أنشطة في الحصة مع احترام الحجم الساعي المخصص لكل وضعية تعلمية من المنهاج والمخططات السنوية.", true, "000000", 19, AlignmentType.RIGHT, hwOpts),
+        new Table({
+          visuallyRightToLeft: true,
+          width: { size: 100, type: WidthType.PERCENTAGE },
+          borders: {
+            top: { style: BorderStyle.SINGLE, size: 6, color: "000000" },
+            bottom: { style: BorderStyle.NONE, size: 0, color: "FFFFFF" },
+            left: { style: BorderStyle.NONE, size: 0, color: "FFFFFF" },
+            right: { style: BorderStyle.NONE, size: 0, color: "FFFFFF" },
+            insideHorizontal: { style: BorderStyle.NONE, size: 0, color: "FFFFFF" },
+            insideVertical: { style: BorderStyle.NONE, size: 0, color: "FFFFFF" },
+          },
+          rows: [
+            new TableRow({
+              cantSplit: true,
+              children: [
+                new TableCell({
+                  width: { size: 50, type: WidthType.PERCENTAGE },
+                  margins: { top: 120, bottom: 80, left: 80, right: 80 },
+                  children: [
+                    createParagraph(`الأستاذ(ة): ${config.teacherName || ""}`, true, "000000", 20, AlignmentType.RIGHT, hwOpts),
+                    createParagraph("التوقيع:", true, "000000", 19, AlignmentType.RIGHT, hwOpts),
+                    new Paragraph({ text: "", spacing: { after: 360 } }),
+                  ],
+                }),
+                new TableCell({
+                  width: { size: 50, type: WidthType.PERCENTAGE },
+                  margins: { top: 120, bottom: 80, left: 80, right: 80 },
+                  children: [
+                    createParagraph(`المفتش(ة): ${config.inspectorName || ""}`, true, "000000", 20, AlignmentType.LEFT, hwOpts),
+                    createParagraph("التوقيع:", true, "000000", 19, AlignmentType.LEFT, hwOpts),
+                    new Paragraph({ text: "", spacing: { after: 360 } }),
+                  ],
+                }),
+              ],
+            }),
+          ],
+        }),
         ...diagramParagraphs,
       ],
     }],
