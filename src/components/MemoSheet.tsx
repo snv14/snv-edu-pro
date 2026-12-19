@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { LessonMemo, MemoConfig } from '../types';
 import { TeacherOfficialStamp } from './TeacherOfficialStamp';
 import { useHandwritingStyle } from '../hooks/useHandwritingStyle';
-import { isHandwritingActiveFor } from '../services/handwritingStyle';
+import { HANDWRITING_FONTS, isHandwritingActiveFor } from '../services/handwritingStyle';
 import { sanitizeSvg } from '../utils/sanitizeHtml';
 import { resolveKafaaKhitamiya } from '../utils/memoKafaa';
 import { installMemoPrintStyle, warmMemoPrintStamp } from '../utils/memoPrintStyle';
@@ -160,6 +160,10 @@ export const MemoSheet: React.FC<MemoSheetProps> = ({
   const cDef = hwActive ? hwStyle.palette.defGreen : '#000000';
   const cTerm = hwActive ? hwStyle.palette.termPurple : '#000000';
   const cNote = hwActive ? hwStyle.palette.noteOrange : '#000000';
+  const cBody = hwActive ? hwStyle.palette.bodyBlack : '#000000';
+  const activeFontFamily = hwActive
+    ? (HANDWRITING_FONTS[hwStyle.fontId] || HANDWRITING_FONTS.playpen).cssFamily
+    : "Arial, 'Segoe UI', Tahoma, sans-serif";
 
   const isMergedFormat = config.memoFormat === 'merged_teacher';
   const cell = 'border border-black px-2 py-1.5 align-top break-words overflow-hidden';
@@ -171,8 +175,8 @@ export const MemoSheet: React.FC<MemoSheetProps> = ({
     <div
       id="memo-paper"
       onPaste={handlePlainTextPaste}
-      className="print-document page-sheet page-sheet--memo bg-white text-black mx-auto p-4 sm:p-6 w-full max-w-[794px] text-[11.5px] leading-[1.45] print:shadow-none print:border-none print:p-0 print:m-0 print:max-w-none print:w-full box-border"
-      style={{ fontFamily: "Arial, 'Segoe UI', Tahoma, sans-serif" }}
+      className={`print-document page-sheet page-sheet--memo ${hwActive ? 'hw-notebook-scope' : ''} bg-white mx-auto p-4 sm:p-6 w-full max-w-[794px] text-[11.5px] leading-[1.45] print:shadow-none print:border-none print:p-0 print:m-0 print:max-w-none print:w-full box-border`}
+      style={{ fontFamily: activeFontFamily, color: cBody }}
       dir="rtl"
     >
       <style>{`
