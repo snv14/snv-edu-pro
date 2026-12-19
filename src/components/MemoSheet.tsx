@@ -165,13 +165,13 @@ export const MemoSheet: React.FC<MemoSheetProps> = ({
       dir="rtl"
     >
       <style>{`
-        .memo-edit { outline: none; white-space: pre-wrap; word-break: break-word; min-height: 1.2em; }
+        .memo-edit { outline: none; white-space: pre-wrap; overflow-wrap: anywhere; word-break: break-word; min-height: 1.2em; }
         .memo-edit:focus { background-color: #f3f4f6; }
         @media print { .memo-edit:focus { background-color: transparent; } }
       `}</style>
 
       {/* جدول المعلومات التربوية — مطابق طبق الأصل لنموذج مذكرة بيداغوجية.pdf */}
-      <table className="w-full border-collapse border border-black text-right mb-0 bg-white">
+      <table className="w-full table-fixed border-collapse border border-black text-right mb-0 bg-white">
         <tbody>
           <tr>
             <td className={`${cell} w-[28%]`}>
