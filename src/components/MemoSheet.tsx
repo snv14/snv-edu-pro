@@ -167,7 +167,7 @@ export const MemoSheet: React.FC<MemoSheetProps> = ({
 
   const isMergedFormat = config.memoFormat === 'merged_teacher';
   const cell = 'border border-black px-2 py-1.5 align-top break-words overflow-hidden';
-  const visibleActivities = lesson.anshita.filter((_, idx) => activeActivities[idx] !== false || editable);
+  const visibleActivities = lesson.anshita.filter((_, idx) => activeActivities[idx] !== false);
   const firstActivity = visibleActivities[0];
   const restActivities = visibleActivities.slice(1);
 
