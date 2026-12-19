@@ -1016,6 +1016,28 @@ export const App: React.FC = () => {
               )}
 
               <div className="flex flex-wrap items-center gap-2">
+                <div className="flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs">
+                  <span className="font-bold text-slate-600">مذكرة رقم:</span>
+                  <input
+                    type="text"
+                    value={config.memoNumber || ''}
+                    onChange={(e) => setConfig((prev) => ({ ...prev, memoNumber: e.target.value }))}
+                    placeholder="يدوي"
+                    className="w-12 text-center font-bold text-slate-900 bg-transparent outline-none border-b border-slate-200 focus:border-sky-600"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const autoNum = currentLesson?.memoNumber || '01';
+                      setConfig((prev) => ({ ...prev, memoNumber: autoNum }));
+                      showToast(`تم إدراج رقم المذكرة آلياً: ${autoNum}`);
+                    }}
+                    className="px-1.5 py-0.5 rounded bg-sky-50 border border-sky-200 text-sky-800 font-bold hover:bg-sky-100 cursor-pointer"
+                    title="إدراج رقم المذكرة آلياً"
+                  >
+                    آلي
+                  </button>
+                </div>
                 <PageTemplateSwitcher />
                 <SelectionPenStrip
                   settings={hwStyle}
