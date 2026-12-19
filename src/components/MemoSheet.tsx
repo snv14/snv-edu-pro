@@ -151,7 +151,8 @@ export const MemoSheet: React.FC<MemoSheetProps> = ({
     }
   };
 
-  const cell = 'border border-black px-2 py-1.5 align-top';
+  const isMergedFormat = config.memoFormat === 'merged_teacher';
+  const cell = 'border border-black px-2 py-1.5 align-top break-words overflow-hidden';
   const visibleActivities = lesson.anshita.filter((_, idx) => activeActivities[idx] !== false || editable);
   const firstActivity = visibleActivities[0];
   const restActivities = visibleActivities.slice(1);
@@ -308,12 +309,12 @@ export const MemoSheet: React.FC<MemoSheetProps> = ({
       </table>
 
       {/* جدول سير الحصة — مطابق طبق الأصل لنموذج مذكرة بيداغوجية.pdf */}
-      <table className="w-full border-collapse border border-t-0 border-black text-right bg-white">
+      <table className="w-full table-fixed border-collapse border border-t-0 border-black text-right bg-white">
         <thead>
           <tr className="text-center font-bold">
             <th className={`${cell} border-t-0 w-[18%] text-center`}>المراحل</th>
-            <th className={`${cell} border-t-0 w-[35%] text-center`}>نشاط الأستاذ</th>
-            <th className={`${cell} border-t-0 w-[37%] text-center`}>نشاط المتعلم (التلميذ)</th>
+            <th className={`${cell} border-t-0 ${isMergedFormat ? 'w-[72%]' : 'w-[35%]'} text-center`}>نشاط الأستاذ</th>
+            {!isMergedFormat && <th className={`${cell} border-t-0 w-[37%] text-center`}>نشاط المتعلم (التلميذ)</th>}
             <th className={`${cell} border-t-0 w-[10%] text-center`}>المدة الزمنية</th>
           </tr>
         </thead>
@@ -324,13 +325,16 @@ export const MemoSheet: React.FC<MemoSheetProps> = ({
               <div className="memo-edit" contentEditable={editable ? 'plaintext-only' : false} suppressContentEditableWarning>
                 {lesson.wadiya}
               </div>
+              {isMergedFormat && <PdfTableList tables={lesson.wadiyaTables} />}
             </td>
-            <td className={cell}>
-              <div className="memo-edit" contentEditable={editable ? 'plaintext-only' : false} suppressContentEditableWarning>
-                {lesson.mutaalimNashat?.inilitaq || 'يقرأها مرتين وتناقش مناقشة بسيطة للوصول الى المشكل'}
-              </div>
-              <PdfTableList tables={lesson.wadiyaTables} />
-            </td>
+            {!isMergedFormat && (
+              <td className={cell}>
+                <div className="memo-edit" contentEditable={editable ? 'plaintext-only' : false} suppressContentEditableWarning>
+                  {lesson.mutaalimNashat?.inilitaq || 'يقرأها مرتين وتناقش مناقشة بسيطة للوصول الى المشكل'}
+                </div>
+                <PdfTableList tables={lesson.wadiyaTables} />
+              </td>
+            )}
             <td className={`${cell} text-center align-middle font-bold`} rowSpan={2}>
               10 دقائق
             </td>
@@ -350,24 +354,28 @@ export const MemoSheet: React.FC<MemoSheetProps> = ({
               <div>
                 <span className="font-bold">الفرضيات= </span>
                 <span className="memo-edit inline-block" contentEditable={editable ? 'plaintext-only' : false} suppressContentEditableWarning>
-                  نطلب من التلميذ صياغة الفرضيات على كراس البحث (محاولة تجنيد التصورات على المشكل المطروح)
+                  {isMergedFormat
+                    ? (lesson.faradiyat || 'نطلب من التلميذ صياغة الفرضيات على كراس البحث (محاولة تجنيد التصورات على المشكل المطروح)')
+                    : 'نطلب من التلميذ صياغة الفرضيات على كراس البحث (محاولة تجنيد التصورات على المشكل المطروح)'}
                 </span>
               </div>
             </td>
-            <td className={cell}>
-              <div className="mb-2">
-                <span className="font-bold">المشكل= </span>
-                <span className="memo-edit inline-block" contentEditable={editable ? 'plaintext-only' : false} suppressContentEditableWarning>
-                  يسجل المشكل المطلوب (من طرف التلميذ)
-                </span>
-              </div>
-              <div>
-                <span className="font-bold">الفرضيات= </span>
-                <span className="memo-edit inline-block" contentEditable={editable ? 'plaintext-only' : false} suppressContentEditableWarning>
-                  {lesson.faradiyat || 'يصيغها التلميذ ويسجلها على السبورة بعضها لا تتعدى الأربعة'}
-                </span>
-              </div>
-            </td>
+            {!isMergedFormat && (
+              <td className={cell}>
+                <div className="mb-2">
+                  <span className="font-bold">المشكل= </span>
+                  <span className="memo-edit inline-block" contentEditable={editable ? 'plaintext-only' : false} suppressContentEditableWarning>
+                    يسجل المشكل المطلوب (من طرف التلميذ)
+                  </span>
+                </div>
+                <div>
+                  <span className="font-bold">الفرضيات= </span>
+                  <span className="memo-edit inline-block" contentEditable={editable ? 'plaintext-only' : false} suppressContentEditableWarning>
+                    {lesson.faradiyat || 'يصيغها التلميذ ويسجلها على السبورة بعضها لا تتعدى الأربعة'}
+                  </span>
+                </div>
+              </td>
+            )}
           </tr>
           <tr>
             <td className={`${cell} font-bold text-center`}>
@@ -381,14 +389,25 @@ export const MemoSheet: React.FC<MemoSheetProps> = ({
               <div className="memo-edit" contentEditable={editable ? 'plaintext-only' : false} suppressContentEditableWarning>
                 {firstActivity?.asila || ''}
               </div>
+              {isMergedFormat && (
+                <>
+                  <div className="memo-edit mt-1.5 pt-1.5 border-t border-black/30" contentEditable={editable ? 'plaintext-only' : false} suppressContentEditableWarning>
+                    {firstActivity?.ajwiba || ''}
+                  </div>
+                  <PdfTableList tables={firstActivity?.tables} />
+                  <PdfDiagramList diagrams={firstActivity?.diagrams} />
+                </>
+              )}
             </td>
-            <td className={cell}>
-              <div className="memo-edit" contentEditable={editable ? 'plaintext-only' : false} suppressContentEditableWarning>
-                {firstActivity?.ajwiba || ''}
-              </div>
-              <PdfTableList tables={firstActivity?.tables} />
-              <PdfDiagramList diagrams={firstActivity?.diagrams} />
-            </td>
+            {!isMergedFormat && (
+              <td className={cell}>
+                <div className="memo-edit" contentEditable={editable ? 'plaintext-only' : false} suppressContentEditableWarning>
+                  {firstActivity?.ajwiba || ''}
+                </div>
+                <PdfTableList tables={firstActivity?.tables} />
+                <PdfDiagramList diagrams={firstActivity?.diagrams} />
+              </td>
+            )}
             <td className={`${cell} text-center align-middle`}>
               <span className="memo-edit inline-block" contentEditable={editable ? 'plaintext-only' : false} suppressContentEditableWarning>
                 {firstActivity?.zaman || ''}
@@ -408,14 +427,25 @@ export const MemoSheet: React.FC<MemoSheetProps> = ({
                   <div className="memo-edit" contentEditable={editable ? 'plaintext-only' : false} suppressContentEditableWarning>
                     {act.asila}
                   </div>
+                  {isMergedFormat && (
+                    <>
+                      <div className="memo-edit mt-1.5 pt-1.5 border-t border-black/30" contentEditable={editable ? 'plaintext-only' : false} suppressContentEditableWarning>
+                        {act.ajwiba}
+                      </div>
+                      <PdfTableList tables={act.tables} />
+                      <PdfDiagramList diagrams={act.diagrams} />
+                    </>
+                  )}
                 </td>
-                <td className={cell}>
-                  <div className="memo-edit" contentEditable={editable ? 'plaintext-only' : false} suppressContentEditableWarning>
-                    {act.ajwiba}
-                  </div>
-                  <PdfTableList tables={act.tables} />
-                  <PdfDiagramList diagrams={act.diagrams} />
-                </td>
+                {!isMergedFormat && (
+                  <td className={cell}>
+                    <div className="memo-edit" contentEditable={editable ? 'plaintext-only' : false} suppressContentEditableWarning>
+                      {act.ajwiba}
+                    </div>
+                    <PdfTableList tables={act.tables} />
+                    <PdfDiagramList diagrams={act.diagrams} />
+                  </td>
+                )}
                 <td className={`${cell} text-center align-middle`}>
                   <span className="memo-edit inline-block" contentEditable={editable ? 'plaintext-only' : false} suppressContentEditableWarning>
                     {act.zaman || ''}
@@ -427,7 +457,7 @@ export const MemoSheet: React.FC<MemoSheetProps> = ({
             <tr>
               <td className={`${cell} font-bold text-center`}>النشاط الثاني=</td>
               <td className={cell}>نفس المراحل في بقية الأنشطة</td>
-              <td className={cell}>نفس المراحل في بقية الأنشطة</td>
+              {!isMergedFormat && <td className={cell}>نفس المراحل في بقية الأنشطة</td>}
               <td className={`${cell} text-center`}></td>
             </tr>
           )}
@@ -437,13 +467,23 @@ export const MemoSheet: React.FC<MemoSheetProps> = ({
               <div className="memo-edit" contentEditable={editable ? 'plaintext-only' : false} suppressContentEditableWarning>
                 {lesson.ustadhNashat?.irsae || 'إرساء الموارد المعرفية= تسجل بالتدريج من خلال تعليمات واضحة ومباشرة لأنها تقيس الاستنتاجات المتوصل إليها من الأنشطة (كتابة التعليمات)'}
               </div>
+              {isMergedFormat && (
+                <>
+                  <div className="memo-edit border border-black p-1.5 mt-1.5" contentEditable={editable ? 'plaintext-only' : false} suppressContentEditableWarning>
+                    {lesson.irsae}
+                  </div>
+                  <PdfTableList tables={lesson.irsaeTables} />
+                </>
+              )}
             </td>
-            <td className={cell}>
-              <div className="memo-edit border border-black p-1.5" contentEditable={editable ? 'plaintext-only' : false} suppressContentEditableWarning>
-                {lesson.irsae}
-              </div>
-              <PdfTableList tables={lesson.irsaeTables} />
-            </td>
+            {!isMergedFormat && (
+              <td className={cell}>
+                <div className="memo-edit border border-black p-1.5" contentEditable={editable ? 'plaintext-only' : false} suppressContentEditableWarning>
+                  {lesson.irsae}
+                </div>
+                <PdfTableList tables={lesson.irsaeTables} />
+              </td>
+            )}
             <td className={`${cell} text-center align-middle font-bold`}>05 دقائق</td>
           </tr>
           <tr>
@@ -452,13 +492,23 @@ export const MemoSheet: React.FC<MemoSheetProps> = ({
               <div className="memo-edit" contentEditable={editable ? 'plaintext-only' : false} suppressContentEditableWarning>
                 {lesson.ustadhNashat?.taqwim || 'التقويم= يكون بسيط يقيس أهم ما تعلمه التلميذ خلال هذه الوضعية التعلمية'}
               </div>
+              {isMergedFormat && (
+                <>
+                  <div className="memo-edit mt-1.5" contentEditable={editable ? 'plaintext-only' : false} suppressContentEditableWarning>
+                    {lesson.taqwim || 'التقويم يحل على كراس البحث ويصحح قبل مغادرة القسم'}
+                  </div>
+                  <PdfTableList tables={lesson.taqwimTables} />
+                </>
+              )}
             </td>
-            <td className={cell}>
-              <div className="memo-edit" contentEditable={editable ? 'plaintext-only' : false} suppressContentEditableWarning>
-                {lesson.taqwim || 'التقويم يحل على كراس البحث ويصحح قبل مغادرة القسم'}
-              </div>
-              <PdfTableList tables={lesson.taqwimTables} />
-            </td>
+            {!isMergedFormat && (
+              <td className={cell}>
+                <div className="memo-edit" contentEditable={editable ? 'plaintext-only' : false} suppressContentEditableWarning>
+                  {lesson.taqwim || 'التقويم يحل على كراس البحث ويصحح قبل مغادرة القسم'}
+                </div>
+                <PdfTableList tables={lesson.taqwimTables} />
+              </td>
+            )}
             <td className={`${cell} text-center align-middle font-bold`}>5 دقائق</td>
           </tr>
         </tbody>
