@@ -34,12 +34,12 @@ export interface MemoPageLayout {
 }
 
 export const MEMO_PAGE_LAYOUT: MemoPageLayout = {
-  marginTopMm: 10,
-  marginSideMm: 10,
-  marginBottomMm: 7,
-  footerMm: 31,
-  stampMm: 22,
-  footerGapMm: 3,
+  marginTopMm: 8,
+  marginSideMm: 8,
+  marginBottomMm: 5,
+  footerMm: 22,
+  stampMm: 16,
+  footerGapMm: 2,
 };
 
 export interface MemoPageGeometry {
