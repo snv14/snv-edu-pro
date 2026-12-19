@@ -192,7 +192,7 @@ export const MemoSheet: React.FC<MemoSheetProps> = ({
                 suppressContentEditableWarning
                 onBlur={(e) => setMemoDate(e.currentTarget.textContent || '')}
               >
-                {memoDate}
+                {memoDate || (config as any).memoDate || ''}
               </span>
               {editable && (
                 <button

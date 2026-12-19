@@ -1017,6 +1017,28 @@ export const App: React.FC = () => {
 
               <div className="flex flex-wrap items-center gap-2">
                 <div className="flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs">
+                  <span className="font-bold text-slate-600">التاريخ:</span>
+                  <input
+                    type="text"
+                    value={(config as any).memoDate || ''}
+                    onChange={(e) => setConfig((prev) => ({ ...prev, memoDate: e.target.value } as typeof prev))}
+                    placeholder="يدوي"
+                    className="w-20 text-center font-bold text-slate-900 bg-transparent outline-none border-b border-slate-200 focus:border-sky-600"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const today = new Date().toLocaleDateString('ar-DZ');
+                      setConfig((prev) => ({ ...prev, memoDate: today } as typeof prev));
+                      showToast(`تم إدراج تاريخ اليوم آلياً: ${today}`);
+                    }}
+                    className="px-1.5 py-0.5 rounded bg-sky-50 border border-sky-200 text-sky-800 font-bold hover:bg-sky-100 cursor-pointer"
+                    title="إدراج تاريخ اليوم آلياً"
+                  >
+                    آلي
+                  </button>
+                </div>
+                <div className="flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs">
                   <span className="font-bold text-slate-600">مذكرة رقم:</span>
                   <input
                     type="text"
