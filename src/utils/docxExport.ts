@@ -311,23 +311,147 @@ export const generateDocx = async (
         ]
       : [];
 
+  const blackBorder = { style: BorderStyle.SINGLE, size: 6, color: "000000" };
+  const pdfBorders = {
+    top: blackBorder,
+    bottom: blackBorder,
+    left: blackBorder,
+    right: blackBorder,
+    insideHorizontal: blackBorder,
+    insideVertical: blackBorder,
+  };
+  const pdfCell = (children: (Paragraph | Table)[], opts: { columnSpan?: number; rowSpan?: number; widthPct?: number } = {}) =>
+    new TableCell({
+      columnSpan: opts.columnSpan,
+      rowSpan: opts.rowSpan,
+      width: opts.widthPct ? { size: opts.widthPct, type: WidthType.PERCENTAGE } : undefined,
+      margins: { top: 80, bottom: 80, left: 100, right: 100 },
+      verticalAlign: VerticalAlign.TOP,
+      children,
+    });
+
+  const visibleActivities = (lesson.anshita || []).filter((_, i) => activeActivities[i] !== false);
+  const firstAct = visibleActivities[0];
+  const restActs = visibleActivities.slice(1);
+
+  const flowRows: TableRow[] = [
+    new TableRow({
+      tableHeader: true,
+      cantSplit: true,
+      children: [
+        pdfCell([createParagraph("المراحل", true, "000000", 20, AlignmentType.CENTER, hwOpts)], { widthPct: 18 }),
+        pdfCell([createParagraph("نشاط الأستاذ", true, "000000", 20, AlignmentType.CENTER, hwOpts)], { widthPct: 35 }),
+        pdfCell([createParagraph("نشاط المتعلم (التلميذ)", true, "000000", 20, AlignmentType.CENTER, hwOpts)], { widthPct: 37 }),
+        pdfCell([createParagraph("المدة الزمنية", true, "000000", 20, AlignmentType.CENTER, hwOpts)], { widthPct: 10 }),
+      ],
+    }),
+    new TableRow({
+      cantSplit: true,
+      children: [
+        pdfCell([createParagraph("وضعية الانطلاق", true, "000000", 20, AlignmentType.CENTER, hwOpts)]),
+        pdfCell([createParagraph(lesson.wadiya || "", false, "000000", 20, AlignmentType.RIGHT, hwOpts)]),
+        pdfCell([
+          createParagraph(lesson.mutaalimNashat?.inilitaq || "يقرأها مرتين وتناقش مناقشة بسيطة للوصول الى المشكل", false, "000000", 20, AlignmentType.RIGHT, hwOpts),
+          ...renderTables(lesson.wadiyaTables, hwOpts),
+        ]),
+        pdfCell([createParagraph("10 دقائق", true, "000000", 20, AlignmentType.CENTER, hwOpts)], { rowSpan: 2 }),
+      ],
+    }),
+    new TableRow({
+      cantSplit: true,
+      children: [
+        pdfCell([
+          createParagraph("المشكل", true, "000000", 20, AlignmentType.CENTER, hwOpts),
+          createParagraph("الفرضيات", true, "000000", 20, AlignmentType.CENTER, hwOpts),
+        ]),
+        pdfCell([
+          createParagraph(`المشكل= ${lesson.moshkila || "يوجه التلميذ لطرح المشكل على كراس البحث"}`, false, "000000", 20, AlignmentType.RIGHT, hwOpts),
+          createParagraph("الفرضيات= نطلب من التلميذ صياغة الفرضيات على كراس البحث (محاولة تجنيد التصورات على المشكل المطروح)", false, "000000", 20, AlignmentType.RIGHT, hwOpts),
+        ]),
+        pdfCell([
+          createParagraph("المشكل= يسجل المشكل المطلوب (من طرف التلميذ)", false, "000000", 20, AlignmentType.RIGHT, hwOpts),
+          createParagraph(`الفرضيات= ${lesson.faradiyat || "يصيغها التلميذ ويسجلها على السبورة بعضها لا تتعدى الأربعة"}`, false, "000000", 20, AlignmentType.RIGHT, hwOpts),
+        ]),
+      ],
+    }),
+    new TableRow({
+      cantSplit: true,
+      children: [
+        pdfCell([
+          createParagraph("النشاط الأول= يسجل", true, "000000", 20, AlignmentType.CENTER, hwOpts),
+          createParagraph("مرحلة البحث والتقصي", true, "000000", 20, AlignmentType.CENTER, hwOpts),
+        ]),
+        pdfCell([
+          createParagraph(firstAct?.title || "النشاط الأول=", true, "000000", 20, AlignmentType.RIGHT, hwOpts),
+          createParagraph(firstAct?.asila || "", false, "000000", 20, AlignmentType.RIGHT, hwOpts),
+        ]),
+        pdfCell([
+          createParagraph(firstAct?.ajwiba || "", false, "000000", 20, AlignmentType.RIGHT, hwOpts),
+          ...renderTables(firstAct?.tables, hwOpts),
+        ]),
+        pdfCell([createParagraph(firstAct?.zaman || "", false, "000000", 20, AlignmentType.CENTER, hwOpts)]),
+      ],
+    }),
+    ...(restActs.length > 0
+      ? restActs.map((act, idx) => new TableRow({
+          cantSplit: true,
+          children: [
+            pdfCell([createParagraph(idx === 0 ? "النشاط الثاني=" : `النشاط ${idx + 2}=`, true, "000000", 20, AlignmentType.CENTER, hwOpts)]),
+            pdfCell([
+              createParagraph(act.title || "", true, "000000", 20, AlignmentType.RIGHT, hwOpts),
+              createParagraph(act.asila || "", false, "000000", 20, AlignmentType.RIGHT, hwOpts),
+            ]),
+            pdfCell([
+              createParagraph(act.ajwiba || "", false, "000000", 20, AlignmentType.RIGHT, hwOpts),
+              ...renderTables(act.tables, hwOpts),
+            ]),
+            pdfCell([createParagraph(act.zaman || "", false, "000000", 20, AlignmentType.CENTER, hwOpts)]),
+          ],
+        }))
+      : [new TableRow({
+          cantSplit: true,
+          children: [
+            pdfCell([createParagraph("النشاط الثاني=", true, "000000", 20, AlignmentType.CENTER, hwOpts)]),
+            pdfCell([createParagraph("نفس المراحل في بقية الأنشطة", false, "000000", 20, AlignmentType.RIGHT, hwOpts)]),
+            pdfCell([createParagraph("نفس المراحل في بقية الأنشطة", false, "000000", 20, AlignmentType.RIGHT, hwOpts)]),
+            pdfCell([createParagraph("", false, "000000", 20, AlignmentType.CENTER, hwOpts)]),
+          ],
+        })]),
+    new TableRow({
+      cantSplit: true,
+      children: [
+        pdfCell([createParagraph("إرساء الموارد المعرفية", true, "000000", 20, AlignmentType.CENTER, hwOpts)]),
+        pdfCell([createParagraph(lesson.ustadhNashat?.irsae || "إرساء الموارد المعرفية= تسجل بالتدريج من خلال تعليمات واضحة ومباشرة لأنها تقيس الاستنتاجات المتوصل إليها من الأنشطة (كتابة التعليمات)", false, "000000", 20, AlignmentType.RIGHT, hwOpts)]),
+        pdfCell([
+          createParagraph(lesson.irsae || "", false, "000000", 20, AlignmentType.RIGHT, hwOpts),
+          ...renderTables(lesson.irsaeTables, hwOpts),
+        ]),
+        pdfCell([createParagraph("05 دقائق", true, "000000", 20, AlignmentType.CENTER, hwOpts)]),
+      ],
+    }),
+    new TableRow({
+      cantSplit: true,
+      children: [
+        pdfCell([createParagraph("التقويم", true, "000000", 20, AlignmentType.CENTER, hwOpts)]),
+        pdfCell([createParagraph(lesson.ustadhNashat?.taqwim || "التقويم= يكون بسيط يقيس أهم ما تعلمه التلميذ خلال هذه الوضعية التعلمية", false, "000000", 20, AlignmentType.RIGHT, hwOpts)]),
+        pdfCell([
+          createParagraph(lesson.taqwim || "التقويم يحل على كراس البحث ويصحح قبل مغادرة القسم", false, "000000", 20, AlignmentType.RIGHT, hwOpts),
+          ...renderTables(lesson.taqwimTables, hwOpts),
+        ]),
+        pdfCell([createParagraph("5 دقائق", true, "000000", 20, AlignmentType.CENTER, hwOpts)]),
+      ],
+    }),
+  ];
+
   const doc = new Document({
     fonts: embeddedFonts.fonts,
     styles: {
       default: {
         document: {
-          run: {
-            rightToLeft: true,
-            font: wordFontAttrs,
-            size: defaultBodySize,
-            sizeComplexScript: defaultBodySize,
-          },
-          paragraph: {
-            alignment: AlignmentType.RIGHT,
-            spacing: { line: lineSpacing, lineRule: LineRuleType.AUTO },
-          }
-        }
-      }
+          run: { rightToLeft: true, font: wordFontAttrs, size: defaultBodySize, sizeComplexScript: defaultBodySize },
+          paragraph: { alignment: AlignmentType.RIGHT, spacing: { line: lineSpacing, lineRule: LineRuleType.AUTO } },
+        },
+      },
     },
     sections: [{
       footers: {
@@ -337,398 +461,91 @@ export const generateDocx = async (
               alignment: AlignmentType.CENTER,
               children: [
                 teacherStampRun,
-                new TextRun({ text: "   الصفحة ", font: wordFontAttrs, rightToLeft: true, size: scaleDocxFontSize(20, hwStyle, 'memos'), sizeComplexScript: scaleDocxFontSize(20, hwStyle, 'memos') }),
-                new TextRun({ children: [PageNumber.CURRENT], font: wordFontAttrs, size: scaleDocxFontSize(20, hwStyle, 'memos'), sizeComplexScript: scaleDocxFontSize(20, hwStyle, 'memos') }),
-                new TextRun({ text: " من ", font: wordFontAttrs, rightToLeft: true, size: scaleDocxFontSize(20, hwStyle, 'memos'), sizeComplexScript: scaleDocxFontSize(20, hwStyle, 'memos') }),
-                new TextRun({ children: [PageNumber.TOTAL_PAGES], font: wordFontAttrs, size: scaleDocxFontSize(20, hwStyle, 'memos'), sizeComplexScript: scaleDocxFontSize(20, hwStyle, 'memos') })
-              ]
-            })
-          ]
-        })
+                new TextRun({ text: "   الصفحة ", font: wordFontAttrs, rightToLeft: true, size: scaleDocxFontSize(18, hwStyle, "memos"), sizeComplexScript: scaleDocxFontSize(18, hwStyle, "memos") }),
+                new TextRun({ children: [PageNumber.CURRENT], font: wordFontAttrs, size: scaleDocxFontSize(18, hwStyle, "memos"), sizeComplexScript: scaleDocxFontSize(18, hwStyle, "memos") }),
+                new TextRun({ text: " من ", font: wordFontAttrs, rightToLeft: true, size: scaleDocxFontSize(18, hwStyle, "memos"), sizeComplexScript: scaleDocxFontSize(18, hwStyle, "memos") }),
+                new TextRun({ children: [PageNumber.TOTAL_PAGES], font: wordFontAttrs, size: scaleDocxFontSize(18, hwStyle, "memos"), sizeComplexScript: scaleDocxFontSize(18, hwStyle, "memos") }),
+              ],
+            }),
+          ],
+        }),
       },
-      properties: {
-        page: {
-          margin: { top: 720, bottom: 720, right: 720, left: 720 }
-        }
-      },
+      properties: { page: { margin: { top: 560, bottom: 560, right: 560, left: 560 } } },
       children: [
-        // 1. الترويسة العليا
         new Table({
           visuallyRightToLeft: true,
           width: { size: 100, type: WidthType.PERCENTAGE },
-          borders: {
-            top: { style: BorderStyle.SINGLE, size: 4, color: theme.hex },
-            bottom: { style: BorderStyle.SINGLE, size: 4, color: theme.hex },
-            left: { style: BorderStyle.SINGLE, size: 4, color: theme.hex },
-            right: { style: BorderStyle.SINGLE, size: 4, color: theme.hex },
-            insideHorizontal: { style: BorderStyle.NONE, size: 0, color: "FFFFFF" },
-            insideVertical: { style: BorderStyle.NONE, size: 0, color: "FFFFFF" },
-          },
+          borders: pdfBorders,
           rows: [
             new TableRow({
+              cantSplit: true,
               children: [
-                new TableCell({
-                  columnSpan: 3,
-                  shading: { fill: theme.bgSoft, type: ShadingType.CLEAR, color: "auto" },
-                  margins: { top: 150, bottom: 150, left: 150, right: 150 },
-                  children: [
-                    createParagraph("الجمهورية الجزائرية الديمقراطية الشعبية — وزارة التربية الوطنية", true, "666666", 20, AlignmentType.CENTER, hwOpts),
-                    createParagraph(isMergedFormat ? "مذكرة بيداغوجية بنشاط الأستاذ المدمج (بدون خانة نشاط المتعلم)" : "مذكرة بيداغوجية لمادة علوم الطبيعة والحياة (النموذج المفصل)", true, blueHex, 22, AlignmentType.CENTER, hwOpts),
-                  ]
-                })
-              ]
+                pdfCell([createParagraph(`الأستاذ: ${config.teacherName || ""}`, true, "000000", 20, AlignmentType.RIGHT, hwOpts)], { widthPct: 28 }),
+                pdfCell([createParagraph(`المستوى: ${levelLabel}`, true, "000000", 20, AlignmentType.RIGHT, hwOpts)], { widthPct: 26 }),
+                pdfCell([createParagraph("التاريخ:", true, "000000", 20, AlignmentType.RIGHT, hwOpts)], { widthPct: 24 }),
+                pdfCell([createParagraph(`مذكرة رقم: ${config.memoNumber || lesson.memoNumber || ""}`, true, "000000", 20, AlignmentType.RIGHT, hwOpts)], { widthPct: 22 }),
+              ],
             }),
             new TableRow({
+              cantSplit: true,
               children: [
-                createCell(`رقم المذكرة: ${config.memoNumber || ''}`, true, blueHex, theme.bgSoft, 1, 1, 24, AlignmentType.RIGHT, hwOpts),
-                createCell(`المستوى: ${levelLabel}`, true, blueHex, theme.bgSoft, 1, 1, 26, AlignmentType.CENTER, hwOpts),
-                createCell(`الأستاذ: ${config.teacherName}`, true, "000000", theme.bgSoft, 1, 1, 24, AlignmentType.LEFT, hwOpts),
-              ]
+                pdfCell([createParagraph(`الميدان: ${lesson.midan || ""}`, true, "000000", 20, AlignmentType.RIGHT, hwOpts)], { columnSpan: 2 }),
+                pdfCell([createParagraph(`الكفاءة الختامية: ${lesson.kafaaKhitamiya || ""}`, false, "000000", 20, AlignmentType.RIGHT, hwOpts)], { columnSpan: 2 }),
+              ],
             }),
             new TableRow({
+              cantSplit: true,
               children: [
-                createCell(`مديرية التربية: ${config.directorate}`, true, "333333", theme.bgSoft, 1, 1, 22, AlignmentType.RIGHT, hwOpts),
-                createCell(`المتوسطة: ${config.schoolName}`, true, "333333", theme.bgSoft, 1, 1, 22, AlignmentType.CENTER, hwOpts),
-                createCell(`الموسم: ${config.schoolYear}`, true, "333333", theme.bgSoft, 1, 1, 22, AlignmentType.LEFT, hwOpts),
-              ]
+                pdfCell([createParagraph(`المقطع التعلمي: ${lesson.maqta || ""}`, true, "000000", 20, AlignmentType.RIGHT, hwOpts)], { columnSpan: 2 }),
+                pdfCell([createParagraph(`مدرج الكفاءة: ${(lesson as any).modarajKafaa || ""}`, false, "000000", 20, AlignmentType.RIGHT, hwOpts)], { columnSpan: 2 }),
+              ],
             }),
-          ]
+            new TableRow({
+              cantSplit: true,
+              children: [
+                pdfCell([createParagraph(`وضعية تعلم مورد1: ${lesson.ta3alom || lesson.mawrid || ""}`, true, "000000", 20, AlignmentType.RIGHT, hwOpts)], { columnSpan: 2 }),
+                pdfCell([createParagraph(`مركبات الكفاءة: ${lesson.markaba || ""}`, false, "000000", 20, AlignmentType.RIGHT, hwOpts)], { columnSpan: 2 }),
+              ],
+            }),
+            new TableRow({
+              cantSplit: true,
+              children: [pdfCell([createParagraph("أهداف التعلم:", true, "000000", 20, AlignmentType.RIGHT, hwOpts)], { columnSpan: 4 })],
+            }),
+            new TableRow({
+              cantSplit: true,
+              children: [
+                pdfCell([createParagraph(`معرفية: ${(lesson as any).ahdafMaarifiya || lesson.marifa || ""}`, false, "000000", 20, AlignmentType.RIGHT, hwOpts)]),
+                pdfCell([createParagraph(`منهجية: ${(lesson as any).ahdafManhajiya || lesson.manhaji || ""}`, false, "000000", 20, AlignmentType.RIGHT, hwOpts)]),
+                pdfCell([createParagraph(`القيم و المواقف: ${(lesson as any).ahdafQiyam || ""}`, false, "000000", 20, AlignmentType.RIGHT, hwOpts)], { columnSpan: 2 }),
+              ],
+            }),
+            new TableRow({
+              cantSplit: true,
+              children: [pdfCell([createParagraph(`معايير: ${lesson.ma3ayirTaqwim || ""}`, false, "000000", 20, AlignmentType.RIGHT, hwOpts)], { columnSpan: 4 })],
+            }),
+            new TableRow({
+              cantSplit: true,
+              children: [pdfCell([createParagraph(`مؤشرات التقويم: ${(lesson as any).moashiratTaqwim || ""}`, false, "000000", 20, AlignmentType.RIGHT, hwOpts)], { columnSpan: 4 })],
+            }),
+            new TableRow({
+              cantSplit: true,
+              children: [
+                pdfCell([createParagraph(`المصطلحات: ${lesson.mostalahat || ""}`, false, "000000", 20, AlignmentType.RIGHT, hwOpts)], { columnSpan: 2 }),
+                pdfCell([createParagraph(`الوسائل التعليمية: ${lesson.wasail || ""}`, false, "000000", 20, AlignmentType.RIGHT, hwOpts)], { columnSpan: 2 }),
+              ],
+            }),
+          ],
         }),
-        new Paragraph({ text: "", spacing: { after: 200 } }),
-        
-        // 2. الكفاءة الختامية
-        ...(lesson.kafaaKhitamiya ? [
-          new Table({
-            visuallyRightToLeft: true,
-            width: { size: 100, type: WidthType.PERCENTAGE },
-            borders: {
-              top: { style: BorderStyle.SINGLE, size: 2, color: "CCCCCC" },
-              bottom: { style: BorderStyle.SINGLE, size: 2, color: "CCCCCC" },
-              left: { style: BorderStyle.SINGLE, size: 2, color: "CCCCCC" },
-              right: { style: BorderStyle.SINGLE, size: 2, color: "CCCCCC" },
-            },
-            rows: [
-              new TableRow({
-                children: [
-                  new TableCell({
-                    shading: { fill: "F9FAFB", type: ShadingType.CLEAR, color: "auto" },
-                    margins: { top: 150, bottom: 150, left: 150, right: 150 },
-                    children: [
-                      createParagraph(`الكفاءة الختامية: ${lesson.kafaaKhitamiya}`, true, greenHex, 22, AlignmentType.RIGHT, { ...hwOpts, semantic: true, defaultRole: 'defGreen' })
-                    ]
-                  })
-                ]
-              })
-            ]
-          }),
-          new Paragraph({ text: "", spacing: { after: 200 } }),
-        ] : []),
-
-        // 3. شبكة بيانات المقطع والمورد والمركبة
         new Table({
           visuallyRightToLeft: true,
           width: { size: 100, type: WidthType.PERCENTAGE },
-          borders: {
-            top: { style: BorderStyle.SINGLE, size: 2, color: "CCCCCC" },
-            bottom: { style: BorderStyle.SINGLE, size: 2, color: "CCCCCC" },
-            left: { style: BorderStyle.SINGLE, size: 2, color: "CCCCCC" },
-            right: { style: BorderStyle.SINGLE, size: 2, color: "CCCCCC" },
-            insideHorizontal: { style: BorderStyle.SINGLE, size: 2, color: "CCCCCC" },
-            insideVertical: { style: BorderStyle.SINGLE, size: 2, color: "CCCCCC" },
-          },
-          rows: [
-            new TableRow({
-              children: [
-                new TableCell({ width: { size: 20, type: WidthType.PERCENTAGE }, shading: { fill: theme.bg, type: ShadingType.CLEAR, color: "auto" }, children: [createParagraph("الميدان", true, blueHex, 22, AlignmentType.RIGHT, hwOpts)] }),
-                new TableCell({ width: { size: 80, type: WidthType.PERCENTAGE }, children: [createParagraph(lesson.midan, true, blueHex, 22, AlignmentType.RIGHT, hwOpts)] }),
-              ]
-            }),
-            new TableRow({
-              children: [
-                new TableCell({ width: { size: 20, type: WidthType.PERCENTAGE }, shading: { fill: "F9FAFB", type: ShadingType.CLEAR, color: "auto" }, children: [createParagraph("المقطع التعلمي", true, blueHex, 22, AlignmentType.RIGHT, hwOpts)] }),
-                new TableCell({ width: { size: 80, type: WidthType.PERCENTAGE }, children: [createParagraph(lesson.maqta, true, blueHex, 22, AlignmentType.RIGHT, hwOpts)] }),
-              ]
-            }),
-            new TableRow({
-              children: [
-                new TableCell({ width: { size: 20, type: WidthType.PERCENTAGE }, shading: { fill: theme.bg, type: ShadingType.CLEAR, color: "auto" }, children: [createParagraph("المورد التعلمي", true, blueHex, 22, AlignmentType.RIGHT, hwOpts)] }),
-                new TableCell({ width: { size: 80, type: WidthType.PERCENTAGE }, children: [createParagraph(lesson.mawrid, true, blueHex, 22, AlignmentType.RIGHT, hwOpts)] }),
-              ]
-            }),
-            new TableRow({
-              children: [
-                new TableCell({ width: { size: 20, type: WidthType.PERCENTAGE }, shading: { fill: "F9FAFB", type: ShadingType.CLEAR, color: "auto" }, children: [createParagraph("تعلم المورد", true, blueHex, 22, AlignmentType.RIGHT, hwOpts)] }),
-                new TableCell({ width: { size: 80, type: WidthType.PERCENTAGE }, children: [createParagraph(lesson.ta3alom, true, blueHex, 24, AlignmentType.RIGHT, hwOpts)] }),
-              ]
-            }),
-            new TableRow({
-              children: [
-                new TableCell({ width: { size: 20, type: WidthType.PERCENTAGE }, shading: { fill: theme.bg, type: ShadingType.CLEAR, color: "auto" }, children: [createParagraph("مركبة الكفاءة", true, greenHex, 22, AlignmentType.RIGHT, hwOpts)] }),
-                new TableCell({ width: { size: 80, type: WidthType.PERCENTAGE }, children: [createParagraph(lesson.markaba || '—', true, greenHex, 22, AlignmentType.RIGHT, { ...hwOpts, semantic: true, defaultRole: 'defGreen' })] }),
-              ]
-            }),
-          ]
+          borders: pdfBorders,
+          rows: flowRows,
         }),
-        new Paragraph({ text: "", spacing: { after: 200 } }),
-
-        // 4. معايير التقويم والموارد المعرفية
-        new Table({
-          visuallyRightToLeft: true,
-          width: { size: 100, type: WidthType.PERCENTAGE },
-          borders: {
-            top: { style: BorderStyle.SINGLE, size: 2, color: "CCCCCC" },
-            bottom: { style: BorderStyle.SINGLE, size: 2, color: "CCCCCC" },
-            left: { style: BorderStyle.SINGLE, size: 2, color: "CCCCCC" },
-            right: { style: BorderStyle.SINGLE, size: 2, color: "CCCCCC" },
-            insideHorizontal: { style: BorderStyle.SINGLE, size: 2, color: "CCCCCC" },
-            insideVertical: { style: BorderStyle.SINGLE, size: 2, color: "CCCCCC" },
-          },
-          rows: [
-            new TableRow({
-              children: [
-                new TableCell({
-                  width: { size: 50, type: WidthType.PERCENTAGE },
-                  margins: { top: 150, bottom: 150, left: 150, right: 150 },
-                  children: [
-                    createParagraph("معايير التقويم", true, redHex, 22, AlignmentType.RIGHT, hwOpts),
-                    createParagraph(lesson.ma3ayirTaqwim || '', false, "333333", 22, AlignmentType.RIGHT, { ...hwOpts, semantic: true })
-                  ]
-                }),
-                new TableCell({
-                  width: { size: 50, type: WidthType.PERCENTAGE },
-                  margins: { top: 150, bottom: 150, left: 150, right: 150 },
-                  children: [
-                    createParagraph("الموارد المعرفية والمصطلحات", true, blueHex, 22, AlignmentType.RIGHT, hwOpts),
-                    createParagraph(lesson.marifa || '', false, "333333", 22, AlignmentType.RIGHT, { ...hwOpts, semantic: true }),
-                    createParagraph(lesson.mostalahat ? `المصطلحات: ${lesson.mostalahat}` : '', true, purpleHex, 20, AlignmentType.RIGHT, { ...hwOpts, semantic: true, defaultRole: 'termPurple' })
-                  ]
-                }),
-              ]
-            })
-          ]
-        }),
-        new Paragraph({ text: "", spacing: { after: 200 } }),
-
-        // شريط الوسائل والمراجع
-        new Table({
-          visuallyRightToLeft: true,
-          width: { size: 100, type: WidthType.PERCENTAGE },
-          borders: {
-            top: { style: BorderStyle.SINGLE, size: 2, color: "CCCCCC" },
-            bottom: { style: BorderStyle.SINGLE, size: 2, color: "CCCCCC" },
-            left: { style: BorderStyle.SINGLE, size: 2, color: "CCCCCC" },
-            right: { style: BorderStyle.SINGLE, size: 2, color: "CCCCCC" },
-            insideHorizontal: { style: BorderStyle.SINGLE, size: 2, color: "CCCCCC" },
-            insideVertical: { style: BorderStyle.SINGLE, size: 2, color: "CCCCCC" },
-          },
-          rows: [
-            new TableRow({
-              children: [
-                new TableCell({
-                  shading: { fill: "F9FAFB", type: ShadingType.CLEAR, color: "auto" },
-                  margins: { top: 150, bottom: 150, left: 150, right: 150 },
-                  children: [
-                    createParagraph(`الوسائل: ${lesson.wasail || 'الكتاب المدرسي، وثائق ودعامات تعليمية'}`, true, "333333", 22, AlignmentType.RIGHT, { ...hwOpts, semantic: true })
-                  ]
-                }),
-                new TableCell({
-                  shading: { fill: "F9FAFB", type: ShadingType.CLEAR, color: "auto" },
-                  margins: { top: 150, bottom: 150, left: 150, right: 150 },
-                  children: [
-                    createParagraph(`المراجع: ${lesson.marajie || ''}`, true, "333333", 22, AlignmentType.RIGHT, hwOpts)
-                  ]
-                }),
-                new TableCell({
-                  shading: { fill: "F9FAFB", type: ShadingType.CLEAR, color: "auto" },
-                  margins: { top: 150, bottom: 150, left: 150, right: 150 },
-                  children: [
-                    createParagraph(`الزمن الكلي: ${lesson.zamanKoli || ''}`, true, "000000", 22, AlignmentType.LEFT, hwOpts)
-                  ]
-                }),
-              ]
-            })
-          ]
-        }),
+        createParagraph("ملاحظة = الأربعين دقيقة المتبقية تخصص للنشاطات إذا كان نشاط طويل تخصص له كل الوقت أو إذا كان بسيط فتنجز عدة أنشطة في الحصة مع احترام الحجم الساعي المخصص لكل وضعية تعلمية من المنهاج والمخططات السنوية.", true, "000000", 19, AlignmentType.RIGHT, hwOpts),
         ...diagramParagraphs,
-        new Paragraph({ text: "", spacing: { after: 400 } }),
-
-        // 5. سير الحصة (جدول الأنشطة)
-        new Table({
-          visuallyRightToLeft: true,
-          width: { size: 100, type: WidthType.PERCENTAGE },
-          borders: {
-            top: { style: BorderStyle.SINGLE, size: 2, color: "CCCCCC" },
-            bottom: { style: BorderStyle.SINGLE, size: 2, color: "CCCCCC" },
-            left: { style: BorderStyle.SINGLE, size: 2, color: "CCCCCC" },
-            right: { style: BorderStyle.SINGLE, size: 2, color: "CCCCCC" },
-            insideHorizontal: { style: BorderStyle.SINGLE, size: 2, color: "CCCCCC" },
-            insideVertical: { style: BorderStyle.SINGLE, size: 2, color: "CCCCCC" },
-          },
-          rows: [
-            // Headings
-            new TableRow({
-              tableHeader: true,
-              cantSplit: true,
-              children: isMergedFormat 
-                ? [
-                    new TableCell({ width: { size: 15, type: WidthType.PERCENTAGE }, shading: { fill: "F3F4F6", type: ShadingType.CLEAR, color: "auto" }, children: [createParagraph("المراحل", true, "000000", 22, AlignmentType.CENTER, hwOpts)] }),
-                    new TableCell({ width: { size: 60, type: WidthType.PERCENTAGE }, shading: { fill: "F3F4F6", type: ShadingType.CLEAR, color: "auto" }, children: [createParagraph("نشاط الأستاذ (المهام وسيرورة بناء التعلمات)", true, "000000", 22, AlignmentType.CENTER, hwOpts)] }),
-                    new TableCell({ width: { size: 10, type: WidthType.PERCENTAGE }, shading: { fill: "F3F4F6", type: ShadingType.CLEAR, color: "auto" }, children: [createParagraph("الزمن", true, "000000", 22, AlignmentType.CENTER, hwOpts)] }),
-                    new TableCell({ width: { size: 15, type: WidthType.PERCENTAGE }, shading: { fill: "F3F4F6", type: ShadingType.CLEAR, color: "auto" }, children: [createParagraph("ملاحظة", true, "000000", 22, AlignmentType.CENTER, hwOpts)] }),
-                  ]
-                : [
-                    new TableCell({ width: { size: 15, type: WidthType.PERCENTAGE }, shading: { fill: "F3F4F6", type: ShadingType.CLEAR, color: "auto" }, children: [createParagraph("المراحل", true, "000000", 22, AlignmentType.CENTER, hwOpts)] }),
-                    new TableCell({ width: { size: 30, type: WidthType.PERCENTAGE }, shading: { fill: "F3F4F6", type: ShadingType.CLEAR, color: "auto" }, children: [createParagraph("نشاط الأستاذ", true, "000000", 22, AlignmentType.CENTER, hwOpts)] }),
-                    new TableCell({ width: { size: 30, type: WidthType.PERCENTAGE }, shading: { fill: "F3F4F6", type: ShadingType.CLEAR, color: "auto" }, children: [createParagraph("نشاط المتعلم", true, "000000", 22, AlignmentType.CENTER, hwOpts)] }),
-                    new TableCell({ width: { size: 10, type: WidthType.PERCENTAGE }, shading: { fill: "F3F4F6", type: ShadingType.CLEAR, color: "auto" }, children: [createParagraph("الزمن", true, "000000", 22, AlignmentType.CENTER, hwOpts)] }),
-                    new TableCell({ width: { size: 15, type: WidthType.PERCENTAGE }, shading: { fill: "F3F4F6", type: ShadingType.CLEAR, color: "auto" }, children: [createParagraph("ملاحظة", true, "000000", 22, AlignmentType.CENTER, hwOpts)] }),
-                  ]
-            }),
-            // وضعية الانطلاق
-            new TableRow({
-              cantSplit: true,
-              children: isMergedFormat
-                ? [
-                    new TableCell({ shading: { fill: theme.bg, type: ShadingType.CLEAR, color: "auto" }, children: [createParagraph("وضعية الانطلاق", true, blueHex, 22, AlignmentType.CENTER, hwOpts)] }),
-                    new TableCell({ children: [createParagraph(`تقديم الوضعية وطرح المشكل العلمي:\n${lesson.wadiya}\n\nالمشكلة:\n${lesson.moshkila}\n\nالفرضيات:\n${lesson.faradiyat}`, false, "333333", 22, AlignmentType.RIGHT, { ...hwOpts, semantic: true }), ...renderTables(lesson.wadiyaTables, hwOpts)] }),
-                    new TableCell({ children: [createParagraph("10 د", true, "333333", 22, AlignmentType.CENTER, hwOpts)] }),
-                    new TableCell({ children: [createParagraph("جماعي", false, orangeHex, 20, AlignmentType.CENTER, hwOpts)] }),
-                  ]
-                : [
-                    new TableCell({ shading: { fill: theme.bg, type: ShadingType.CLEAR, color: "auto" }, children: [createParagraph("وضعية الانطلاق", true, blueHex, 22, AlignmentType.CENTER, hwOpts)] }),
-                    new TableCell({ children: [createParagraph(`تقديم الوضعية:\n${lesson.wadiya}\n\nالمشكلة:\n${lesson.moshkila}`, false, "333333", 22, AlignmentType.RIGHT, { ...hwOpts, semantic: true })] }),
-                    new TableCell({ children: [createParagraph(`يقرأ الوضعية ويحاول الفهم.\n\nالفرضيات:\n${lesson.faradiyat}`, false, "333333", 22, AlignmentType.RIGHT, { ...hwOpts, semantic: true }), ...renderTables(lesson.wadiyaTables, hwOpts)] }),
-                    new TableCell({ children: [createParagraph("10 د", true, "333333", 22, AlignmentType.CENTER, hwOpts)] }),
-                    new TableCell({ children: [createParagraph("جماعي", false, orangeHex, 20, AlignmentType.CENTER, hwOpts)] }),
-                  ]
-            }),
-            // الأنشطة
-            ...lesson.anshita.map((activity, idx) => {
-              if (!activeActivities[idx]) return null;
-              return new TableRow({
-                cantSplit: true,
-                children: isMergedFormat
-                  ? [
-                      new TableCell({ children: [
-    createParagraph("مرحلة البحث والتقصي", true, blueHex, 22, AlignmentType.CENTER, hwOpts),
-    
-  ] }),
-                      new TableCell({
-                        children: [
-                          createParagraph(activity.title, true, blueHex, 22, AlignmentType.RIGHT, hwOpts),
-                          createParagraph(`المهمة والتعليمة:\n${activity.asila}\n\nالاستجابة والمنتوج المنتظر:\n${activity.ajwiba}`, false, "333333", 22, AlignmentType.RIGHT, { ...hwOpts, semantic: true }),
-                          ...renderTables(activity.tables, hwOpts)
-                        ]
-                      }),
-                      new TableCell({ children: [createParagraph(activity.zaman || '', true, "333333", 22, AlignmentType.CENTER, hwOpts)] }),
-                      new TableCell({ children: [createParagraph(activity.mola7adha || '', false, orangeHex, 20, AlignmentType.CENTER, hwOpts)] }),
-                    ]
-                  : [
-                      new TableCell({ children: [
-    createParagraph("مرحلة البحث والتقصي", true, blueHex, 22, AlignmentType.CENTER, hwOpts),
-    
-  ] }),
-                      new TableCell({ children: [createParagraph(activity.title, true, blueHex, 22, AlignmentType.RIGHT, hwOpts), createParagraph(`التعليمة:\n${activity.asila}`, false, "333333", 22, AlignmentType.RIGHT, { ...hwOpts, semantic: true })] }),
-                      new TableCell({
-                        children: [
-                          createParagraph(`الاستجابة والمنتوج المنتظر:\n${activity.ajwiba}`, false, "333333", 22, AlignmentType.RIGHT, { ...hwOpts, semantic: true }),
-                          ...renderTables(activity.tables, hwOpts)
-                        ]
-                      }),
-                      new TableCell({ children: [createParagraph(activity.zaman || '', true, "333333", 22, AlignmentType.CENTER, hwOpts)] }),
-                      new TableCell({ children: [createParagraph(activity.mola7adha || '', false, orangeHex, 20, AlignmentType.CENTER, hwOpts)] }),
-                    ]
-              });
-            }).filter(Boolean) as TableRow[],
-            // إرساء الموارد
-            new TableRow({
-              cantSplit: true,
-              children: isMergedFormat
-                ? [
-                    new TableCell({ shading: { fill: theme.bg, type: ShadingType.CLEAR, color: "auto" }, children: [createParagraph("إرساء الموارد", true, greenHex, 22, AlignmentType.CENTER, hwOpts)] }),
-                    new TableCell({ children: [createParagraph(`توجيه وهيكلة التعلمات:\n${lesson.ustadhNashat?.irsae || "يوجه المناقشة لتلخيص المكتسبات، وتنسيق الإجابات وهيكلة المفاهيم لبناء الحصيلة المعرفية المشتركة للمورد."}\n\nالحصيلة المعرفية والمفاهيم المستخلصة:\n${lesson.irsae}`, false, greenHex, 22, AlignmentType.RIGHT, { ...hwOpts, semantic: true, defaultRole: 'defGreen' }), ...renderTables(lesson.irsaeTables, hwOpts)] }),
-                    new TableCell({ children: [createParagraph("15 د", true, "333333", 22, AlignmentType.CENTER, hwOpts)] }),
-                    new TableCell({ children: [createParagraph("فردي / كراس", false, orangeHex, 20, AlignmentType.CENTER, hwOpts)] }),
-                  ]
-                : [
-                    new TableCell({ shading: { fill: theme.bg, type: ShadingType.CLEAR, color: "auto" }, children: [createParagraph("إرساء الموارد", true, greenHex, 22, AlignmentType.CENTER, hwOpts)] }),
-                    new TableCell({ children: [createParagraph(`توجيه وهيكلة التعلمات:\n${lesson.ustadhNashat?.irsae || "يوجه المناقشة لتلخيص المكتسبات، وتنسيق الإجابات وهيكلة المفاهيم لبناء الحصيلة المعرفية المشتركة للمورد."}`, false, "333333", 22, AlignmentType.RIGHT, { ...hwOpts, semantic: true })] }),
-                    new TableCell({ children: [createParagraph(`دور المتعلم:\n${lesson.mutaalimNashat?.irsae || "يشارك بنشاط في استخلاص النتائج وصياغة المفاهيم، ويدون حصيلة إرساء المورد في كراسه."}\n\nالحصيلة المعرفية والمفاهيم المستخلصة (إرساء المورد):\n${lesson.irsae}`, false, greenHex, 22, AlignmentType.RIGHT, { ...hwOpts, semantic: true, defaultRole: 'defGreen' }), ...renderTables(lesson.irsaeTables, hwOpts)] }),
-                    new TableCell({ children: [createParagraph("15 د", true, "333333", 22, AlignmentType.CENTER, hwOpts)] }),
-                    new TableCell({ children: [createParagraph("فردي / كراس", false, orangeHex, 20, AlignmentType.CENTER, hwOpts)] }),
-                  ]
-            }),
-            // تقويم الموارد
-            new TableRow({
-              cantSplit: true,
-              children: isMergedFormat
-                ? [
-                    new TableCell({ shading: { fill: "F9FAFB", type: ShadingType.CLEAR, color: "auto" }, children: [createParagraph("تقويم الموارد", true, orangeHex, 22, AlignmentType.CENTER, hwOpts)] }),
-                    new TableCell({ children: [createParagraph(`تطبيق وتحكم:\n${lesson.ustadhNashat?.taqwim || "يطرح تمرين تقويمي لقياس مدى تحقق معايير الكفاءة والتحكم في المورد."}\n\n${lesson.taqwim}`, false, "333333", 22, AlignmentType.RIGHT, { ...hwOpts, semantic: true, defaultRole: 'noteOrange' }), ...renderTables(lesson.taqwimTables, hwOpts)] }),
-                    new TableCell({ children: [createParagraph("10 د", true, "333333", 22, AlignmentType.CENTER, hwOpts)] }),
-                    new TableCell({ children: [createParagraph("تقويم تكويني", false, orangeHex, 20, AlignmentType.CENTER, hwOpts)] }),
-                  ]
-                : [
-                    new TableCell({ shading: { fill: "F9FAFB", type: ShadingType.CLEAR, color: "auto" }, children: [createParagraph("تقويم الموارد", true, orangeHex, 22, AlignmentType.CENTER, hwOpts)] }),
-                    new TableCell({ children: [createParagraph(lesson.ustadhNashat?.taqwim || "يطرح تمرين تقويمي لقياس مدى تحقق معايير الكفاءة والتحكم في المورد.", false, "333333", 22, AlignmentType.RIGHT, { ...hwOpts, semantic: true })] }),
-                    new TableCell({ children: [createParagraph(`تطبيق وتحكم:\n${lesson.taqwim}`, false, "333333", 22, AlignmentType.RIGHT, { ...hwOpts, semantic: true, defaultRole: 'noteOrange' }), ...renderTables(lesson.taqwimTables, hwOpts)] }),
-                    new TableCell({ children: [createParagraph("10 د", true, "333333", 22, AlignmentType.CENTER, hwOpts)] }),
-                    new TableCell({ children: [createParagraph("تقويم تكويني", false, orangeHex, 20, AlignmentType.CENTER, hwOpts)] }),
-                  ]
-            })
-          ]
-        }),
-
-        new Paragraph({ text: "", spacing: { after: 400 } }),
-        new Table({
-          visuallyRightToLeft: true,
-          width: { size: 100, type: WidthType.PERCENTAGE },
-          borders: {
-            top: { style: BorderStyle.SINGLE, size: 2, color: "CCCCCC" },
-            bottom: { style: BorderStyle.NONE, size: 0, color: "auto" },
-            left: { style: BorderStyle.NONE, size: 0, color: "auto" },
-            right: { style: BorderStyle.NONE, size: 0, color: "auto" },
-            insideHorizontal: { style: BorderStyle.NONE, size: 0, color: "auto" },
-            insideVertical: { style: BorderStyle.NONE, size: 0, color: "auto" },
-          },
-          rows: [
-            new TableRow({
-              children: [
-                new TableCell({
-                  width: { size: 50, type: WidthType.PERCENTAGE },
-                  children: [
-                    createParagraph("تأشيرة الإدارة / المفتش:", true, "000000", 22, AlignmentType.RIGHT, hwOpts),
-                    ...(config.principalName ? [createParagraph(`المدير(ة): ${config.principalName}`, true, "333333", 20, AlignmentType.RIGHT, hwOpts)] : []),
-                    ...(config.inspectorName ? [createParagraph(`المفتش(ة): ${config.inspectorName}`, true, "333333", 20, AlignmentType.RIGHT, hwOpts)] : []),
-                    new Paragraph({ text: "", spacing: { after: 600 } }),
-                    createParagraph("مساحة الختم", false, "999999", 20, AlignmentType.CENTER, hwOpts)
-                  ]
-                }),
-                new TableCell({
-                  width: { size: 50, type: WidthType.PERCENTAGE },
-                  children: [
-                    createParagraph("ختم وتأشيرة الأستاذ:", true, "000000", 22, AlignmentType.RIGHT, hwOpts),
-                    createParagraph(`الأستاذ(ة): ${config.teacherName || ''}`, true, "333333", 20, AlignmentType.RIGHT, hwOpts),
-                    createParagraph(config.schoolName || '', false, "666666", 20, AlignmentType.RIGHT, hwOpts),
-                    new Paragraph({ text: "", spacing: { after: 600 } }),
-(config.teacherStamp && config.teacherStamp.startsWith('data:image/'))
-                      ? new Paragraph({
-                          alignment: AlignmentType.CENTER,
-                          children: [new ImageRun({ type: "png", data: await imageDataUrlToPng(config.teacherStamp), transformation: { width: 110, height: 110 } })]
-                        })
-                      : new Paragraph({
-                          alignment: AlignmentType.CENTER,
-                          children: [new ImageRun({ type: "png", data: await svgToPngData(buildTeacherStampSvg(config, { color: stampColorForLevel(config.level), width: 420, height: 420, idPrefix: 'docx-stamp' })), transformation: { width: 110, height: 110 } })]
-                        })
-                  ]
-                }),
-              ]
-            })
-          ]
-        })
-
-      ]
-    }]
+      ],
+    }],
   });
 
   return Packer.toBlob(doc);
