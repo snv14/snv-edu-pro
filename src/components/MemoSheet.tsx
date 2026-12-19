@@ -129,7 +129,7 @@ export const MemoSheet: React.FC<MemoSheetProps> = ({
             <td className={`${cell} w-[22%]`}>
               <span className="font-bold">مذكرة رقم: </span>
               <span className="memo-edit inline-block min-w-[30px]" contentEditable={editable ? 'plaintext-only' : false} suppressContentEditableWarning>
-                {config.memoNumber || ''}
+                {config.memoNumber || lesson.memoNumber || ''}
               </span>
             </td>
           </tr>
@@ -184,13 +184,13 @@ export const MemoSheet: React.FC<MemoSheetProps> = ({
             <td className={cell}>
               <span className="font-bold">معرفية: </span>
               <div className="memo-edit" contentEditable={editable ? 'plaintext-only' : false} suppressContentEditableWarning>
-                {(lesson as any).ahdafMaarifiya || ''}
+                {(lesson as any).ahdafMaarifiya || lesson.marifa || ''}
               </div>
             </td>
             <td className={cell}>
               <span className="font-bold">منهجية: </span>
               <div className="memo-edit" contentEditable={editable ? 'plaintext-only' : false} suppressContentEditableWarning>
-                {(lesson as any).ahdafManhajiya || ''}
+                {(lesson as any).ahdafManhajiya || lesson.manhaji || ''}
               </div>
             </td>
             <td className={cell} colSpan={2}>
