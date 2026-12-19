@@ -483,7 +483,7 @@ export const generateDocx = async (
               children: [
                 pdfCell([createParagraph(`الأستاذ: ${config.teacherName || ""}`, true, "000000", 20, AlignmentType.RIGHT, hwOpts)], { widthPct: 28 }),
                 pdfCell([createParagraph(`المستوى: ${levelLabel}`, true, "000000", 20, AlignmentType.RIGHT, hwOpts)], { widthPct: 26 }),
-                pdfCell([createParagraph("التاريخ:", true, "000000", 20, AlignmentType.RIGHT, hwOpts)], { widthPct: 24 }),
+                pdfCell([createParagraph(`التاريخ: ${(config as any).memoDate || ""}`, true, "000000", 20, AlignmentType.RIGHT, hwOpts)], { widthPct: 24 }),
                 pdfCell([createParagraph(`مذكرة رقم: ${config.memoNumber || lesson.memoNumber || ""}`, true, "000000", 20, AlignmentType.RIGHT, hwOpts)], { widthPct: 22 }),
               ],
             }),
