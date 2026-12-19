@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { LessonMemo, MemoConfig } from '../types';
 import { TeacherOfficialStamp } from './TeacherOfficialStamp';
 import { sanitizeSvg } from '../utils/sanitizeHtml';
+import { resolveKafaaKhitamiya } from '../utils/memoKafaa';
 import { installMemoPrintStyle, warmMemoPrintStamp } from '../utils/memoPrintStyle';
 
 const PdfTableList = ({ tables }: { tables?: any[] }) => {
@@ -210,7 +211,7 @@ export const MemoSheet: React.FC<MemoSheetProps> = ({
             <td className={cell} colSpan={2}>
               <span className="font-bold">الكفاءة الختامية: </span>
               <span className="memo-edit inline-block min-w-[80px]" contentEditable={editable ? 'plaintext-only' : false} suppressContentEditableWarning>
-                {lesson.kafaaKhitamiya || ''}
+                {resolveKafaaKhitamiya(lesson, config.level)}
               </span>
             </td>
           </tr>
