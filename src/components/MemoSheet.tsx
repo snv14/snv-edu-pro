@@ -88,6 +88,7 @@ export const MemoSheet: React.FC<MemoSheetProps> = ({
   editable = true,
 }) => {
   const [memoDate, setMemoDate] = useState<string>('');
+  const [memoNumberOverride, setMemoNumberOverride] = useState<string | null>(null);
 
   // طباعة المتصفح (Ctrl+P أو الطباعة الاحتياطية): A4 بهوامش ثابتة + الختم ورقم الصفحة في هامش كل صفحة.
   React.useEffect(() => {
@@ -193,12 +194,39 @@ export const MemoSheet: React.FC<MemoSheetProps> = ({
               >
                 {memoDate}
               </span>
+              {editable && (
+                <button
+                  type="button"
+                  data-html2canvas-ignore="true"
+                  onClick={() => setMemoDate(new Date().toLocaleDateString('ar-DZ'))}
+                  className="print:hidden mr-1 px-1.5 py-0.5 text-[9.5px] font-bold border border-gray-400 rounded bg-gray-100 hover:bg-gray-200 cursor-pointer"
+                  title="إدراج تاريخ اليوم آلياً"
+                >
+                  آلي
+                </button>
+              )}
             </td>
             <td className={`${cell} w-[22%]`}>
               <span className="font-bold">مذكرة رقم: </span>
-              <span className="memo-edit inline-block min-w-[30px]" contentEditable={editable ? 'plaintext-only' : false} suppressContentEditableWarning>
-                {config.memoNumber || lesson.memoNumber || ''}
+              <span
+                className="memo-edit inline-block min-w-[30px]"
+                contentEditable={editable ? 'plaintext-only' : false}
+                suppressContentEditableWarning
+                onBlur={(e) => setMemoNumberOverride(e.currentTarget.textContent || '')}
+              >
+                {memoNumberOverride !== null ? memoNumberOverride : (config.memoNumber || lesson.memoNumber || '')}
               </span>
+              {editable && (
+                <button
+                  type="button"
+                  data-html2canvas-ignore="true"
+                  onClick={() => setMemoNumberOverride(config.memoNumber || lesson.memoNumber || '01')}
+                  className="print:hidden mr-1 px-1.5 py-0.5 text-[9.5px] font-bold border border-gray-400 rounded bg-gray-100 hover:bg-gray-200 cursor-pointer"
+                  title="إدراج رقم المذكرة آلياً"
+                >
+                  آلي
+                </button>
+              )}
             </td>
           </tr>
           <tr>
