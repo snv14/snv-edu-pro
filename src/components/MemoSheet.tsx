@@ -1,7 +1,69 @@
 import React, { useState } from 'react';
 import { LessonMemo, MemoConfig } from '../types';
 import { TeacherOfficialStamp } from './TeacherOfficialStamp';
+import { sanitizeSvg } from '../utils/sanitizeHtml';
 import { installMemoPrintStyle, warmMemoPrintStamp } from '../utils/memoPrintStyle';
+
+const PdfTableList = ({ tables }: { tables?: any[] }) => {
+  if (!tables || tables.length === 0) return null;
+  return (
+    <div className="mt-1.5 space-y-1.5">
+      {tables.map((tbl, i) => (
+        <div key={i} className="break-inside-avoid">
+          {tbl.table_title && (
+            <div className="text-[10.5px] font-bold text-center border border-b-0 border-black px-1.5 py-0.5 bg-gray-100">
+              {tbl.table_title}
+            </div>
+          )}
+          <table className="w-full border-collapse border border-black text-[10.5px] text-center bg-white">
+            {tbl.headers && tbl.headers.length > 0 && (
+              <thead>
+                <tr className="bg-gray-50">
+                  {tbl.headers.map((h: string, j: number) => (
+                    <th key={j} className="border border-black px-1 py-0.5 font-bold">
+                      {h}
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+            )}
+            <tbody>
+              {(tbl.rows || []).map((row: string[], r: number) => (
+                <tr key={r}>
+                  {row.map((val: string, c: number) => (
+                    <td key={c} className="border border-black px-1 py-0.5 whitespace-pre-line">
+                      {val}
+                    </td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ))}
+    </div>
+  );
+};
+
+const PdfDiagramList = ({ diagrams }: { diagrams?: any[] }) => {
+  if (!diagrams || diagrams.length === 0) return null;
+  return (
+    <div className="mt-1.5 space-y-1.5">
+      {diagrams.map((d, i) => (
+        <div key={i} className="border border-black p-1.5 bg-white break-inside-avoid">
+          {d.title && <div className="text-[10.5px] font-bold text-center mb-1">{d.title}</div>}
+          {d.imageUrl && (
+            <img src={d.imageUrl} alt={d.title || 'سند علمي'} className="max-w-full max-h-[260px] object-contain mx-auto" />
+          )}
+          {d.svg && (
+            <div className="w-full flex justify-center overflow-x-auto" dangerouslySetInnerHTML={{ __html: sanitizeSvg(d.svg) }} />
+          )}
+          {d.description && <div className="text-[10px] text-center mt-1">{d.description}</div>}
+        </div>
+      ))}
+    </div>
+  );
+};
 
 interface MemoSheetProps {
   lesson: LessonMemo | null;
@@ -255,6 +317,7 @@ export const MemoSheet: React.FC<MemoSheetProps> = ({
               <div className="memo-edit" contentEditable={editable ? 'plaintext-only' : false} suppressContentEditableWarning>
                 {lesson.mutaalimNashat?.inilitaq || 'يقرأها مرتين وتناقش مناقشة بسيطة للوصول الى المشكل'}
               </div>
+              <PdfTableList tables={lesson.wadiyaTables} />
             </td>
             <td className={`${cell} text-center align-middle font-bold`} rowSpan={2}>
               10 دقائق
@@ -311,6 +374,8 @@ export const MemoSheet: React.FC<MemoSheetProps> = ({
               <div className="memo-edit" contentEditable={editable ? 'plaintext-only' : false} suppressContentEditableWarning>
                 {firstActivity?.ajwiba || ''}
               </div>
+              <PdfTableList tables={firstActivity?.tables} />
+              <PdfDiagramList diagrams={firstActivity?.diagrams} />
             </td>
             <td className={`${cell} text-center align-middle`}>
               <span className="memo-edit inline-block" contentEditable={editable ? 'plaintext-only' : false} suppressContentEditableWarning>
@@ -336,6 +401,8 @@ export const MemoSheet: React.FC<MemoSheetProps> = ({
                   <div className="memo-edit" contentEditable={editable ? 'plaintext-only' : false} suppressContentEditableWarning>
                     {act.ajwiba}
                   </div>
+                  <PdfTableList tables={act.tables} />
+                  <PdfDiagramList diagrams={act.diagrams} />
                 </td>
                 <td className={`${cell} text-center align-middle`}>
                   <span className="memo-edit inline-block" contentEditable={editable ? 'plaintext-only' : false} suppressContentEditableWarning>
@@ -363,6 +430,7 @@ export const MemoSheet: React.FC<MemoSheetProps> = ({
               <div className="memo-edit border border-black p-1.5" contentEditable={editable ? 'plaintext-only' : false} suppressContentEditableWarning>
                 {lesson.irsae}
               </div>
+              <PdfTableList tables={lesson.irsaeTables} />
             </td>
             <td className={`${cell} text-center align-middle font-bold`}>05 دقائق</td>
           </tr>
@@ -377,6 +445,7 @@ export const MemoSheet: React.FC<MemoSheetProps> = ({
               <div className="memo-edit" contentEditable={editable ? 'plaintext-only' : false} suppressContentEditableWarning>
                 {lesson.taqwim || 'التقويم يحل على كراس البحث ويصحح قبل مغادرة القسم'}
               </div>
+              <PdfTableList tables={lesson.taqwimTables} />
             </td>
             <td className={`${cell} text-center align-middle font-bold`}>5 دقائق</td>
           </tr>
