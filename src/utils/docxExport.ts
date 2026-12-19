@@ -34,6 +34,7 @@ import {
 
 
 import { FALLBACK_1X1_PNG, base64ToUint8Array } from './exportDom';
+import { resolveKafaaKhitamiya } from './memoKafaa';
 
 const imageDataUrlToPng = async (dataUrl: string): Promise<Uint8Array> => {
   try {
@@ -490,7 +491,7 @@ export const generateDocx = async (
               cantSplit: true,
               children: [
                 pdfCell([createParagraph(`الميدان: ${lesson.midan || ""}`, true, "000000", 20, AlignmentType.RIGHT, hwOpts)], { columnSpan: 2 }),
-                pdfCell([createParagraph(`الكفاءة الختامية: ${lesson.kafaaKhitamiya || ""}`, false, "000000", 20, AlignmentType.RIGHT, hwOpts)], { columnSpan: 2 }),
+                pdfCell([createParagraph(`الكفاءة الختامية: ${resolveKafaaKhitamiya(lesson, config.level)}`, false, "000000", 20, AlignmentType.RIGHT, hwOpts)], { columnSpan: 2 }),
               ],
             }),
             new TableRow({
