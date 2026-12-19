@@ -49,18 +49,23 @@ const PdfDiagramList = ({ diagrams }: { diagrams?: any[] }) => {
   if (!diagrams || diagrams.length === 0) return null;
   return (
     <div className="mt-1.5 space-y-1.5">
-      {diagrams.map((d, i) => (
-        <div key={i} className="border border-black p-1.5 bg-white break-inside-avoid">
-          {d.title && <div className="text-[10.5px] font-bold text-center mb-1">{d.title}</div>}
-          {d.imageUrl && (
-            <img src={d.imageUrl} alt={d.title || 'سند علمي'} className="max-w-full max-h-[260px] object-contain mx-auto" />
-          )}
-          {d.svg && (
-            <div className="w-full flex justify-center overflow-x-auto" dangerouslySetInnerHTML={{ __html: sanitizeSvg(d.svg) }} />
-          )}
-          {d.description && <div className="text-[10px] text-center mt-1">{d.description}</div>}
-        </div>
-      ))}
+      {diagrams.map((d, i) => {
+        const title = d.title || d.diagram_title;
+        const svg = d.svg || d.diagram_svg;
+        const description = d.description || d.diagram_description;
+        return (
+          <div key={i} className="border border-black p-1.5 bg-white break-inside-avoid">
+            {title && <div className="text-[10.5px] font-bold text-center mb-1">{title}</div>}
+            {d.imageUrl && (
+              <img src={d.imageUrl} alt={title || 'سند علمي'} className="max-w-full max-h-[260px] object-contain mx-auto" />
+            )}
+            {svg && (
+              <div className="w-full flex justify-center overflow-x-auto" dangerouslySetInnerHTML={{ __html: sanitizeSvg(svg) }} />
+            )}
+            {description && <div className="text-[10px] text-center mt-1">{description}</div>}
+          </div>
+        );
+      })}
     </div>
   );
 };
