@@ -160,7 +160,7 @@ export const MemoSheet: React.FC<MemoSheetProps> = ({
       id="memo-paper"
       onPaste={handlePlainTextPaste}
       className="print-document page-sheet page-sheet--memo bg-white text-black mx-auto p-4 sm:p-6 w-full max-w-[794px] text-[11.5px] leading-[1.45] print:shadow-none print:border-none print:p-0 print:m-0 print:max-w-none print:w-full box-border"
-      style={{ fontFamily: "Arial, 'Segoe UI', Tahoma, sans-serif", minHeight: '1122px' }}
+      style={{ fontFamily: "Arial, 'Segoe UI', Tahoma, sans-serif" }}
       dir="rtl"
     >
       <style>{`
