@@ -1,6 +1,8 @@
 import React, { useState } from 'react';
 import { LessonMemo, MemoConfig } from '../types';
 import { TeacherOfficialStamp } from './TeacherOfficialStamp';
+import { useHandwritingStyle } from '../hooks/useHandwritingStyle';
+import { isHandwritingActiveFor } from '../services/handwritingStyle';
 import { sanitizeSvg } from '../utils/sanitizeHtml';
 import { resolveKafaaKhitamiya } from '../utils/memoKafaa';
 import { installMemoPrintStyle, warmMemoPrintStamp } from '../utils/memoPrintStyle';
@@ -151,6 +153,14 @@ export const MemoSheet: React.FC<MemoSheetProps> = ({
     }
   };
 
+  const { settings: hwStyle } = useHandwritingStyle();
+  const hwActive = isHandwritingActiveFor('memos', hwStyle);
+  const cTitle = hwActive ? hwStyle.palette.titleBlue : '#000000';
+  const cSub = hwActive ? hwStyle.palette.subRed : '#000000';
+  const cDef = hwActive ? hwStyle.palette.defGreen : '#000000';
+  const cTerm = hwActive ? hwStyle.palette.termPurple : '#000000';
+  const cNote = hwActive ? hwStyle.palette.noteOrange : '#000000';
+
   const isMergedFormat = config.memoFormat === 'merged_teacher';
   const cell = 'border border-black px-2 py-1.5 align-top break-words overflow-hidden';
   const visibleActivities = lesson.anshita.filter((_, idx) => activeActivities[idx] !== false || editable);
@@ -176,7 +186,7 @@ export const MemoSheet: React.FC<MemoSheetProps> = ({
         <tbody>
           <tr>
             <td className={`${cell} w-[28%]`}>
-              <span className="font-bold">الأستاذ: </span>
+              <span className="font-bold" style={{ color: cTitle }}>الأستاذ: </span>
               <span className="memo-edit inline-block min-w-[60px]" contentEditable={editable ? 'plaintext-only' : false} suppressContentEditableWarning>
                 {config.teacherName}
               </span>
@@ -210,13 +220,13 @@ export const MemoSheet: React.FC<MemoSheetProps> = ({
           </tr>
           <tr>
             <td className={cell} colSpan={2}>
-              <span className="font-bold">الميدان: </span>
+              <span className="font-bold" style={{ color: cTitle }}>الميدان: </span>
               <span className="memo-edit inline-block min-w-[80px]" contentEditable={editable ? 'plaintext-only' : false} suppressContentEditableWarning>
                 {lesson.midan}
               </span>
             </td>
             <td className={cell} colSpan={2}>
-              <span className="font-bold">الكفاءة الختامية: </span>
+              <span className="font-bold" style={{ color: cDef }}>الكفاءة الختامية: </span>
               <span className="memo-edit inline-block min-w-[80px]" contentEditable={editable ? 'plaintext-only' : false} suppressContentEditableWarning>
                 {resolveKafaaKhitamiya(lesson, config.level)}
               </span>
@@ -293,13 +303,13 @@ export const MemoSheet: React.FC<MemoSheetProps> = ({
           </tr>
           <tr>
             <td className={cell} colSpan={2}>
-              <span className="font-bold">المصطلحات: </span>
+              <span className="font-bold" style={{ color: cTerm }}>المصطلحات: </span>
               <span className="memo-edit inline-block min-w-[80px]" contentEditable={editable ? 'plaintext-only' : false} suppressContentEditableWarning>
                 {lesson.mostalahat}
               </span>
             </td>
             <td className={cell} colSpan={2}>
-              <span className="font-bold">الوسائل التعليمية: </span>
+              <span className="font-bold" style={{ color: cNote }}>الوسائل التعليمية: </span>
               <span className="memo-edit inline-block min-w-[80px]" contentEditable={editable ? 'plaintext-only' : false} suppressContentEditableWarning>
                 {lesson.wasail}
               </span>
@@ -320,7 +330,7 @@ export const MemoSheet: React.FC<MemoSheetProps> = ({
         </thead>
         <tbody>
           <tr>
-            <td className={`${cell} font-bold text-center`}>وضعية الانطلاق</td>
+            <td className={`${cell} font-bold text-center`} style={{ color: cTitle }}>وضعية الانطلاق</td>
             <td className={cell}>
               <div className="memo-edit" contentEditable={editable ? 'plaintext-only' : false} suppressContentEditableWarning>
                 {lesson.wadiya}
@@ -340,9 +350,9 @@ export const MemoSheet: React.FC<MemoSheetProps> = ({
             </td>
           </tr>
           <tr>
-            <td className={`${cell} font-bold text-center`}>
+            <td className={`${cell} font-bold text-center`} style={{ color: cSub }}>
               <div className="mb-2">المشكل</div>
-              <div>الفرضيات</div>
+              <div style={{ color: cTitle }}>الفرضيات</div>
             </td>
             <td className={cell}>
               <div className="mb-2">
@@ -462,7 +472,7 @@ export const MemoSheet: React.FC<MemoSheetProps> = ({
             </tr>
           )}
           <tr>
-            <td className={`${cell} font-bold text-center`}>إرساء الموارد المعرفية</td>
+            <td className={`${cell} font-bold text-center`} style={{ color: cDef }}>إرساء الموارد المعرفية</td>
             <td className={cell}>
               <div className="memo-edit" contentEditable={editable ? 'plaintext-only' : false} suppressContentEditableWarning>
                 {lesson.ustadhNashat?.irsae || 'إرساء الموارد المعرفية= تسجل بالتدريج من خلال تعليمات واضحة ومباشرة لأنها تقيس الاستنتاجات المتوصل إليها من الأنشطة (كتابة التعليمات)'}
@@ -487,7 +497,7 @@ export const MemoSheet: React.FC<MemoSheetProps> = ({
             <td className={`${cell} text-center align-middle font-bold`}>05 دقائق</td>
           </tr>
           <tr>
-            <td className={`${cell} font-bold text-center`}>التقويم</td>
+            <td className={`${cell} font-bold text-center`} style={{ color: cNote }}>التقويم</td>
             <td className={cell}>
               <div className="memo-edit" contentEditable={editable ? 'plaintext-only' : false} suppressContentEditableWarning>
                 {lesson.ustadhNashat?.taqwim || 'التقويم= يكون بسيط يقيس أهم ما تعلمه التلميذ خلال هذه الوضعية التعلمية'}
