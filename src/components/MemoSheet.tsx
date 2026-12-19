@@ -463,6 +463,20 @@ export const MemoSheet: React.FC<MemoSheetProps> = ({
         <span className="underline">ملاحظة =</span> الأربعين دقيقة المتبقية تخصص للنشاطات إذا كان نشاط طويل تخصص له كل الوقت أو إذا كان بسيط فتنجز عدة أنشطة في الحصة مع احترام الحجم الساعي المخصص لكل وضعية تعلمية من المنهاج والمخططات السنوية.
       </p>
 
+      {/* توقيع الأستاذ والمفتش (تُعبّأ آلياً من الإعدادات) */}
+      <div className="mt-4 pt-2 border-t border-black grid grid-cols-2 gap-6 text-[11.5px] break-inside-avoid">
+        <div className="text-right">
+          <div className="font-bold">الأستاذ(ة): <span className="font-normal">{config.teacherName || ''}</span></div>
+          <div className="mt-1 font-semibold">التوقيع:</div>
+          <div className="h-12" />
+        </div>
+        <div className="text-left">
+          <div className="font-bold">المفتش(ة): <span className="font-normal">{config.inspectorName || ''}</span></div>
+          <div className="mt-1 font-semibold">التوقيع:</div>
+          <div className="h-12" />
+        </div>
+      </div>
+
       {/* مصدر الختم المصغّر للطباعة وتصدير PDF */}
       <div className="hidden" data-memo-stamp="true">
         <TeacherOfficialStamp
