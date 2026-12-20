@@ -1,7 +1,7 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import { generateLogbookDocx, generateTimetableDocx } from "../utils/docxExportLogbook";
 import { LogbookLessonPicker } from './LogbookLessonPicker';
-import { getLessonsByLevel } from '../data/memos/lessonsData';
+import { LESSONS_DATA } from '../data/memos/lessonsData';
 import { generatePreviewMatchPdf } from "../utils/pdfExportLogbook";
 import { safeHtml2Canvas } from "../utils/html2canvasSanitizer";
 import {
@@ -3639,7 +3639,7 @@ export const DailyLogbook: React.FC<DailyLogbookProps> = ({
             <span>إدراج / تعديل يدوي للحصة من قاعدة بيانات المذكرات (الميدان ← المقطع ← المورد ← تعلم مورد)</span>
           </div>
           <LogbookLessonPicker
-            lessons={getLessonsByLevel((config.level as '1am' | '2am' | '3am' | '4am') || '1am')}
+            lessons={LESSONS_DATA.filter((l) => l.level === ((config.level as '1am' | '2am' | '3am' | '4am') || '1am'))}
             value={rows[0]}
             onSelect={(selection) => {
               setRows((prev) =>
