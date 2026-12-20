@@ -1,5 +1,7 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import { generateLogbookDocx, generateTimetableDocx } from "../utils/docxExportLogbook";
+import { LogbookLessonPicker } from './LogbookLessonPicker';
+import { getLessonsByLevel } from '../data/memos/lessonsData';
 import { generatePreviewMatchPdf } from "../utils/pdfExportLogbook";
 import { safeHtml2Canvas } from "../utils/html2canvasSanitizer";
 import {
@@ -3627,6 +3629,24 @@ export const DailyLogbook: React.FC<DailyLogbookProps> = ({
               <button type="button" onClick={() => setModalFilterLevel(modalFilterLevel === 'all' ? 'assigned' : 'all')} className="text-emerald-800 underline font-bold">{modalFilterLevel === 'all' ? 'المستويات المسندة فقط' : 'عرض كل المستويات'}</button>
             </div>
           </div>
+        </div>
+      )}
+
+      {/* منتقي الدرس اليدوي المتسلسل (الميدان ← المقطع ← المورد ← تعلم مورد) */}
+      {rows.length > 0 && (
+        <div className="no-print mx-auto my-3 max-w-6xl rounded-xl border border-sky-200 bg-sky-50/70 p-3 shadow-2xs" dir="rtl">
+          <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-xs font-extrabold text-sky-900">
+            <span>إدراج / تعديل يدوي للحصة من قاعدة بيانات المذكرات (الميدان ← المقطع ← المورد ← تعلم مورد)</span>
+          </div>
+          <LogbookLessonPicker
+            lessons={getLessonsByLevel((config.level as '1am' | '2am' | '3am' | '4am') || '1am')}
+            value={rows[0]}
+            onSelect={(selection) => {
+              setRows((prev) =>
+                prev.map((r, i) => (i === 0 ? { ...r, ...selection } : r))
+              );
+            }}
+          />
         </div>
       )}
 
