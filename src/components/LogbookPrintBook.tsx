@@ -17,6 +17,7 @@ import {
 import { useHandwritingStyle } from '../hooks/useHandwritingStyle';
 import { getEffectiveExportFontFamily, isHandwritingActiveFor } from '../services/handwritingStyle';
 import { HandwrittenText } from './HandwrittenText';
+import { buildLogbookLessonContent } from '../utils/logbookLessonContent';
 
 /**
  * كتاب الدفتر اليومي للطباعة — A4 عمودي:
@@ -54,9 +55,7 @@ interface LogbookPrintBookProps {
 }
 
 const entryText = (e: LogEntry): string => {
-  const parts = [e.content || ''];
-  if (e.activitiesList?.length) parts.push(e.activitiesList.join('\n'));
-  if (e.wasail) parts.push(`الوسائل: ${e.wasail}`);
+  const parts = [buildLogbookLessonContent(e)];
   if (e.note) parts.push(`ملاحظة: ${e.note}`);
   return parts.filter(Boolean).join('\n');
 };
@@ -322,7 +321,7 @@ export const LogbookPrintBook: React.FC<LogbookPrintBookProps> = ({ config, grid
                         <td className="lb-time">{e.time}</td>
                         <td className="lb-sec">{e.section}<div className="lb-sec-level">{LEVEL_LABELS[e.level] ?? e.level}</div></td>
                         <td className={`lb-content ${hwActive ? 'hw-scaled-body hw-ruled-paper' : ''}`}>
-                          <HandwrittenText text={r.text} settings={hwStyle} active={hwActive} className="whitespace-pre-line" />
+                          <HandwrittenText text={r.text} settings={hwStyle} active={hwActive} allowUTags className="whitespace-pre-line" />
                         </td>
                         <td className="lb-sign"></td>
                       </tr>

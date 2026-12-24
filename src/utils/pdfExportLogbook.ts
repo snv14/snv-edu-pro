@@ -23,6 +23,8 @@ const preparePageForExport = (
 
   const page = source.cloneNode(true) as HTMLElement;
   page.classList.add("export-clean-page");
+  // Editing affordances are part of the screen notebook, never of print/PDF.
+  page.querySelectorAll('.no-print, [data-html2canvas-ignore="true"], script').forEach((node) => node.remove());
   if (hwActive) {
     page.classList.add("hw-notebook-scope");
   }

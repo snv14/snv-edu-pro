@@ -41,7 +41,7 @@ import {
   getLogbookPeriodEnd,
   isLogbookRowOnOrAfter,
 } from '../utils/dailyLogbookGenerator';
-import { collectPreservedRows, preservedRowsInPeriod, logbookRowKey, mergeAnnualSynchronizedRows } from '../utils/logbookPreservation';
+import { collectPreservedRows, preservedRowsInPeriod, logbookRowKey, mergeAnnualSynchronizedRows, isPreservedLogbookRow } from '../utils/logbookPreservation';
 import { getGeneratedThrough } from '../utils/logbookWeekly';
 import {
   generateAnnualLogbookWeek,
@@ -70,6 +70,16 @@ import { FlagRibbon } from './FlagRibbon';
 import { usePageTemplate } from '../hooks/usePageTemplate';
 import { DocxFontFallbackModal, useDocxFontFallbackDialog } from './DocxFontFallbackModal';
 import { DocxFontEmbedError } from '../utils/docxFontEmbed';
+import {
+  CORRECTION_SESSION_ELEMENTS,
+  EVALUATION_TYPES,
+  allNotePhrases,
+  allEvaluationResultPhrases,
+  addCustomPhrase,
+  removeCustomPhrase,
+  readCustomPhrases,
+} from '../utils/logbookPhrases';
+import { buildLogbookLessonContent } from '../utils/logbookLessonContent';
 
 interface DailyLogbookProps {
   selectedLevel?: '1am' | '2am' | '3am' | '4am';
@@ -111,6 +121,31 @@ const JS_DAY_NAMES: Record<number, string> = {
   5: 'الجمعة',
   6: 'السبت',
 };
+
+export type ManualLessonStatus =
+  | 'normal' | 'changed' | 'teacher_absent' | 'students_absent'
+  | 'not_completed' | 'exam' | 'test' | 'correction';
+
+const MANUAL_STATUS_LABELS: Record<ManualLessonStatus, string> = {
+  normal: 'حصة مضافة يدوياً',
+  changed: 'تغيير محتوى الحصة',
+  teacher_absent: 'غياب الأستاذ — الحصة غير منجزة',
+  students_absent: 'غياب التلاميذ',
+  not_completed: 'الحصة غير مكتملة — يُستكمل المحتوى لاحقاً',
+  exam: 'إجراء فرض',
+  test: 'إجراء اختبار',
+  correction: 'تصحيح فرض أو اختبار',
+};
+
+/** Remove the automatic status prefix when reopening an existing row for editing. */
+function manualNoteWithoutStatus(note?: string): string {
+  let value = String(note || '').trim();
+  const labels = Object.values(MANUAL_STATUS_LABELS).sort((a, b) => b.length - a.length);
+  for (const label of labels) {
+    value = value.split(label).join('');
+  }
+  return value.replace(/^\s*—\s*/, '').replace(/\s*—\s*$/, '').trim();
+}
 
 const MORNING_PERIODS = ['08:00 - 09:00', '09:00 - 10:00', '10:00 - 11:00', '11:00 - 12:00'];
 const AFTERNOON_PERIODS = ['13:30 - 14:30', '14:30 - 15:30', '15:30 - 16:30', '16:30 - 17:30'];
@@ -186,9 +221,17 @@ export interface LogEntry {
   resourceIndex?: number;
   attendance?: string;
   wasail?: string;
-  lessonType?: 'curriculum' | 'introductory' | 'opening' | 'health' | 'remediation' | 'assessment' | 'holiday';
+  lessonType?: 'curriculum' | 'introductory' | 'opening' | 'health' | 'remediation' | 'assessment' | 'holiday' | 'correction';
   taqwim?: string;
   moshkila?: string;
+  /** الواجب المنزلي (اختياري): التمرين/السؤال مع الصفحة ورقم التمرين عند الحاجة. */
+  homework?: string;
+  /** عناصر التقويم المنجزة في الحصة (تشخيصي/تكويني/ختامي/شفوي/تطبيقي/وضعية). */
+  evaluationItems?: string[];
+  /** عناصر حصة «تصحيح فرض أو اختبار» المنجزة فعلياً. */
+  correctionElements?: string[];
+  /** نتيجة التقويم في حصة التصحيح (عبارة جاهزة أو مخصصة). */
+  evaluationResult?: string;
   manualContent?: string;
   manualEdited?: boolean;
   sourceAnnualRowId?: string;
@@ -580,94 +623,7 @@ function buildHierarchicalContent(
   row: LogEntry,
   previous?: LogEntry
 ): string {
-  if (row.manualContent?.trim()) return row.manualContent.trim();
-  if (row.lessonType && row.lessonType !== 'curriculum') {
-    return row.content || '';
-  }
-
-  const clean = (value?: string) => String(value || '').trim();
-  const unique = (values: string[] = []) =>
-    Array.from(new Set(values.map(clean).filter(Boolean)));
-
-  const activities = unique(row.activitiesList);
-  const parts: string[] = [];
-  const seen = new Set<string>();
-
-  const addLine = (label: string, value?: string) => {
-    const cleanValue = clean(value);
-    if (!cleanValue) return;
-    const line = `<u>${label}:</u> ${cleanValue}`;
-    if (seen.has(line)) return;
-    seen.add(line);
-    parts.push(line);
-  };
-
-  const currentMidan = clean(row.midan);
-  const prevMidan = clean(previous?.midan);
-  const currentMaqta = clean(row.maqta);
-  const prevMaqta = clean(previous?.maqta);
-  const currentMawrid = clean(row.mawrid);
-  const prevMawrid = clean(previous?.mawrid);
-  const currentTa3alom = clean(row.ta3alom);
-  const prevTa3alom = clean(previous?.ta3alom);
-
-  // 1. الميدان: يكتب فقط عند أول ظهور له، ولا يتكرر إلا إذا وجد ميدان جديد
-  const isNewMidan = !!currentMidan && (!previous || !prevMidan || prevMidan !== currentMidan);
-
-  // 2. المقطع: يكتب عند أول ظهور له، ولا يتكرر إلا إذا وجد مقطع جديد أو ميدان جديد
-  const isNewMaqta = !!currentMaqta && (isNewMidan || !previous || !prevMaqta || prevMaqta !== currentMaqta);
-
-  // 3. المورد التعلمي + 4. تعلم المورد:
-  // حسب قاعدة الدفتر الجديدة، هذان العنصران يُكتبان دائماً مع الأنشطة
-  // لأنهما يحددان المورد الذي تُستخرج منه الأنشطة في المذكرة.
-  const isNewMawrid = !!currentMawrid && (isNewMaqta || !previous || !prevMawrid || prevMawrid !== currentMawrid);
-  const isNewTa3alom = !!currentTa3alom && (isNewMawrid || !previous || !prevTa3alom || prevTa3alom !== currentTa3alom);
-
-  if (isNewMidan) addLine('الميدان', currentMidan);
-  if (isNewMaqta) addLine('المقطع', currentMaqta);
-
-  // المورد التعلمي وتعلم المورد لا يُخفَيان بسبب التكرار؛ يُعرضان في كل حصة منهجية.
-  if (currentMawrid) addLine('المورد التعلمي', currentMawrid);
-  if (currentTa3alom) addLine('تعلم المورد', currentTa3alom);
-  if (isNewTa3alom && row.moshkila) {
-    addLine('المشكلة المطروحة', row.moshkila);
-  }
-
-  // 5. الأنشطة والتعلمات المنجزة (مع تنقية الأسطر التي تكرر الميدان أو المقطع أو المورد حرفياً)
-  const stripRepeatedHierarchy = (text: string) =>
-    text
-      .split('\n')
-      .map((line) => line.trim())
-      .filter((line) => {
-        if (!line) return false;
-        if (currentMawrid && line === currentMawrid) return false;
-        if (currentMaqta && line === currentMaqta) return false;
-        if (currentMidan && (line === currentMidan || line === `الميدان الأول: ${currentMidan}` || line === `الميدان الثاني: ${currentMidan}`)) {
-          return false;
-        }
-        return true;
-      })
-      .join('\n');
-
-  const cleanedActivities = activities.map(stripRepeatedHierarchy).filter(Boolean);
-  if (cleanedActivities.length) {
-    addLine('الأنشطة', cleanedActivities.join(' + '));
-  } else if (row.content) {
-    addLine('النشاط المنجز', stripRepeatedHierarchy(row.content) || row.content);
-  }
-
-  // 6. إرساء المورد والتقويم (إن وجدا لهذه الحصة)
-  const irsaa = clean(row.irsaaText);
-  if (irsaa) {
-    addLine('إرساء المورد', irsaa === 'إرساء المورد' ? 'تثبيت وبناء المفهوم الأساسي للمورد' : irsaa);
-  }
-
-  const taqwim = clean(row.taqwim);
-  if (taqwim) {
-    addLine('التقويم', taqwim);
-  }
-
-  return parts.join('\n');
+  return buildLogbookLessonContent(row, previous);
 }
 
 /**
@@ -711,13 +667,7 @@ const mergeGeneratedWithPreservedRows = (
   const preservedRows = (savedRows as LogEntry[]).filter((row) => {
     if (!row) return false;
     if (startDate && !isLogbookRowOnOrAfter(row.dateStr || '', startDate)) return false;
-    return Boolean(
-      String(row.id || '').startsWith('manual-') ||
-      (!row.sourceLearningUnitId && !row.sourceAnnualRowId) ||
-      row.manualContent ||
-      row.manualEdited ||
-      row.attendance
-    );
+    return isPreservedLogbookRow(row);
   });
 
   preservedRows.forEach((row) => {
@@ -878,6 +828,12 @@ export const DailyLogbook: React.FC<DailyLogbookProps> = ({
   const [wilaya, setWilaya] = useState<string>(config.directorate || '');
   const [school, setSchool] = useState<string>(config.schoolName || '');
   const [teacher, setTeacher] = useState<string>(config.teacherName || '');
+  const notebookConfig = useMemo<MemoConfig>(() => ({
+    ...config,
+    teacherName: teacher || config.teacherName || '',
+    schoolName: school || config.schoolName || '',
+    directorate: wilaya || config.directorate || '',
+  }), [config, teacher, school, wilaya]);
   const [subject, setSubject] = useState<string>('علوم الطبيعة والحياة');
   const [showSubjectInHeader, setShowSubjectInHeader] = useState<boolean>(true);
   const [showYearInHeader, setShowYearInHeader] = useState<boolean>(false);
@@ -1075,16 +1031,101 @@ export const DailyLogbook: React.FC<DailyLogbookProps> = ({
 
   // Modals & UI States
   const [isAddLessonModalOpen, setIsAddLessonModalOpen] = useState(false);
+  const [editingRowId, setEditingRowId] = useState<string | null>(null);
+  const [customPhrases, setCustomPhrases] = useState<string[]>(() => readCustomPhrases());
+  const [customPhraseDraft, setCustomPhraseDraft] = useState('');
   const [manualLessonDate, setManualLessonDate] = useState(startDate || getDefaultNotebookStartDate(config.schoolYear || '2026-2027'));
   // أزرار إضافة/حذف الفترات مخفية افتراضياً؛ تُظهر عند الحاجة فقط لتبقى الشبكة نظيفة.
   const [isPeriodsEditable, setIsPeriodsEditable] = useState(false);
   const [manualLessonTime, setManualLessonTime] = useState(ALL_PERIODS[0]);
   const [manualLessonSection, setManualLessonSection] = useState('');
-  const [manualLessonStatus, setManualLessonStatus] = useState<'normal' | 'changed' | 'teacher_absent' | 'students_absent' | 'not_completed'>('normal');
+  const [manualLessonStatus, setManualLessonStatus] = useState<ManualLessonStatus>('normal');
   const [manualLessonContent, setManualLessonContent] = useState('');
   const [manualLessonNote, setManualLessonNote] = useState('');
+  // البنية الكاملة للحصة اليدوية (الميدان ← المقطع ← المورد ← المشكلة ← الأنشطة ← التقويم ← الواجب)
+  const [manualLessonLevel, setManualLessonLevel] = useState<'1م' | '2م' | '3م' | '4م'>('1م');
+  const [manualLessonMidan, setManualLessonMidan] = useState('');
+  const [manualLessonMaqta, setManualLessonMaqta] = useState('');
+  const [manualLessonMawrid, setManualLessonMawrid] = useState('');
+  const [manualLessonTa3alom, setManualLessonTa3alom] = useState('');
+  const [manualLessonMoshkila, setManualLessonMoshkila] = useState('');
+  const [manualLessonActivities, setManualLessonActivities] = useState<string[]>(['']);
+  const [manualLessonEvaluation, setManualLessonEvaluation] = useState<string[]>([]);
+  const [manualLessonHomework, setManualLessonHomework] = useState('');
+  const [manualLessonCorrectionElements, setManualLessonCorrectionElements] = useState<string[]>([]);
+  const [manualLessonEvaluationResult, setManualLessonEvaluationResult] = useState('');
+
+  const resetManualLessonFields = () => {
+    setManualLessonStatus('normal');
+    setManualLessonContent('');
+    setManualLessonNote('');
+    setManualLessonLevel('1م');
+    setManualLessonMidan('');
+    setManualLessonMaqta('');
+    setManualLessonMawrid('');
+    setManualLessonTa3alom('');
+    setManualLessonMoshkila('');
+    setManualLessonActivities(['']);
+    setManualLessonEvaluation([]);
+    setManualLessonHomework('');
+    setManualLessonCorrectionElements([]);
+    setManualLessonEvaluationResult('');
+  };
+
+  const closeManualLessonModal = () => {
+    setIsAddLessonModalOpen(false);
+    setEditingRowId(null);
+  };
+
+  const openNewManualLesson = () => {
+    resetManualLessonFields();
+    setEditingRowId(null);
+    setManualLessonDate(startDate || getDefaultNotebookStartDate(config.schoolYear || '2026-2027'));
+    setManualLessonTime(ALL_PERIODS[0]);
+    setManualLessonSection('');
+    setIsAddLessonModalOpen(true);
+  };
+
+  const openManualLessonEditor = (row: LogEntry) => {
+    const text = `${row.content || ''} ${row.note || ''}`;
+    let status: ManualLessonStatus = 'normal';
+    if (row.lessonType === 'correction') status = 'correction';
+    else if (row.attendance === 'غياب الأستاذ' || text.includes('لم ينجز بسبب غياب الأستاذ')) status = 'teacher_absent';
+    else if (row.attendance === 'غياب التلاميذ' || text.includes('غياب التلاميذ')) status = 'students_absent';
+    else if (text.includes('لم ينجز بسبب إجراء فرض')) status = 'exam';
+    else if (text.includes('لم ينجز بسبب إجراء اختبار') || text.includes('لم ينجز بسبب إجراء إختبار')) status = 'test';
+    else if (text.includes('الحصة غير مكتملة') || text.includes('لم يُستكمل')) status = 'not_completed';
+
+    const sourceActivities = row.activitiesList?.length ? [...row.activitiesList] : [];
+    const freeText = row.manualContent?.trim() || (!sourceActivities.length ? row.content || '' : '');
+    const level = (['1م', '2م', '3م', '4م'].includes(row.level) ? row.level : detectLevelFromSection(row.section)) as '1م' | '2م' | '3م' | '4م' | undefined;
+    setEditingRowId(row.id);
+    setManualLessonDate(row.dateStr.match(/\d{4}-\d{2}-\d{2}/)?.[0] || startDate || getDefaultNotebookStartDate(config.schoolYear || '2026-2027'));
+    setManualLessonTime(row.time || ALL_PERIODS[0]);
+    setManualLessonSection(row.section || '');
+    setManualLessonLevel(level || '1م');
+    setManualLessonStatus(status);
+    setManualLessonContent(freeText);
+    setManualLessonNote(manualNoteWithoutStatus(row.note));
+    setManualLessonMidan(row.midan || '');
+    setManualLessonMaqta(row.maqta || '');
+    setManualLessonMawrid(row.mawrid || '');
+    setManualLessonTa3alom(row.ta3alom || '');
+    setManualLessonMoshkila(row.moshkila || '');
+    setManualLessonActivities(sourceActivities.length ? sourceActivities : ['']);
+    setManualLessonEvaluation([...(row.evaluationItems || [])]);
+    setManualLessonHomework(row.homework || '');
+    setManualLessonCorrectionElements([...(row.correctionElements || [])]);
+    setManualLessonEvaluationResult(row.evaluationResult || '');
+    setIsAddLessonModalOpen(true);
+  };
 
   const handleAddManualLesson = () => {
+    const existingRow = editingRowId ? rows.find((row) => row.id === editingRowId) : undefined;
+    if (editingRowId && !existingRow) {
+      closeManualLessonModal();
+      return;
+    }
     if (!manualLessonDate || !manualLessonSection.trim()) {
       showToast('يرجى تحديد تاريخ الحصة والقسم.');
       return;
@@ -1093,64 +1134,87 @@ export const DailyLogbook: React.FC<DailyLogbookProps> = ({
       showToast('لا يمكن إضافة حصة قبل تاريخ بداية الدفتر.');
       return;
     }
-    if ((manualLessonStatus === 'normal' || manualLessonStatus === 'changed') && !manualLessonContent.trim()) {
-      showToast('يرجى إدخال محتوى الحصة.');
+    const isNonCurriculumStatus = manualLessonStatus === 'teacher_absent' || manualLessonStatus === 'students_absent' || manualLessonStatus === 'exam' || manualLessonStatus === 'test';
+    const requiresContent = manualLessonStatus === 'normal' || manualLessonStatus === 'changed' || manualLessonStatus === 'not_completed';
+    if (requiresContent && !manualLessonContent.trim() && !manualLessonTa3alom.trim() && !manualLessonActivities.some((a) => a.trim())) {
+      showToast('يرجى إدخال محتوى الحصة أو اختيار المورد التعلمي.');
       return;
     }
+    if (manualLessonStatus === 'correction' && !manualLessonContent.trim() && !manualLessonCorrectionElements.length && !manualLessonEvaluationResult.trim()) {
+      showToast('يرجى إدخال عناصر التصحيح أو نتيجة التقويم.');
+      return;
+    }
+
     const date = new Date(`${manualLessonDate}T12:00:00`);
-    const statusLabels: Record<typeof manualLessonStatus, string> = {
-      normal: 'حصة مضافة يدوياً',
-      changed: 'تغيير محتوى الحصة',
-      teacher_absent: 'غياب الأستاذ — الحصة غير منجزة',
-      students_absent: 'غياب التلاميذ',
-      not_completed: 'الحصة غير مكتملة — يُستكمل المحتوى لاحقاً',
+    const specialContent: Record<string, string> = {
+      teacher_absent: 'لم ينجز بسبب غياب الأستاذ.',
+      exam: 'لم ينجز بسبب إجراء فرض.',
+      test: 'لم ينجز بسبب إجراء اختبار.',
     };
-    const statusContent = manualLessonStatus === 'teacher_absent'
-      ? 'غياب الأستاذ — لم تُنجز الحصة'
+    const activitiesList = manualLessonActivities.map((a) => a.trim()).filter(Boolean);
+    const freeText = manualLessonContent.trim();
+    const statusContent = manualLessonStatus === 'teacher_absent' || manualLessonStatus === 'exam' || manualLessonStatus === 'test'
+      ? specialContent[manualLessonStatus]
       : manualLessonStatus === 'students_absent'
         ? 'غياب التلاميذ'
-        : manualLessonStatus === 'not_completed'
-          ? (manualLessonContent.trim() ? `المحتوى المبرمج: ${manualLessonContent.trim()}\nالحالة: لم يُستكمل ويُرحّل للمتابعة` : 'الحصة غير مكتملة — يُستكمل المحتوى لاحقاً')
-          : manualLessonContent.trim();
+        : freeText || (activitiesList.length === 1 ? activitiesList[0] : '');
+    const isManualRow = existingRow ? String(existingRow.id).startsWith('manual-') : true;
+    const automaticStatusNote = manualLessonStatus === 'normal' && !isManualRow ? '' : MANUAL_STATUS_LABELS[manualLessonStatus];
+    const note = [automaticStatusNote, manualLessonNote.trim()].filter(Boolean).join(' — ');
     const entry: LogEntry = {
-      id: `manual-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+      ...(existingRow || {}),
+      id: existingRow?.id || `manual-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
       dayName: JS_DAY_NAMES[date.getDay()] || '',
       dateStr: manualLessonDate,
       time: manualLessonTime,
       section: manualLessonSection.trim(),
-      level: detectLevelFromSection(manualLessonSection) || selectedLevel?.replace('am', 'م') || '1م',
+      level: manualLessonLevel || detectLevelFromSection(manualLessonSection) || selectedLevel?.replace('am', 'م') || '1م',
       content: statusContent,
-      manualContent: statusContent,
-      note: [statusLabels[manualLessonStatus], manualLessonNote.trim()].filter(Boolean).join(' — '),
+      // Free text is kept separate from the structured fields.  It is no
+      // longer an early return that hides the rest of the lesson.
+      manualContent: isNonCurriculumStatus ? undefined : freeText || undefined,
+      note,
       attendance: manualLessonStatus === 'teacher_absent' ? 'غياب الأستاذ' : manualLessonStatus === 'students_absent' ? 'غياب التلاميذ' : undefined,
-      lessonType: manualLessonStatus === 'teacher_absent' || manualLessonStatus === 'students_absent' ? 'health' : undefined,
+      lessonType: manualLessonStatus === 'teacher_absent' || manualLessonStatus === 'students_absent'
+        ? 'health'
+        : manualLessonStatus === 'exam' || manualLessonStatus === 'test'
+          ? 'assessment'
+          : manualLessonStatus === 'correction'
+            ? 'correction'
+            : undefined,
+      midan: isNonCurriculumStatus ? undefined : manualLessonMidan.trim() || undefined,
+      maqta: isNonCurriculumStatus ? undefined : manualLessonMaqta.trim() || undefined,
+      mawrid: isNonCurriculumStatus ? undefined : manualLessonMawrid.trim() || undefined,
+      ta3alom: isNonCurriculumStatus ? undefined : manualLessonTa3alom.trim() || undefined,
+      moshkila: isNonCurriculumStatus ? undefined : manualLessonMoshkila.trim() || undefined,
+      activitiesList: isNonCurriculumStatus ? undefined : activitiesList.length ? activitiesList : undefined,
+      evaluationItems: isNonCurriculumStatus ? undefined : manualLessonEvaluation.length ? manualLessonEvaluation : undefined,
+      homework: isNonCurriculumStatus ? undefined : manualLessonHomework.trim() || undefined,
+      correctionElements: manualLessonStatus === 'correction' && manualLessonCorrectionElements.length ? manualLessonCorrectionElements : undefined,
+      evaluationResult: manualLessonStatus === 'correction' && manualLessonEvaluationResult.trim() ? manualLessonEvaluationResult.trim() : undefined,
+      manualEdited: true,
     };
-    setRows((current) => {
-      const shouldUpdateExisting = manualLessonStatus !== 'normal';
-      const existingIndex = shouldUpdateExisting
-        ? current.findIndex((row) => logbookRowKey(row) === logbookRowKey(entry))
-        : -1;
-      if (existingIndex >= 0) {
-        const updated = [...current];
-        const existing = updated[existingIndex];
-        updated[existingIndex] = {
-          ...existing,
-          content: statusContent,
-          manualContent: statusContent,
-          attendance: entry.attendance,
-          note: [statusLabels[manualLessonStatus], manualLessonNote.trim()].filter(Boolean).join(' — '),
-        };
-        return orderLogbookRowsByProgression(updated, sessionSortMode);
-      }
-      return orderLogbookRowsByProgression([...current, entry], sessionSortMode);
-    });
+
+    if (existingRow) {
+      setRows((current) => current.map((row) => row.id === existingRow.id ? { ...row, ...entry, id: row.id, manualEdited: true } : row));
+    } else {
+      setRows((current) => {
+        // Status changes made from the add dialog update the matching slot;
+        // ordinary manual lessons remain separate unless explicitly changed.
+        const shouldUpdateExisting = manualLessonStatus !== 'normal';
+        const existingIndex = shouldUpdateExisting ? current.findIndex((row) => logbookRowKey(row) === logbookRowKey(entry)) : -1;
+        if (existingIndex >= 0) {
+          const updated = [...current];
+          const existing = updated[existingIndex];
+          updated[existingIndex] = { ...existing, ...entry, id: existing.id, manualEdited: true };
+          return orderLogbookRowsByProgression(updated, sessionSortMode);
+        }
+        return orderLogbookRowsByProgression([...current, entry], sessionSortMode);
+      });
+    }
     setHasGeneratedPages(true);
-    setIsAddLessonModalOpen(false);
-    setManualLessonContent('');
-    setManualLessonNote('');
-    showToast(manualLessonStatus === 'normal'
-      ? 'تمت إضافة الحصة إلى الدفتر وحفظها تلقائياً.'
-      : 'تم تسجيل التغيير/الغياب. إذا وُجدت حصة مطابقة تم تحديثها بدلاً من تكرارها.');
+    closeManualLessonModal();
+    showToast(existingRow ? 'تم حفظ التعديل البنيوي للحصة في الدفتر.' : manualLessonStatus === 'normal' ? 'تمت إضافة الحصة إلى الدفتر وحفظها تلقائياً.' : 'تم تسجيل التغيير/الغياب. إذا وُجدت حصة مطابقة تم تحديثها بدلاً من تكرارها.');
   };
 
   const [isElementsModalOpen, setIsElementsModalOpen] = useState<boolean>(false);
@@ -1734,7 +1798,7 @@ export const DailyLogbook: React.FC<DailyLogbookProps> = ({
       showToast('جاري تصدير استعمال الزمن كملف Word...');
       const blob = await generateTimetableDocx(
         gridRows,
-        config,
+        notebookConfig,
         assignedLevels,
         assignedSectionsList,
         { allowFallback }
@@ -1742,7 +1806,7 @@ export const DailyLogbook: React.FC<DailyLogbookProps> = ({
       const url = window.URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `استعمال-الزمن-الاسبوعي-${config.teacherName || 'الاستاذ'}.docx`;
+        a.download = `استعمال-الزمن-الاسبوعي-${notebookConfig.teacherName || 'الاستاذ'}.docx`;
       document.body.appendChild(a);
       a.click();
       a.remove();
@@ -1829,19 +1893,19 @@ export const DailyLogbook: React.FC<DailyLogbookProps> = ({
       const exportPages = visiblePaginatedA4Pages.length > 0 ? visiblePaginatedA4Pages : undefined;
       const blob = await generateLogbookDocx(
         exportRows,
-        config,
+        notebookConfig,
         gridRows,
         holidays,
         assignedLevels,
         orientation,
         exportPages,
         pageTemplate,
-        { allowFallback }
+        { allowFallback, frontPageCount: 2 }
       );
       const url = window.URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `الدفتر-اليومي-${config.teacherName || 'الاستاذ'}-${orientation === 'landscape' ? 'أفقي' : 'عمودي'}.docx`;
+      a.download = `الدفتر-اليومي-${notebookConfig.teacherName || 'الاستاذ'}-${orientation === 'landscape' ? 'أفقي' : 'عمودي'}.docx`;
       document.body.appendChild(a);
       a.click();
       a.remove();
@@ -2002,6 +2066,12 @@ export const DailyLogbook: React.FC<DailyLogbookProps> = ({
 
   const visiblePaginatedA4Pages = paginatedA4Pages;
   const paginatedPages = useMemo(() => visiblePaginatedA4Pages.map((p) => p.rows), [visiblePaginatedA4Pages]);
+  // The opening and timetable sheets are part of the same numbered document.
+  const notebookTotalPages = visiblePaginatedA4Pages.length + 2;
+  const pickerRow = activePickerRowId ? rows.find((row) => row.id === activePickerRowId) : undefined;
+  const pickerLevel = pickerRow?.level
+    ? `${pickerRow.level.charAt(0)}am` as '1am' | '2am' | '3am' | '4am'
+    : (config.level || '1am');
 
   const levelDistributionSummary = useMemo(() => {
     const counts: Record<string, number> = {};
@@ -2232,7 +2302,9 @@ export const DailyLogbook: React.FC<DailyLogbookProps> = ({
     </tr>
   );
 
-  // صفحة تعريفية مستقلة للدفتر: أول صفحة في المعاينة والطباعة، متوازنة وملاءمة لمقاس A4.
+  // الصفحة الافتتاحية (الصفحة الأولى): دمج معلومات الصفحتين الأولى والثانية
+  // السابقتين في صفحة واحدة دون فقدان أي معلومة — المؤسسة والأستاذ والمادة
+  // والمستويات والأقسام والسنة الدراسية وتاريخ البداية والتوقيعات والختم.
   const renderNotebookIntroPage = (isPreview = false) => {
     const totalAssignedHours = levelStats.reduce((sum, item) => sum + item.slots, 0);
 
@@ -2279,7 +2351,7 @@ export const DailyLogbook: React.FC<DailyLogbookProps> = ({
               </div>
             </div>
 
-            {/* Teacher and School Info Cards */}
+            {/* Teacher and School Info Cards (merged from the former two pages) */}
             <div className="grid grid-cols-2 gap-2.5 max-w-[175mm] mx-auto text-[11px]">
               <div className="rounded-xl border border-[#bfdaf8] bg-[#eff6fe] px-3 py-2 flex items-center justify-between shadow-2xs">
                 <span className="font-bold text-[#1a5aa8]">الأستاذ(ة):</span>
@@ -2297,6 +2369,14 @@ export const DailyLogbook: React.FC<DailyLogbookProps> = ({
                 <span className="font-bold text-[#1a5aa8]">السنة الدراسية:</span>
                 <span className="font-extrabold text-zinc-900 font-mono">{config.schoolYear || '2026-2027'}</span>
               </div>
+              <div className="rounded-xl border border-[#bfdaf8] bg-[#eff6fe] px-3 py-2 flex items-center justify-between shadow-2xs">
+                <span className="font-bold text-[#1a5aa8]">المادة:</span>
+                <span className="font-extrabold text-zinc-900">{showSubjectInHeader && subject ? subject : 'علوم الطبيعة والحياة'}</span>
+              </div>
+              <div className="rounded-xl border border-[#bfdaf8] bg-[#eff6fe] px-3 py-2 flex items-center justify-between shadow-2xs">
+                <span className="font-bold text-[#1a5aa8]">تاريخ بداية الدفتر:</span>
+                <span className="font-extrabold text-zinc-900 font-mono">{startDate || '—'}</span>
+              </div>
               <div className="col-span-2 rounded-xl border-[1.5px] border-[#1f6fc9] bg-[#e1f0fa] px-3 py-2 flex items-center justify-between shadow-2xs">
                 <span className="font-extrabold text-[#1a5aa8]">المستويات المسندة:</span>
                 <div className="flex gap-1.5 flex-wrap">
@@ -2311,9 +2391,11 @@ export const DailyLogbook: React.FC<DailyLogbookProps> = ({
                   )}
                 </div>
               </div>
-              <div className="col-span-2 rounded-xl border border-zinc-200 bg-white px-3 py-1.5 flex items-center justify-between text-[10.5px]">
-                <span className="font-bold text-zinc-500">تاريخ بداية الدفتر:</span>
-                <span className="font-extrabold text-zinc-800 font-mono">{startDate || '—'}</span>
+              <div className="col-span-2 rounded-xl border border-[#bfdaf8] bg-[#eff6fe] px-3 py-2 flex items-center justify-between shadow-2xs">
+                <span className="font-bold text-[#1a5aa8]">الأقسام المسندة:</span>
+                <span className="font-extrabold text-zinc-900 text-[10px] leading-relaxed text-left">
+                  {assignedSectionsList.length > 0 ? assignedSectionsList.join(' • ') : '—'}
+                </span>
               </div>
             </div>
 
@@ -2335,6 +2417,26 @@ export const DailyLogbook: React.FC<DailyLogbookProps> = ({
                 ))}
               </div>
             </div>
+
+            {/* Official Signatures Row (from the former cover page) */}
+            <div className="max-w-[175mm] mx-auto mt-3.5 grid grid-cols-4 gap-2 text-[9.5px] text-center items-center">
+              <div className="border border-dashed border-zinc-300 rounded-lg p-1.5 bg-[#f8fafc]">
+                <div className="font-bold text-zinc-800">توقيع الأستاذ(ة)</div>
+                <div className="mt-3 border-t border-dashed border-zinc-400 h-4" />
+              </div>
+              <div className="border border-dashed border-[#bfdaf8] rounded-lg p-1 bg-[#eff6fe] flex flex-col items-center justify-center">
+                <div className="font-bold text-[#1a5aa8] text-[9px] mb-0.5">الختم الرسمي للأستاذ</div>
+                <TeacherOfficialStamp config={notebookConfig} size="sm" sizeMm={15} />
+              </div>
+              <div className="border border-dashed border-zinc-300 rounded-lg p-1.5 bg-[#f8fafc]">
+                <div className="font-bold text-zinc-800">تأشيرة السيد المدير</div>
+                <div className="mt-3 border-t border-dashed border-zinc-400 h-4" />
+              </div>
+              <div className="border border-dashed border-zinc-300 rounded-lg p-1.5 bg-[#f8fafc]">
+                <div className="font-bold text-zinc-800">تأشيرة السيد المفتش</div>
+                <div className="mt-3 border-t border-dashed border-zinc-400 h-4" />
+              </div>
+            </div>
           </div>
         </div>
 
@@ -2345,7 +2447,7 @@ export const DailyLogbook: React.FC<DailyLogbookProps> = ({
             <div className="text-center text-[9.5px] text-zinc-500 space-y-0.5">
               <div>دفتر بيداغوجي لتدوين محتوى الدرس وسير الحصص اليومية وفق التدرج الرسمي</div>
               <div className="inline-block bg-[#eff6fe] border border-[#bfdaf8] text-[#1a5aa8] px-3 py-0.5 rounded-full font-bold">
-                الصفحة التعريفية — 🇩🇿
+                الصفحة الافتتاحية — صفحة 1 من {notebookTotalPages} 🇩🇿
               </div>
             </div>
             <CornerLeaves flip={true} compact />
@@ -2360,7 +2462,9 @@ export const DailyLogbook: React.FC<DailyLogbookProps> = ({
     );
   };
 
-  // مكون بطاقة/صفحة الغلاف واستعمال الزمن (بعد الصفحة التعريفية) — مضبوط ليتسع داخل A4 عمودي وأفقي
+  // الصفحة الثانية: قالب استعمال الزمن — يُجلب تلقائياً من قسم استعمال الزمن
+  // في المنصة (الأيام والتوقيت والأقسام والمواد) دون إدخال مكرر، ويبقى
+  // فارغاً وقابلاً للتعبئة عند غياب استعمال الزمن.
   const renderCoverFirstPage = () => (
     <div
       data-preview-export-page="true"
@@ -2406,66 +2510,17 @@ export const DailyLogbook: React.FC<DailyLogbookProps> = ({
             </div>
           </div>
 
-          {/* Teacher & Assignment Info Grid in Sky Blue */}
-          <div className="grid grid-cols-2 gap-2.5 mb-2 text-[10px]">
-            <div className="bg-[#eff6fe] border border-[#bfdaf8] rounded-lg p-2 space-y-1">
-              <div className="text-[10.5px] font-extrabold text-[#1a5aa8] border-b border-[#bfdaf8] pb-0.5 flex items-center gap-1.5">
-                <GraduationCap className="w-3.5 h-3.5" />
-                <span>معلومات الأستاذ(ة) والإسناد التربوي:</span>
-              </div>
-              <div className="grid grid-cols-[68px_1fr] gap-0.5 text-zinc-800">
-                <span className="text-zinc-500 font-medium">الأستاذ(ة):</span>
-                <span className="font-bold">{teacher || '—'}</span>
-
-                {showSubjectInHeader && subject && (
-                  <>
-                    <span className="text-zinc-500 font-medium">المادة:</span>
-                    <span className="font-bold">{subject}</span>
-                  </>
-                )}
-
-                <span className="text-zinc-500 font-medium">المستويات:</span>
-                <span className="font-extrabold text-[#1f6fc9]">
-                  {assignedLevels.length > 0 ? assignedLevels.join(' ، ') : '—'}
-                </span>
-
-                <span className="text-zinc-500 font-medium">الأقسام:</span>
-                <span className="font-bold">
-                  {assignedSectionsList.length > 0 ? assignedSectionsList.join(' • ') : '—'}
-                </span>
-              </div>
-            </div>
-
-            <div className="bg-[#e1f0fa] border border-[#93c2f3] rounded-lg p-2 space-y-1">
-              <div className="text-[10.5px] font-extrabold text-[#1a5aa8] border-b border-[#93c2f3] pb-0.5 flex items-center gap-1.5">
-                <Layers className="w-3.5 h-3.5 text-[#1f6fc9]" />
-                <span>ملخص الحجم الساعي والسنوات المسندة:</span>
-              </div>
-              <div className="space-y-1 text-[10px] text-zinc-800">
-                <div className="flex justify-between items-center bg-white px-2 py-0.5 rounded border border-[#bfdaf8]">
-                  <span>إجمالي الحصص الأسبوعية:</span>
-                  <b className="text-[#1a5aa8] font-mono text-[10px]">{totalFilledTimetableSlots} حصة/أسبوع</b>
-                </div>
-                <div className="flex flex-wrap gap-1">
-                  {assignedLevels.map((lvl) => (
-                    <span
-                      key={lvl}
-                      className={`text-[9px] font-bold px-1.5 py-0 rounded-full border ${
-                        lvl === '4م'
-                          ? 'bg-red-50 text-red-800 border-red-200'
-                          : lvl === '3م'
-                          ? 'bg-amber-50 text-amber-800 border-amber-200'
-                          : lvl === '2م'
-                          ? 'bg-blue-50 text-blue-800 border-blue-200'
-                          : 'bg-emerald-50 text-emerald-800 border-emerald-200'
-                      }`}
-                    >
-                      {lvl} (تدرج سنوي)
-                    </span>
-                  ))}
-                </div>
-              </div>
-            </div>
+          {/* Compact assignment summary (details are on the opening page) */}
+          <div className="flex flex-wrap items-center justify-center gap-1.5 mb-2 text-[9.5px]">
+            <span className="bg-[#eff6fe] border border-[#bfdaf8] text-[#1a5aa8] px-2 py-0.5 rounded-full font-bold">
+              الأستاذ(ة): {teacher || '—'}
+            </span>
+            <span className="bg-[#eff6fe] border border-[#bfdaf8] text-[#1a5aa8] px-2 py-0.5 rounded-full font-bold">
+              المستويات: {assignedLevels.length > 0 ? assignedLevels.join(' ، ') : '—'}
+            </span>
+            <span className="bg-[#eff6fe] border border-[#bfdaf8] text-[#1a5aa8] px-2 py-0.5 rounded-full font-bold">
+              {totalFilledTimetableSlots} حصة/أسبوع
+            </span>
           </div>
 
           {/* Official Weekly Timetable */}
@@ -2572,31 +2627,12 @@ export const DailyLogbook: React.FC<DailyLogbookProps> = ({
         </div>
       </div>
 
-      {/* Cover Page Footer with 4 Signatures & Official Teacher Stamp */}
+      {/* التوقيعات والختم تظهر مرة واحدة في الصفحة الافتتاحية، لا تتكرر في صفحة الجدول. */}
       <div style={{ padding: '0 14px' }} className="mt-auto pt-1.5 border-t border-[#bfdaf8] shrink-0">
-        <div className="grid grid-cols-4 gap-2 text-[9.5px] text-center mb-1 items-center">
-          <div className="border border-dashed border-zinc-300 rounded-lg p-1.5 bg-[#f8fafc]">
-            <div className="font-bold text-zinc-800">توقيع الأستاذ(ة)</div>
-            <div className="mt-3 border-t border-dashed border-zinc-400 h-4" />
-          </div>
-          <div className="border border-dashed border-[#bfdaf8] rounded-lg p-1 bg-[#eff6fe] flex flex-col items-center justify-center">
-            <div className="font-bold text-[#1a5aa8] text-[9px] mb-0.5">الختم الرسمي للأستاذ</div>
-            <TeacherOfficialStamp config={config} size="sm" sizeMm={15} />
-          </div>
-          <div className="border border-dashed border-zinc-300 rounded-lg p-1.5 bg-[#f8fafc]">
-            <div className="font-bold text-zinc-800">تأشيرة مدير المؤسسة</div>
-            <div className="mt-3 border-t border-dashed border-zinc-400 h-4" />
-          </div>
-          <div className="border border-dashed border-zinc-300 rounded-lg p-1.5 bg-[#f8fafc]">
-            <div className="font-bold text-zinc-800">تأشيرة مفتش المادة</div>
-            <div className="mt-3 border-t border-dashed border-zinc-400 h-4" />
-          </div>
-        </div>
-
         <div className="flex justify-between items-center text-[8.5px] text-zinc-500 pt-0.5 border-t border-zinc-100">
-          <span>الغلاف الرسمي واستعمال الزمن</span>
+          <span>قالب استعمال الزمن الأسبوعي</span>
           <span className="font-bold text-[#1a5aa8] bg-[#eff6fe] border border-[#bfdaf8] px-2 py-0 rounded-full">
-            صفحة الغلاف — 🇩🇿
+            صفحة استعمال الزمن — صفحة 2 من {notebookTotalPages} 🇩🇿
           </span>
           <span>الجمهورية الجزائرية الديمقراطية الشعبية 🇩🇿</span>
         </div>
@@ -2623,16 +2659,16 @@ export const DailyLogbook: React.FC<DailyLogbookProps> = ({
       style={{ fontFamily: logbookFontFamily }}
     >
       {isAddLessonModalOpen && (
-        <div className="fixed inset-0 z-[140] flex items-center justify-center bg-black/50 backdrop-blur-sm p-4" role="dialog" aria-modal="true" aria-label="إضافة حصة أو تسجيل حالة">
-          <div className="w-full max-w-xl rounded-2xl bg-white shadow-2xl border border-zinc-200 overflow-hidden">
-            <div className="flex items-center justify-between gap-3 bg-[#164b8b] text-white px-5 py-4">
+        <div className="fixed inset-0 z-[140] flex items-center justify-center bg-black/50 backdrop-blur-sm p-4" role="dialog" aria-modal="true" aria-label={editingRowId ? "تعديل حصة" : "إضافة حصة أو تسجيل حالة"}>
+          <div className="w-full max-w-2xl rounded-2xl bg-white shadow-2xl border border-zinc-200 overflow-hidden max-h-[92vh] flex flex-col">
+            <div className="flex items-center justify-between gap-3 bg-[#164b8b] text-white px-5 py-4 shrink-0">
               <div>
-                <h3 className="font-extrabold text-[16px]">إضافة حصة أو تسجيل تغيير</h3>
+                <h3 className="font-extrabold text-[16px]">{editingRowId ? 'تعديل محتوى الحصة وحقولها' : 'إضافة حصة يدوياً أو تسجيل حالة'}</h3>
                 <p className="text-[11px] text-emerald-100 mt-1">يُحفظ التعديل في سجل الدفتر فقط، ولا يغيّر البرنامج المرجعي.</p>
               </div>
-              <button type="button" onClick={() => setIsAddLessonModalOpen(false)} className="rounded-lg p-2 hover:bg-white/10" aria-label="إغلاق"><X className="w-5 h-5" /></button>
+              <button type="button" onClick={closeManualLessonModal} className="rounded-lg p-2 hover:bg-white/10" aria-label="إغلاق"><X className="w-5 h-5" /></button>
             </div>
-            <div className="p-5 grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div className="p-5 grid grid-cols-1 sm:grid-cols-2 gap-4 overflow-y-auto">
               <div>
                 <label className="block text-[11px] font-bold text-zinc-700 mb-1">التاريخ</label>
                 <input type="date" value={manualLessonDate} onChange={(e) => setManualLessonDate(e.target.value)} className="w-full rounded-lg border border-zinc-300 px-3 py-2 text-[12px]" />
@@ -2640,36 +2676,189 @@ export const DailyLogbook: React.FC<DailyLogbookProps> = ({
               <div>
                 <label className="block text-[11px] font-bold text-zinc-700 mb-1">التوقيت</label>
                 <select value={manualLessonTime} onChange={(e) => setManualLessonTime(e.target.value)} className="w-full rounded-lg border border-zinc-300 px-3 py-2 text-[12px]">
+                  {!ALL_PERIODS.includes(manualLessonTime) && <option value={manualLessonTime}>{manualLessonTime}</option>}
                   {ALL_PERIODS.map((time) => <option key={time} value={time}>{time}</option>)}
                 </select>
               </div>
-              <div className="sm:col-span-2">
+              <div>
+                <label className="block text-[11px] font-bold text-zinc-700 mb-1">المستوى</label>
+                <select value={manualLessonLevel} onChange={(e) => setManualLessonLevel(e.target.value as '1م' | '2م' | '3م' | '4م')} className="w-full rounded-lg border border-zinc-300 px-3 py-2 text-[12px]">
+                  <option value="1م">السنة الأولى متوسط (1م)</option>
+                  <option value="2م">السنة الثانية متوسط (2م)</option>
+                  <option value="3م">السنة الثالثة متوسط (3م)</option>
+                  <option value="4م">السنة الرابعة متوسط (4م)</option>
+                </select>
+              </div>
+              <div>
                 <label className="block text-[11px] font-bold text-zinc-700 mb-1">القسم</label>
                 <input value={manualLessonSection} onChange={(e) => setManualLessonSection(e.target.value)} placeholder="مثال: 2م1" className="w-full rounded-lg border border-zinc-300 px-3 py-2 text-[12px]" />
               </div>
               <div className="sm:col-span-2">
                 <label className="block text-[11px] font-bold text-zinc-700 mb-1">نوع الإضافة / الحالة</label>
                 <select value={manualLessonStatus} onChange={(e) => setManualLessonStatus(e.target.value as typeof manualLessonStatus)} className="w-full rounded-lg border border-zinc-300 px-3 py-2 text-[12px]">
-                  <option value="normal">حصة إضافية</option>
+                  <option value="normal">حصة عادية (إدخال كامل)</option>
                   <option value="changed">تغيّر محتوى الحصة</option>
                   <option value="teacher_absent">غياب الأستاذ — لم تُنجز الحصة</option>
                   <option value="students_absent">غياب التلاميذ</option>
                   <option value="not_completed">لم يكتمل الدرس — متابعة لاحقاً</option>
+                  <option value="exam">إجراء فرض</option>
+                  <option value="test">إجراء اختبار</option>
+                  <option value="correction">تصحيح فرض أو اختبار</option>
                 </select>
               </div>
-              {(manualLessonStatus === 'normal' || manualLessonStatus === 'changed' || manualLessonStatus === 'not_completed') && (
-                <div className="sm:col-span-2">
-                  <label className="block text-[11px] font-bold text-zinc-700 mb-1">{manualLessonStatus === 'not_completed' ? 'المحتوى المبرمج / الجزء المتبقي' : 'محتوى الحصة الفعلي'}</label>
-                  <textarea value={manualLessonContent} onChange={(e) => setManualLessonContent(e.target.value)} rows={4} placeholder="اكتب محتوى الحصة كما نُفّذ فعلياً..." className="w-full rounded-lg border border-zinc-300 px-3 py-2 text-[12px] resize-y" />
+
+              {/* الحالات الخاصة: لا يُطلب إدخال عناصر الدرس */}
+              {(manualLessonStatus === 'teacher_absent' || manualLessonStatus === 'exam' || manualLessonStatus === 'test') && (
+                <div className="sm:col-span-2 rounded-lg bg-amber-50 border border-amber-200 px-3 py-2 text-[11.5px] font-bold text-amber-900">
+                  {manualLessonStatus === 'teacher_absent' && 'سيُسجّل تلقائياً: «لم ينجز بسبب غياب الأستاذ.» مع الاحتفاظ بالتاريخ والتوقيت والقسم.'}
+                  {manualLessonStatus === 'exam' && 'سيُسجّل تلقائياً: «لم ينجز بسبب إجراء فرض.» مع الاحتفاظ بالتاريخ والتوقيت والقسم.'}
+                  {manualLessonStatus === 'test' && 'سيُسجّل تلقائياً: «لم ينجز بسبب إجراء اختبار.» مع الاحتفاظ بالتاريخ والتوقيت والقسم.'}
                 </div>
               )}
+
+              {/* حصة تصحيح فرض أو اختبار */}
+              {manualLessonStatus === 'correction' && (
+                <>
+                  <div className="sm:col-span-2">
+                    <label className="block text-[11px] font-bold text-zinc-700 mb-1">عناصر التصحيح المنجزة (اختر ما تم فعلياً)</label>
+                    <div className="grid grid-cols-1 gap-1.5">
+                      {Array.from(new Set([...CORRECTION_SESSION_ELEMENTS, ...customPhrases])).map((el) => (
+                        <label key={el} className="flex items-center gap-2 text-[11.5px] font-medium text-zinc-800 bg-zinc-50 border border-zinc-200 rounded-lg px-2.5 py-1.5 cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={manualLessonCorrectionElements.includes(el)}
+                            onChange={(e) => {
+                              if (e.target.checked) setManualLessonCorrectionElements((prev) => [...prev, el]);
+                              else setManualLessonCorrectionElements((prev) => prev.filter((x) => x !== el));
+                            }}
+                            className="accent-[#164b8b]"
+                          />
+                          <span>{el}</span>
+                        </label>
+                      ))}
+                    </div>
+                  </div>
+                  <div className="sm:col-span-2">
+                    <label className="block text-[11px] font-bold text-zinc-700 mb-1">نتيجة التقويم (عبارة جاهزة أو مخصصة)</label>
+                    <select value={manualLessonEvaluationResult} onChange={(e) => setManualLessonEvaluationResult(e.target.value)} className="w-full rounded-lg border border-zinc-300 px-3 py-2 text-[12px]">
+                      <option value="">— بدون نتيجة —</option>
+                      {allEvaluationResultPhrases().map((p) => <option key={p} value={p}>{p}</option>)}
+                    </select>
+                    <input value={manualLessonEvaluationResult} onChange={(e) => setManualLessonEvaluationResult(e.target.value)} placeholder="أو اكتب عبارة مخصصة..." className="mt-1.5 w-full rounded-lg border border-zinc-300 px-3 py-2 text-[12px]" />
+                  </div>
+                  <div className="sm:col-span-2">
+                    <label className="block text-[11px] font-bold text-zinc-700 mb-1">محتوى الحصة الفعلي (اختياري)</label>
+                    <textarea value={manualLessonContent} onChange={(e) => setManualLessonContent(e.target.value)} rows={2} placeholder="اكتب ما نُفّذ خارج العناصر الجاهزة..." className="w-full rounded-lg border border-zinc-300 px-3 py-2 text-[12px] resize-y" />
+                  </div>
+                  <div className="sm:col-span-2">
+                    <label className="block text-[11px] font-bold text-zinc-700 mb-1">الواجب المنزلي (اختياري)</label>
+                    <input value={manualLessonHomework} onChange={(e) => setManualLessonHomework(e.target.value)} placeholder="مثال: التمرين 3 ص 45" className="w-full rounded-lg border border-zinc-300 px-3 py-2 text-[12px]" />
+                  </div>
+                </>
+              )}
+
+              {/* البنية الكاملة للحصة العادية */}
+              {(manualLessonStatus === 'normal' || manualLessonStatus === 'changed' || manualLessonStatus === 'not_completed') && (
+                <>
+                  <div className="sm:col-span-2">
+                    <label className="block text-[11px] font-bold text-zinc-700 mb-1">الميدان</label>
+                    <input value={manualLessonMidan} onChange={(e) => setManualLessonMidan(e.target.value)} placeholder="اختر أو اكتب الميدان..." className="w-full rounded-lg border border-zinc-300 px-3 py-2 text-[12px]" />
+                  </div>
+                  <div className="sm:col-span-2">
+                    <label className="block text-[11px] font-bold text-zinc-700 mb-1">المقطع التعلمي</label>
+                    <input value={manualLessonMaqta} onChange={(e) => setManualLessonMaqta(e.target.value)} placeholder="اختر أو اكتب المقطع التعلمي..." className="w-full rounded-lg border border-zinc-300 px-3 py-2 text-[12px]" />
+                  </div>
+                  <div className="sm:col-span-2">
+                    <label className="block text-[11px] font-bold text-zinc-700 mb-1">المورد التعلمي</label>
+                    <input value={manualLessonMawrid} onChange={(e) => setManualLessonMawrid(e.target.value)} placeholder="اختر أو اكتب المورد التعلمي..." className="w-full rounded-lg border border-zinc-300 px-3 py-2 text-[12px]" />
+                  </div>
+                  <div className="sm:col-span-2">
+                    <label className="block text-[11px] font-bold text-zinc-700 mb-1">تعلم المورد</label>
+                    <input value={manualLessonTa3alom} onChange={(e) => setManualLessonTa3alom(e.target.value)} placeholder="اختر أو اكتب تعلم المورد..." className="w-full rounded-lg border border-zinc-300 px-3 py-2 text-[12px]" />
+                  </div>
+                  <div className="sm:col-span-2">
+                    <label className="block text-[11px] font-bold text-zinc-700 mb-1">الوضعية المشكلة التعلمية</label>
+                    <textarea value={manualLessonMoshkila} onChange={(e) => setManualLessonMoshkila(e.target.value)} rows={2} placeholder="اكتب الوضعية المشكلة..." className="w-full rounded-lg border border-zinc-300 px-3 py-2 text-[12px] resize-y" />
+                  </div>
+                  <div className="sm:col-span-2">
+                    <label className="block text-[11px] font-bold text-zinc-700 mb-1">الأنشطة التعلمية (أضف/احذف/رتّب بحرية)</label>
+                    <div className="space-y-1.5">
+                      {manualLessonActivities.map((act, idx) => (
+                        <div key={idx} className="flex items-center gap-1.5">
+                          <input value={act} onChange={(e) => setManualLessonActivities((prev) => prev.map((a, i) => i === idx ? e.target.value : a))} placeholder={`النشاط ${idx + 1}...`} className="flex-1 rounded-lg border border-zinc-300 px-3 py-2 text-[12px]" />
+                          <button type="button" onClick={() => setManualLessonActivities((prev) => prev.filter((_, i) => i !== idx))} className="p-1.5 text-zinc-400 hover:text-red-600" aria-label={`حذف النشاط ${idx + 1}`}><Trash2 className="w-4 h-4" /></button>
+                          <button type="button" disabled={idx === 0} onClick={() => setManualLessonActivities((prev) => { const next = [...prev]; const tmp = next[idx - 1]; next[idx - 1] = next[idx]; next[idx] = tmp; return next; })} className="p-1.5 text-zinc-400 hover:text-[#164b8b] disabled:opacity-30" aria-label="نقل لأعلى">↑</button>
+                          <button type="button" disabled={idx === manualLessonActivities.length - 1} onClick={() => setManualLessonActivities((prev) => { const next = [...prev]; const tmp = next[idx + 1]; next[idx + 1] = next[idx]; next[idx] = tmp; return next; })} className="p-1.5 text-zinc-400 hover:text-[#164b8b] disabled:opacity-30" aria-label="نقل لأسفل">↓</button>
+                        </div>
+                      ))}
+                    </div>
+                    <button type="button" onClick={() => setManualLessonActivities((prev) => [...prev, ''])} className="mt-1.5 inline-flex items-center gap-1 text-[11px] font-bold text-[#164b8b] hover:underline"><Plus className="w-3.5 h-3.5" /> إضافة نشاط</button>
+                  </div>
+                  <div className="sm:col-span-2">
+                    <label className="block text-[11px] font-bold text-zinc-700 mb-1">التقويم (اختر ما نُفّذ — اختياري)</label>
+                    <div className="flex flex-wrap gap-1.5">
+                      {EVALUATION_TYPES.map((t) => (
+                        <label key={t} className={`inline-flex items-center gap-1.5 text-[11px] font-bold px-2.5 py-1 rounded-full border cursor-pointer ${manualLessonEvaluation.includes(t) ? 'bg-[#164b8b] text-white border-[#164b8b]' : 'bg-white text-zinc-700 border-zinc-300'}`}>
+                          <input type="checkbox" checked={manualLessonEvaluation.includes(t)} onChange={(e) => { if (e.target.checked) setManualLessonEvaluation((prev) => [...prev, t]); else setManualLessonEvaluation((prev) => prev.filter((x) => x !== t)); }} className="hidden" />
+                          {t}
+                        </label>
+                      ))}
+                    </div>
+                  </div>
+                  <div className="sm:col-span-2">
+                    <label className="block text-[11px] font-bold text-zinc-700 mb-1">الواجب المنزلي (اختياري — التمرين/السؤال والصفحة ورقم التمرين)</label>
+                    <input value={manualLessonHomework} onChange={(e) => setManualLessonHomework(e.target.value)} placeholder="مثال: التمرين 3 ص 45" className="w-full rounded-lg border border-zinc-300 px-3 py-2 text-[12px]" />
+                  </div>
+                  <div className="sm:col-span-2">
+                    <label className="block text-[11px] font-bold text-zinc-700 mb-1">{manualLessonStatus === 'not_completed' ? 'المحتوى المبرمج / الجزء المتبقي' : 'محتوى الحصة الفعلي (اختياري — يُبنى من العناصر أعلاه)'}</label>
+                    <textarea value={manualLessonContent} onChange={(e) => setManualLessonContent(e.target.value)} rows={3} placeholder="اكتب محتوى الحصة كما نُفّذ فعلياً..." className="w-full rounded-lg border border-zinc-300 px-3 py-2 text-[12px] resize-y" />
+                  </div>
+                </>
+              )}
+
               <div className="sm:col-span-2">
-                <label className="block text-[11px] font-bold text-zinc-700 mb-1">ملاحظة (اختياري)</label>
+                <label className="block text-[11px] font-bold text-zinc-700 mb-1">ملاحظة (اختياري — اختر عبارة جاهزة أو اكتب)</label>
+                <div className="flex flex-wrap gap-1.5 mb-1.5">
+                  {allNotePhrases().map((p) => (
+                    <button key={p} type="button" onClick={() => setManualLessonNote((prev) => prev ? `${prev} ${p}` : p)} className="text-[10px] font-bold bg-emerald-50 border border-emerald-200 text-emerald-900 px-2 py-0.5 rounded-full hover:bg-emerald-100">{p}</button>
+                  ))}
+                </div>
                 <textarea value={manualLessonNote} onChange={(e) => setManualLessonNote(e.target.value)} rows={2} placeholder="سبب التغيير، تاريخ التعويض، الجزء المتبقي..." className="w-full rounded-lg border border-zinc-300 px-3 py-2 text-[12px] resize-y" />
+                <div className="mt-2 rounded-lg border border-dashed border-emerald-200 bg-emerald-50/50 p-2">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <input
+                      value={customPhraseDraft}
+                      onChange={(e) => setCustomPhraseDraft(e.target.value)}
+                      placeholder="عبارة خاصة لحفظها في المكتبة..."
+                      className="min-w-[180px] flex-1 rounded-lg border border-emerald-200 px-2 py-1.5 text-[11px]"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const next = addCustomPhrase(customPhraseDraft);
+                        setCustomPhrases(next);
+                        setCustomPhraseDraft('');
+                      }}
+                      className="rounded-lg bg-emerald-700 px-2.5 py-1.5 text-[10.5px] font-bold text-white hover:bg-emerald-800"
+                    >
+                      حفظ العبارة
+                    </button>
+                  </div>
+                  {customPhrases.length > 0 && (
+                    <div className="mt-1.5 flex flex-wrap gap-1">
+                      {customPhrases.map((phrase) => (
+                        <span key={phrase} className="inline-flex items-center gap-1 rounded-full bg-white border border-emerald-200 px-2 py-0.5 text-[10px] text-emerald-900">
+                          {phrase}
+                          <button type="button" aria-label={`حذف العبارة ${phrase}`} onClick={() => setCustomPhrases(removeCustomPhrase(phrase))} className="text-red-600 hover:text-red-800">×</button>
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                </div>
               </div>
             </div>
-            <div className="flex justify-end gap-2 border-t border-zinc-100 p-4">
-              <button type="button" onClick={() => setIsAddLessonModalOpen(false)} className="rounded-lg border border-zinc-300 px-4 py-2 text-[12px] font-bold text-zinc-700">إلغاء</button>
+            <div className="flex justify-end gap-2 border-t border-zinc-100 p-4 shrink-0">
+              <button type="button" onClick={closeManualLessonModal} className="rounded-lg border border-zinc-300 px-4 py-2 text-[12px] font-bold text-zinc-700">إلغاء</button>
               <button type="button" onClick={handleAddManualLesson} className="rounded-lg bg-[#164b8b] px-5 py-2 text-[12px] font-extrabold text-white hover:bg-[#0d2747]">حفظ في الدفتر</button>
             </div>
           </div>
@@ -2867,8 +3056,8 @@ export const DailyLogbook: React.FC<DailyLogbookProps> = ({
               </div>
               <p className="text-xs text-slate-500 font-medium">
                 {hasGeneratedPages && visiblePaginatedA4Pages.length > 0
-                  ? `تم التوليد حسب التدرجات السنوية: ${orderedRows.length} حصة موزعة على ${visiblePaginatedA4Pages.length} صفحة حصص (+ الصفحتان الأولى والثانية)`
-                  : 'الصفحة الأولى (التعريفية) والثانية (الغلاف واستعمال الزمن) جاهزتان — اضغط «توليد الدفتر» لإظهار صفحات الحصص مرتبة حسب التدرجات.'}
+                  ? `تم التوليد حسب التدرجات السنوية: ${orderedRows.length} حصة موزعة على ${visiblePaginatedA4Pages.length} صفحة حصص (+ الصفحة الافتتاحية وصفحة استعمال الزمن)`
+                  : 'الصفحة الافتتاحية وصفحة استعمال الزمن جاهزتان — اضغط «توليد الدفتر» لإظهار صفحات الحصص مرتبة حسب التدرجات.'}
               </p>
             </div>
 
@@ -2932,8 +3121,7 @@ export const DailyLogbook: React.FC<DailyLogbookProps> = ({
                   {
                     label: 'إضافة حصة / تسجيل غياب',
                     onSelect: () => {
-                      setManualLessonDate(startDate || getDefaultNotebookStartDate(config.schoolYear || '2026-2027'));
-                      setIsAddLessonModalOpen(true);
+                      openNewManualLesson();
                     },
                     icon: <Plus className="w-4 h-4" />,
                   },
@@ -3442,7 +3630,7 @@ export const DailyLogbook: React.FC<DailyLogbookProps> = ({
                   </div>
                   <button
                     type="button"
-                    onClick={() => { setManualLessonDate(startDate || getDefaultNotebookStartDate(config.schoolYear || '2026-2027')); setIsAddLessonModalOpen(true); }}
+                    onClick={() => { openNewManualLesson(); }}
                     className="shrink-0 inline-flex items-center gap-1.5 bg-[#164b8b] hover:bg-[#0d2747] text-white rounded-lg px-3 py-1.5 text-[11px] font-black shadow-xs transition cursor-pointer"
                     title="إضافة حصة يدوية أو تسجيل غياب الأستاذ أو تغيير"
                   >
@@ -3489,41 +3677,47 @@ export const DailyLogbook: React.FC<DailyLogbookProps> = ({
                           <option value="completed">منجزة</option>
                           <option value="postponed">مؤجلة</option>
                         </select>
-                        {((r.level === '1م' && (r.sourceActivityId || r.sourceLearningUnitId)) ||
-                          String(r.id).startsWith('manual-')) && (
-                          <ActionMenu
-                            label={`إجراءات الحصة ${r.dateStr}`}
-                            triggerIcon={<MoreVertical className="w-4 h-4" aria-hidden="true" />}
-                            items={[
-                              ...(r.level === '1م' && (r.sourceActivityId || r.sourceLearningUnitId)
-                                ? [{
-                                    label: 'موارد الأرشيف (1م)',
-                                    title: 'استدعاء التجارب والصور الأصلية والجداول والتقويم من أرشيف السنة الأولى متوسط',
-                                    icon: <Archive className="w-4 h-4 text-sky-700" aria-hidden="true" />,
-                                    onSelect: () => {
-                                      const bundle =
-                                        (r.sourceActivityId && recallActivityBundle(r.sourceActivityId)) ||
-                                        (r.sourceLearningUnitId && recallActivityBundle(r.sourceLearningUnitId)) ||
-                                        null;
-                                      if (bundle) {
-                                        setRecalled1amBundle(bundle);
-                                      } else {
-                                        showToast('لا تتوفر حزمة أرشيف مطابقة لهذه الحصة حالياً');
-                                      }
-                                    },
-                                  }]
-                                : []),
-                              ...(String(r.id).startsWith('manual-')
-                                ? [{
-                                    label: 'حذف',
-                                    title: 'حذف الحصة اليدوية من الدفتر',
-                                    icon: <Trash2 className="w-4 h-4 text-[#D21034]" aria-hidden="true" />,
-                                    onSelect: () => handleDeleteManualLesson(r.id),
-                                  }]
-                                : []),
-                            ]}
-                          />
-                        )}
+                        <ActionMenu
+                          label={`إجراءات الحصة ${r.dateStr}`}
+                          triggerIcon={<MoreVertical className="w-4 h-4" aria-hidden="true" />}
+                          items={[
+                            {
+                              label: 'تعديل الحصة وحقولها',
+                              title: 'تعديل المحتوى البنيوي والتقويم والواجب والملاحظات',
+                              icon: <FileText className="w-4 h-4 text-[#164b8b]" aria-hidden="true" />,
+                              onSelect: () => openManualLessonEditor(r),
+                            },
+                            {
+                              label: 'اختيار درس من المذكرات',
+                              title: 'ربط الحصة بميدان ومقطع ومورد وتعلم مورد من قاعدة المذكرات',
+                              icon: <BookOpen className="w-4 h-4 text-sky-700" aria-hidden="true" />,
+                              onSelect: () => setActivePickerRowId(r.id),
+                            },
+                            ...(r.level === '1م' && (r.sourceActivityId || r.sourceLearningUnitId)
+                              ? [{
+                                  label: 'موارد الأرشيف (1م)',
+                                  title: 'استدعاء التجارب والصور الأصلية والجداول والتقويم من أرشيف السنة الأولى متوسط',
+                                  icon: <Archive className="w-4 h-4 text-sky-700" aria-hidden="true" />,
+                                  onSelect: () => {
+                                    const bundle =
+                                      (r.sourceActivityId && recallActivityBundle(r.sourceActivityId)) ||
+                                      (r.sourceLearningUnitId && recallActivityBundle(r.sourceLearningUnitId)) ||
+                                      null;
+                                    if (bundle) setRecalled1amBundle(bundle);
+                                    else showToast('لا تتوفر حزمة أرشيف مطابقة لهذه الحصة حالياً');
+                                  },
+                                }]
+                              : []),
+                            ...(String(r.id).startsWith('manual-')
+                              ? [{
+                                  label: 'حذف',
+                                  title: 'حذف الحصة اليدوية من الدفتر',
+                                  icon: <Trash2 className="w-4 h-4 text-[#D21034]" aria-hidden="true" />,
+                                  onSelect: () => handleDeleteManualLesson(r.id),
+                                }]
+                              : []),
+                          ]}
+                        />
                       </div>
                     </div>
                   ))}
@@ -3555,8 +3749,9 @@ export const DailyLogbook: React.FC<DailyLogbookProps> = ({
                   pageRows={pageObj.rows}
                   allRows={orderedRows}
                   pageIndex={pageIdx}
-                  totalPages={visiblePaginatedA4Pages.length}
-                  config={config}
+                  totalPages={notebookTotalPages}
+                  pageOffset={2}
+                  config={notebookConfig}
                   assignedLevels={assignedLevels}
                   startDate={startDate}
                   pageDimensions={pageDimensions}
@@ -3566,6 +3761,7 @@ export const DailyLogbook: React.FC<DailyLogbookProps> = ({
                   getSchoolWeekNumber={getSchoolWeekNumber}
                   formatLogbookDateLabel={formatLogbookDateLabel}
                   onUpdateRow={handleUpdateLogbookRow}
+                  onEditRow={openManualLessonEditor}
                   emptyFillerRows={pageObj.emptyFillerRows}
                 />
               ))}
@@ -3576,7 +3772,7 @@ export const DailyLogbook: React.FC<DailyLogbookProps> = ({
                     صفحات الحصص اليومية مخفية بانتظار التوليد
                   </div>
                   <p className="text-xs text-slate-600 max-w-xl mx-auto leading-6">
-                    تظهر الصفحة الأولى (التعريفية) والصفحة الثانية (الغلاف واستعمال الزمن) أعلاه بشكل دائم. عند الضغط على زر <b>«توليد الدفتر»</b> تُولَّد صفحات الحصص مرتبة وفق التدرجات السنوية للمستويات المسندة ({assignedLevels.join('، ') || '—'}).
+                    تظهر الصفحة الافتتاحية وصفحة استعمال الزمن أعلاه بشكل دائم. عند الضغط على زر <b>«توليد الدفتر»</b> تُولَّد صفحات الحصص مرتبة وفق التدرجات السنوية للمستويات المسندة ({assignedLevels.join('، ') || '—'}).
                   </p>
                   <div className="pt-1 flex items-center justify-center gap-2">
                     <button
@@ -3632,19 +3828,21 @@ export const DailyLogbook: React.FC<DailyLogbookProps> = ({
         </div>
       )}
 
-      {/* منتقي الدرس اليدوي المتسلسل (الميدان ← المقطع ← المورد ← تعلم مورد) */}
-      {rows.length > 0 && (
+      {/* منتقي الدرس المتسلسل للحصة المحددة فقط */}
+      {pickerRow && (
         <div className="no-print mx-auto my-3 max-w-6xl rounded-xl border border-sky-200 bg-sky-50/70 p-3 shadow-2xs" dir="rtl">
           <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-xs font-extrabold text-sky-900">
-            <span>إدراج / تعديل يدوي للحصة من قاعدة بيانات المذكرات (الميدان ← المقطع ← المورد ← تعلم مورد)</span>
+            <span>ربط الحصة {pickerRow.dateStr} — {pickerRow.section} من قاعدة المذكرات (الميدان ← المقطع ← المورد ← تعلم مورد)</span>
+            <button type="button" onClick={() => setActivePickerRowId(null)} className="rounded-lg p-1 hover:bg-sky-100" aria-label="إغلاق منتقي الدروس"><X className="w-4 h-4" /></button>
           </div>
           <LogbookLessonPicker
-            lessons={LESSONS_DATA.filter((l) => l.level === ((config.level as '1am' | '2am' | '3am' | '4am') || '1am'))}
-            value={rows[0]}
+            lessons={LESSONS_DATA.filter((lesson) => lesson.level === pickerLevel)}
+            value={pickerRow}
             onSelect={(selection) => {
-              setRows((prev) =>
-                prev.map((r, i) => (i === 0 ? { ...r, ...selection } : r))
-              );
+              setRows((prev) => prev.map((row) => row.id === pickerRow.id
+                ? { ...row, ...selection, manualContent: '', manualEdited: true }
+                : row));
+              showToast('تم ربط الحصة بمصدرها من المذكرات وحفظ التعديل.');
             }}
           />
         </div>
@@ -3653,7 +3851,7 @@ export const DailyLogbook: React.FC<DailyLogbookProps> = ({
       {/* Full-Screen Print & Preview Modal */}
       {showBooklet && (
         <LogbookPrintBook
-          config={config}
+          config={notebookConfig}
           gridRows={gridRows}
           entries={orderedRows}
           onClose={() => setShowBooklet(false)}
@@ -3670,7 +3868,7 @@ export const DailyLogbook: React.FC<DailyLogbookProps> = ({
               </div>
               <div>
                 <div className="text-white font-extrabold text-[13px] md:text-[14px] leading-none flex items-center gap-2">
-                  <span>معاينة الطباعة الرسمية - {paginatedPages.length + 2} صفحات</span>
+                  <span>معاينة الطباعة الرسمية - {notebookTotalPages} صفحات</span>
                   {previewMode === 'single' && (
                     <span className="bg-emerald-600 text-white text-[10px] px-2 py-0.5 rounded-full font-bold">
                       صفحة واحدة (عينة)
@@ -3787,9 +3985,10 @@ export const DailyLogbook: React.FC<DailyLogbookProps> = ({
                   key={`preview-page-${pageIdx}`}
                   pageRows={pageRows}
                   allRows={orderedRows}
-                  pageIndex={previewMode === 'single' ? 0 : pageIdx}
-                  totalPages={visiblePaginatedA4Pages.length}
-                  config={config}
+                  pageIndex={pageIdx}
+                  totalPages={notebookTotalPages}
+                  pageOffset={2}
+                  config={notebookConfig}
                   assignedLevels={assignedLevels}
                   startDate={startDate}
                   pageDimensions={pageDimensions}
@@ -3799,6 +3998,7 @@ export const DailyLogbook: React.FC<DailyLogbookProps> = ({
                   getSchoolWeekNumber={getSchoolWeekNumber}
                   formatLogbookDateLabel={formatLogbookDateLabel}
                   onUpdateRow={handleUpdateLogbookRow}
+                  onEditRow={openManualLessonEditor}
                   emptyFillerRows={visiblePaginatedA4Pages[previewMode === 'single' ? 0 : pageIdx]?.emptyFillerRows}
                 />
               ))}

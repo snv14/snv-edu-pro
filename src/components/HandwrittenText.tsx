@@ -18,6 +18,7 @@ interface HandwrittenTextProps {
   style?: React.CSSProperties;
   as?: 'div' | 'span' | 'p';
   editable?: boolean;
+  allowUTags?: boolean;
 }
 
 export const HandwrittenText: React.FC<HandwrittenTextProps> = ({
@@ -29,14 +30,15 @@ export const HandwrittenText: React.FC<HandwrittenTextProps> = ({
   style,
   as = 'span',
   editable = false,
+  allowUTags = false,
 }) => {
   const safeText = String(text ?? '');
   const html = React.useMemo(
     () =>
       active && settings.enabled
-        ? formatSemanticHtml(safeText, settings, { defaultRole, allowUTags: false })
-        : formatSemanticHtml(safeText, { ...settings, enabled: false }, { defaultRole, allowUTags: false }),
-    [safeText, settings, active, defaultRole]
+        ? formatSemanticHtml(safeText, settings, { defaultRole, allowUTags })
+        : formatSemanticHtml(safeText, { ...settings, enabled: false }, { defaultRole, allowUTags }),
+    [safeText, settings, active, defaultRole, allowUTags]
   );
 
   const Tag = as;

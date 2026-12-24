@@ -171,10 +171,11 @@ test('DailyLogbook renders Page 1 and Page 2 initially, hides session pages unti
   assert.equal(html.includes('<aside'), false, 'Legacy duplicate sidebar must be removed');
   assert.equal(html.includes('<header'), false, 'Legacy duplicate header banner must be removed');
 
-  // 2. Page 1 (Intro Cover) and Page 2 (Official Cover + Weekly Timetable) MUST be rendered
-  assert.ok(html.includes('الصفحة التعريفية'), 'Page 1 intro sheet must be visible');
-  assert.ok(html.includes('page-sheet--logbook-cover'), 'Page 2 cover sheet must be visible');
-  assert.ok(html.includes('معلومات الأستاذ(ة) والإسناد التربوي:'), 'Page 2 teacher assignment & timetable cover must be visible');
+  // 2. Page 1 (merged opening page) and Page 2 (weekly timetable template) MUST be rendered
+  assert.ok(html.includes('الصفحة الافتتاحية'), 'Page 1 merged opening sheet must be visible');
+  assert.ok(html.includes('page-sheet--logbook-cover'), 'Page 2 timetable sheet must be visible');
+  assert.ok(html.includes('صفحة استعمال الزمن'), 'Page 2 weekly timetable template must be visible');
+  assert.ok(html.includes('الأقسام المسندة:'), 'Page 1 merged teacher assignment info must be visible');
 
   // 3. Logbook session sheets (DailyLogSheetTemplate / TealLogSheetTemplate) MUST NOT be rendered before generation
   assert.equal(html.includes('المحتوى المفاهيمي والأنشطة'), false, 'Session table header must stay hidden before generation');

@@ -1,3 +1,4 @@
+import { buildLogbookLessonContent } from './logbookLessonContent';
 import { buildTeacherStampSvg, stampColorForLevel } from './teacherStampSvg';
 import { 
   Document, 
@@ -287,44 +288,8 @@ const CORNER_LEAVES_SVG = `<svg viewBox="0 0 65 65" width="65" height="65" fill=
   <circle cx="14" cy="52" r="2.5" fill="#0369a1" />
 </svg>`;
 
-const getExportLessonContent = (log: LogEntry, previous?: LogEntry): string => {
-  const clean = (value?: string) => String(value || '').trim();
-  const content = clean(log.manualContent || log.content);
-  const learningOutcome = clean(log.ta3alom);
-  if (clean(log.manualContent)) return clean(log.manualContent);
-  if (log.lessonType && log.lessonType !== 'curriculum') return content || learningOutcome;
-
-  const parts: string[] = [];
-  const currentMidan = clean(log.midan);
-  const previousMidan = clean(previous?.midan);
-  const currentMaqta = clean(log.maqta);
-  const previousMaqta = clean(previous?.maqta);
-  const currentMawrid = clean(log.mawrid);
-  const currentTa3alom = clean(log.ta3alom);
-
-  const isNewMidan = !!currentMidan && (!previous || !previousMidan || previousMidan !== currentMidan);
-  const isNewMaqta = !!currentMaqta && (isNewMidan || !previous || !previousMaqta || previousMaqta !== currentMaqta);
-
-  if (isNewMidan) parts.push(`<u>الميدان:</u> ${currentMidan}`);
-  if (isNewMaqta) parts.push(`<u>المقطع:</u> ${currentMaqta}`);
-  if (currentMawrid) parts.push(`<u>المورد التعلمي:</u> ${currentMawrid}`);
-  if (currentTa3alom) parts.push(`<u>تعلم المورد:</u> ${currentTa3alom}`);
-  if (log.moshkila) parts.push(`<u>المشكلة المطروحة:</u> ${clean(log.moshkila)}`);
-
-  const activities = Array.from(new Set([
-    ...(log.activitiesList || []),
-    content,
-  ].map(clean).filter(Boolean)));
-
-  if (activities.length) parts.push(`<u>الأنشطة:</u> ${activities.join(' + ')}`);
-
-  const assessment = clean(log.taqwim);
-  if (assessment && !activities.includes(assessment) && assessment !== learningOutcome) {
-    parts.push(`<u>التقويم:</u> ${assessment}`);
-  }
-
-  return parts.join('\n') || content || learningOutcome || clean(log.mawrid);
-};
+const getExportLessonContent = (log: LogEntry, previous?: LogEntry): string =>
+  buildLogbookLessonContent(log, previous);
 
 import { FALLBACK_1X1_PNG, base64ToUint8Array } from './exportDom';
 
@@ -401,7 +366,10 @@ const getDocxSchoolWeekKey = (dateStr: string): string => {
 export type GenerateLogbookDocxOptions = Pick<
   PrepareDocxFontsOptions,
   'allowFallback' | 'fontLoader' | 'settings'
->;
+> & {
+  /** Opening and timetable sheets included before the lesson pages. */
+  frontPageCount?: number;
+};
 
 export const generateLogbookDocx = async (
   logs: LogEntry[],
@@ -509,10 +477,14 @@ export const generateLogbookDocx = async (
     if (autoPages.length > 0) {
       return autoPages.map((p) => ({ rows: p.rows, emptyFillerRows: p.emptyFillerRows }));
     }
-    return [{ rows: [], emptyFillerRows: pageTemplate === 'standard' ? 6 : 0 }];
+    // Before generation the document contains only its two front sheets;
+    // do not invent an empty lesson page in Word export.
+    return logs.length === 0 ? [] : [{ rows: [], emptyFillerRows: pageTemplate === 'standard' ? 6 : 0 }];
   })();
 
-  const totalPages = normalizedPages.length;
+  const frontPageCount = Math.max(0, exportOptions?.frontPageCount ?? 0);
+  const totalPages = normalizedPages.length + frontPageCount;
+  const contentPageNumber = (pageIndex: number) => pageIndex + frontPageCount + 1;
 
   // أبعاد الصفحة بوحدات twips (1 مم ≈ 56.7 twips)
   const pageWidthTwips = orientation === 'landscape' ? 16838 : 11906;
@@ -524,7 +496,7 @@ export const generateLogbookDocx = async (
   const noneBorder = { style: BorderStyle.NONE, size: 0, color: "FFFFFF" };
 
   // ==========================================
-  // الصفحة 1: الصفحة التعريفية (Introductory Page)
+  // الصفحة 1: الصفحة الافتتاحية (دمج معلومات الصفحتين الأولى والثانية)
   // ==========================================
   const introChildren: any[] = [
     // شريط العلم الوطني الجزائري
@@ -551,7 +523,7 @@ export const generateLogbookDocx = async (
     createParagraph("وثيقة بيداغوجية رسمية معتمدة", false, "71717A", 18),
     new Paragraph({ text: "", spacing: { after: 220 } }),
 
-    // بطاقة معلومات الأستاذ والإسناد التربوي باللون السماوي الرسمي
+    // بطاقة معلومات الأستاذ والإسناد التربوي باللون السماوي الرسمي (مدمجة)
     new Table({
       visuallyRightToLeft: true,
       width: { size: 100, type: WidthType.PERCENTAGE },
@@ -578,18 +550,61 @@ export const generateLogbookDocx = async (
         }),
         new TableRow({
           children: [
+            createCell("المادة:", true, "F0F9FF", 1, 1, 20, AlignmentType.RIGHT, 25, "0369A1"),
+            createCell("علوم الطبيعة والحياة", true, "FFFFFF", 1, 1, 20, AlignmentType.RIGHT, 25),
             createCell("المستويات المسندة:", true, "F0F9FF", 1, 1, 20, AlignmentType.RIGHT, 25, "0369A1"),
-            createCell(assignedLevels.join(' • ') || '1م', true, "FFFFFF", 3, 1, 20, AlignmentType.RIGHT, 75, "0284C7"),
+            createCell(assignedLevels.join(' • ') || '1م', true, "FFFFFF", 1, 1, 20, AlignmentType.RIGHT, 25, "0284C7"),
+          ]
+        }),
+        new TableRow({
+          children: [
+            createCell("الأقسام المسندة:", true, "F0F9FF", 1, 1, 20, AlignmentType.RIGHT, 25, "0369A1"),
+            createCell(assignedLevels.length ? 'انظر جدول استعمال الزمن في الصفحة الموالية' : '—', true, "FFFFFF", 3, 1, 18, AlignmentType.RIGHT, 75),
           ]
         }),
       ]
     }),
     new Paragraph({ text: "", spacing: { after: 240 } }),
     createParagraph("وثيقة لمتابعة وتوثيق سير الحصص اليومية والأنشطة التعلمية وفق التدرج السنوي الرسمي", false, "71717A", 16),
+    new Paragraph({ text: "", spacing: { after: 200 } }),
+    // التوقيعات الأربعة في الصفحة الافتتاحية
+    new Table({
+      visuallyRightToLeft: true,
+      width: { size: 100, type: WidthType.PERCENTAGE },
+      borders: {
+        top: skyBorder, bottom: skyBorder, left: skyBorder, right: skyBorder,
+        insideHorizontal: dashedBorder, insideVertical: dashedBorder
+      },
+      rows: [
+        new TableRow({
+          cantSplit: true,
+          children: [
+            createCell("توقيع الأستاذ(ة)\n\n....................", true, "F8FAFC", 1, 1, 15, AlignmentType.CENTER, 25, undefined, undefined, 45),
+            createCell([
+              createParagraph("ختم الأستاذ(ة)", true, "18181B", 15),
+              new Paragraph({
+                alignment: AlignmentType.CENTER,
+                children: [
+                  new ImageRun({
+                    type: "png",
+                    data: stampPngBytes,
+                    transformation: { width: 42, height: 42 },
+                  }),
+                ],
+              }),
+            ], false, "F8FAFC", 1, 1, 15, AlignmentType.CENTER, 25, undefined, undefined, 45),
+            createCell("تأشيرة السيد المدير\n\n....................", true, "F8FAFC", 1, 1, 15, AlignmentType.CENTER, 25, undefined, undefined, 45),
+            createCell("تأشيرة السيد المفتش\n\n....................", true, "F8FAFC", 1, 1, 15, AlignmentType.CENTER, 25, undefined, undefined, 45),
+          ]
+        })
+      ]
+    }),
+    new Paragraph({ text: "", spacing: { after: 120 } }),
+    createParagraph(frontPageCount ? `الصفحة الافتتاحية — صفحة 1 من ${totalPages} 🇩🇿` : "الصفحة الافتتاحية — 🇩🇿", true, "0369A1", 15),
   ];
 
   // ==========================================
-  // الصفحة 2: الغلاف واستعمال الزمن الرسمي
+  // الصفحة 2: قالب استعمال الزمن الرسمي
   // ==========================================
   const coverChildren: any[] = [
     // شريط العلم الوطني
@@ -629,6 +644,8 @@ export const generateLogbookDocx = async (
       ]
     }),
     new Paragraph({ text: "", spacing: { after: 160 } }),
+    createParagraph(`الأستاذ(ة): ${config.teacherName || '—'}   |   المستويات: ${assignedLevels.join(' • ') || '—'}`, true, "0369A1", 16),
+    new Paragraph({ text: "", spacing: { after: 120 } }),
   ];
 
   // جدول استعمال الزمن في صفحة الغلاف
@@ -681,39 +698,10 @@ export const generateLogbookDocx = async (
     );
   }
 
-  // التوقيعات الأربعة في صفحة الغلاف
+  // التوقيعات والختم في الصفحة الافتتاحية فقط، مع ترقيم مستقل لصفحة الجدول.
   coverChildren.push(
-    new Table({
-      visuallyRightToLeft: true,
-      width: { size: 100, type: WidthType.PERCENTAGE },
-      borders: {
-        top: skyBorder, bottom: skyBorder, left: skyBorder, right: skyBorder,
-        insideHorizontal: dashedBorder, insideVertical: dashedBorder
-      },
-      rows: [
-        new TableRow({
-          cantSplit: true,
-          children: [
-            createCell("توقيع الأستاذ(ة)\n\n....................", true, "F8FAFC", 1, 1, 15, AlignmentType.CENTER, 25, undefined, undefined, 45),
-            createCell([
-              createParagraph("ختم الأستاذ(ة)", true, "18181B", 15),
-              new Paragraph({
-                alignment: AlignmentType.CENTER,
-                children: [
-                  new ImageRun({
-                    type: "png",
-                    data: stampPngBytes,
-                    transformation: { width: 42, height: 42 },
-                  }),
-                ],
-              }),
-            ], false, "F8FAFC", 1, 1, 15, AlignmentType.CENTER, 25, undefined, undefined, 45),
-            createCell("تأشيرة مدير المؤسسة\n\n....................", true, "F8FAFC", 1, 1, 15, AlignmentType.CENTER, 25, undefined, undefined, 45),
-            createCell("تأشيرة مفتش المادة\n\n....................", true, "F8FAFC", 1, 1, 15, AlignmentType.CENTER, 25, undefined, undefined, 45),
-          ]
-        })
-      ]
-    })
+    new Paragraph({ text: "", spacing: { after: 120 } }),
+    createParagraph(frontPageCount ? `صفحة استعمال الزمن — صفحة 2 من ${totalPages} 🇩🇿` : "صفحة استعمال الزمن — 🇩🇿", true, "0369A1", 15)
   );
 
   // ==========================================
@@ -752,7 +740,7 @@ export const generateLogbookDocx = async (
           createParagraph('التاريخ: ........................                         الموافق لـ: ........................', true, '255960', 18, AlignmentType.CENTER, true),
           new Table({ visuallyRightToLeft: true, width: { size: 100, type: WidthType.PERCENTAGE }, borders: { top: border, bottom: border, left: border, right: border, insideHorizontal: dashedBorder, insideVertical: border }, rows: [header, ...body] }),
           new Paragraph({ text: '', spacing: { after: 120 } }),
-          createParagraph(`المدير(ة)                 الأستاذ(ة)                 صفحة ${pageIdx + 1} من ${totalPages}                 المفتش(ة)`, true, '000000', 17),
+          createParagraph(`المدير(ة)                 الأستاذ(ة)                 صفحة ${contentPageNumber(pageIdx)} من ${totalPages}                 المفتش(ة)`, true, '000000', 17),
         ],
       };
     }
@@ -1078,7 +1066,7 @@ export const generateLogbookDocx = async (
       }),
       new Paragraph({ text: "", spacing: { after: 30 } }),
       // 6. شارة ترقيم الصفحة الوطنية
-      createParagraph(`صفحة ${pageIdx + 1} من ${totalPages} — 🇩🇿`, true, "0369A1", 15)
+      createParagraph(`صفحة ${contentPageNumber(pageIdx)} من ${totalPages} — 🇩🇿`, true, "0369A1", 15)
     );
 
     return {
