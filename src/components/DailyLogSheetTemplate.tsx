@@ -10,6 +10,7 @@ import {
   isHandwritingActiveFor,
 } from '../services/handwritingStyle';
 import { sanitizeRichText } from '../utils/sanitizeHtml';
+import { hasStructuredLogbookContent } from '../utils/logbookLessonContent';
 
 export const formatTimingWithArrow = (timeStr: string) => {
   if (!timeStr) return '—';
@@ -60,6 +61,8 @@ export interface DailyLogSheetProps {
   allRows: LogEntry[];
   pageIndex: number;
   totalPages: number;
+  /** Number of front sheets before the first lesson page (0 for standalone use). */
+  pageOffset?: number;
   config: MemoConfig;
   assignedLevels: string[];
   startDate?: string;
@@ -71,6 +74,7 @@ export interface DailyLogSheetProps {
   formatLogbookDateLabel: (dateStr: string) => string;
   useOfficialImageBackground?: boolean;
   onUpdateRow?: (rowId: string, updates: Partial<LogEntry>) => void;
+  onEditRow?: (row: LogEntry) => void;
   idPrefix?: string;
   emptyFillerRows?: number;
 }
@@ -229,6 +233,7 @@ export const DailyLogSheetTemplate: React.FC<DailyLogSheetProps> = ({
   allRows,
   pageIndex,
   totalPages,
+  pageOffset = 0,
   config,
   assignedLevels,
   startDate = '',
@@ -239,6 +244,7 @@ export const DailyLogSheetTemplate: React.FC<DailyLogSheetProps> = ({
   getSchoolWeekNumber,
   formatLogbookDateLabel,
   onUpdateRow,
+  onEditRow,
   idPrefix = 'page-content',
   emptyFillerRows,
 }) => {
@@ -383,6 +389,7 @@ export const DailyLogSheetTemplate: React.FC<DailyLogSheetProps> = ({
                   const isNewWeek =
                     rowIdx > 0 &&
                     getSchoolWeekKey(r.dateStr) !== getSchoolWeekKey(pageRows[rowIdx - 1].dateStr);
+                  const canEditContent = !(r as any).__isSplitChunk && !hasStructuredLogbookContent(r);
 
                   return (
                     <React.Fragment key={r.id}>
@@ -454,19 +461,23 @@ export const DailyLogSheetTemplate: React.FC<DailyLogSheetProps> = ({
                           <div
                             className={`text-[10px] ${hwActive ? 'hw-scaled-body hw-ruled-paper' : ''} text-zinc-900 leading-[1.45] outline-none focus:bg-sky-50/80 focus:p-0.5 focus:rounded transition cursor-text whitespace-pre-line`}
                             style={hwActive ? { color: hwStyle.palette.bodyBlack } : undefined}
-                            contentEditable={(r as any).__isSplitChunk ? false : 'plaintext-only'}
+                            contentEditable={canEditContent ? 'plaintext-only' : false}
                             suppressContentEditableWarning
-                            title={(r as any).__isSplitChunk ? 'حصة ممتدة عبر صفحتين — عدّلها من الجدول المصدر' : undefined}
-                            onFocus={(e) => { e.currentTarget.dataset.originalText = e.currentTarget.innerText.trim(); }}
-                            onBlur={(e) => {
-                              if ((r as any).__isSplitChunk) return;
+                            title={canEditContent ? 'عدّل النص الحر، أو استخدم زر تعديل الحصة للحقول البنيية' : 'الحصة البنيوية تُعدّل من زر تعديل الحصة لتحفظ كل الحقول'}
+                            onFocus={canEditContent ? (e) => { e.currentTarget.dataset.originalText = e.currentTarget.innerText.trim(); } : undefined}
+                            onBlur={canEditContent ? (e) => {
                               const val = e.currentTarget.innerText.trim();
                               if (onUpdateRow && val !== e.currentTarget.dataset.originalText) {
                                 onUpdateRow(r.id, { content: val, manualContent: val });
                               }
-                            }}
+                            } : undefined}
                             dangerouslySetInnerHTML={{ __html: sanitizeRichText(displayContent) }}
                           />
+                          {onEditRow && !(r as any).__isSplitChunk && (
+                            <button type="button" onClick={() => onEditRow(r)} className="no-print mt-1 rounded-md border border-sky-200 bg-sky-50 px-2 py-0.5 text-[9px] font-bold text-sky-800 hover:bg-sky-100">
+                              تعديل الحصة
+                            </button>
+                          )}
                         </td>
 
                         {/* Col 5: الملاحظات */}
@@ -542,7 +553,7 @@ export const DailyLogSheetTemplate: React.FC<DailyLogSheetProps> = ({
           {/* Page Counter Badge */}
           <div className="flex items-center justify-center pt-1">
             <span className="bg-[#1a5aa8] text-white px-3.5 py-0.5 rounded-full font-black text-[9.5px] shadow-2xs">
-              صفحة {pageIndex + 1} من {totalPages} — 🇩🇿
+              صفحة {pageIndex + pageOffset + 1} من {totalPages} — 🇩🇿
             </span>
           </div>
         </div>

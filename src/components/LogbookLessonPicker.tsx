@@ -100,7 +100,7 @@ export const LogbookLessonPicker: React.FC<LogbookLessonPickerProps> = ({
       sourceSequenceId: lesson.sourceSequenceId,
       sourceResourceId: lesson.sourceResourceId,
       sourceLearningUnitId: lesson.sourceLearningUnitId,
-      content: [lesson.ta3alom, ...activitiesList].filter(Boolean).join('\n'),
+      content: activitiesList[0] || '',
     });
   };
 

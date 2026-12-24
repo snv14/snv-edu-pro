@@ -9,11 +9,12 @@ import {
   isHandwritingActiveFor,
 } from '../services/handwritingStyle';
 import { sanitizeRichText } from '../utils/sanitizeHtml';
+import { hasStructuredLogbookContent } from '../utils/logbookLessonContent';
 
 /** An editable interpretation of the teacher's striped, ruled page. */
 export const TealLogSheetTemplate: React.FC<DailyLogSheetProps> = ({
-  pageRows, allRows, pageIndex, totalPages, pageDimensions, buildHierarchicalContent,
-  findPreviousComparableCurriculumRow, formatLogbookDateLabel, onUpdateRow,
+  pageRows, allRows, pageIndex, totalPages, pageOffset = 0, pageDimensions, buildHierarchicalContent,
+  findPreviousComparableCurriculumRow, formatLogbookDateLabel, onUpdateRow, onEditRow,
   idPrefix = 'teal-page-content',
 }) => {
   const { settings: hwStyle } = useHandwritingStyle();
@@ -83,13 +84,25 @@ export const TealLogSheetTemplate: React.FC<DailyLogSheetProps> = ({
                 { defaultRole: 'noteOrange', allowUTags: false }
               );
               const [from, to] = splitLogbookTime(row.time);
-              const editableAttr = (row as any).__isSplitChunk ? false : 'plaintext-only';
+              const canEditContent = !(row as any).__isSplitChunk && !hasStructuredLogbookContent(row);
               return <tr key={row.id} className="break-inside-avoid">
                 <td className={`${rule} text-center`}><div>{row.dayName}</div><div dir="ltr">{(row.dateStr || '').split('/').map(d => formatLogbookDateLabel(d.trim())).join(' / ')}</div></td>
                 <td className={`${rule} text-center`} dir="ltr">{from}</td><td className={`${rule} text-center`} dir="ltr">{to}</td>
                 <td className={`${rule} text-center font-bold`}>{row.section}</td>
-                <td className={`${rule} ${hwActive ? 'hw-scaled-body' : ''} text-right whitespace-pre-line outline-none focus:bg-teal-50`} contentEditable={editableAttr} suppressContentEditableWarning onFocus={focus} onBlur={e => saveText(e, row, 'content')} dangerouslySetInnerHTML={{__html: sanitizeRichText(html)}} />
-                <td className={`border-b border-[#86bec3] px-1 py-1 text-right align-top whitespace-pre-line outline-none focus:bg-teal-50 ${hwActive ? 'hw-scaled-body' : ''}`} contentEditable={editableAttr} suppressContentEditableWarning onFocus={focus} onBlur={e => saveText(e, row, 'note')} dangerouslySetInnerHTML={{__html: sanitizeRichText(noteHtml)}} />
+                <td className={rule}>
+                  <div
+                    className={`${hwActive ? 'hw-scaled-body' : ''} text-right whitespace-pre-line outline-none focus:bg-teal-50 ${canEditContent ? 'cursor-text' : 'cursor-default'}`}
+                    contentEditable={canEditContent ? 'plaintext-only' : false}
+                    suppressContentEditableWarning
+                    onFocus={canEditContent ? focus : undefined}
+                    onBlur={canEditContent ? e => saveText(e, row, 'content') : undefined}
+                    dangerouslySetInnerHTML={{__html: sanitizeRichText(html)}}
+                  />
+                  {onEditRow && !(row as any).__isSplitChunk && (
+                    <button type="button" onClick={() => onEditRow(row)} className="no-print mt-1 rounded-md border border-teal-200 bg-white px-2 py-0.5 text-[9px] font-bold text-teal-800 hover:bg-teal-50">تعديل الحصة</button>
+                  )}
+                </td>
+                <td className={`border-b border-[#86bec3] px-1 py-1 text-right align-top whitespace-pre-line outline-none focus:bg-teal-50 ${hwActive ? 'hw-scaled-body' : ''}`} contentEditable={(row as any).__isSplitChunk ? false : 'plaintext-only'} suppressContentEditableWarning onFocus={focus} onBlur={e => saveText(e, row, 'note')} dangerouslySetInnerHTML={{__html: sanitizeRichText(noteHtml)}} />
               </tr>;
             })}</tbody>
           </table>
@@ -104,7 +117,7 @@ export const TealLogSheetTemplate: React.FC<DailyLogSheetProps> = ({
         <div className="flex justify-between items-center px-6 pt-1 font-bold text-[10.5px] text-black shrink-0">
           <span>المدير(ة)</span>
           <span>الأستاذ(ة)</span>
-          <span className="bg-white/90 border border-[#76acb1] text-[#255960] px-2.5 py-0 rounded-full text-[9.5px]">صفحة {pageIndex + 1} من {totalPages}</span>
+          <span className="bg-white/90 border border-[#76acb1] text-[#255960] px-2.5 py-0 rounded-full text-[9.5px]">صفحة {pageIndex + pageOffset + 1} من {totalPages}</span>
           <span>المفتش(ة)</span>
         </div>
       </div>

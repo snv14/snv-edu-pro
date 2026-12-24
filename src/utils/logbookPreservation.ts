@@ -8,13 +8,19 @@ export function logbookRowKey(row: LogEntry): string {
   return `${row.dateStr || ''}|${time || row.time || ''}|${(row.section || '').trim()}`;
 }
 
+/** Records with teacher-entered content or a real execution state must survive regeneration. */
+export function isPreservedLogbookRow(row: LogEntry): boolean {
+  return String(row.id || '').startsWith('manual-') ||
+    (!row.sourceLearningUnitId && !row.sourceAnnualRowId) ||
+    Boolean(row.manualContent || row.attendance || row.manualEdited) ||
+    Boolean(row.completionStatus && row.completionStatus !== 'scheduled');
+}
+
 /** Retain explicitly edited records even when the visible date range changes. */
 export function collectPreservedRows(archived: LogEntry[], current: LogEntry[]): LogEntry[] {
   const byKey = new Map<string, LogEntry>();
   for (const row of [...archived, ...current]) {
-    if (String(row.id || '').startsWith('manual-') || (!row.sourceLearningUnitId && !row.sourceAnnualRowId) || row.manualContent || row.attendance || row.manualEdited) {
-      byKey.set(logbookRowKey(row), row);
-    }
+    if (isPreservedLogbookRow(row)) byKey.set(logbookRowKey(row), row);
   }
   return [...byKey.values()];
 }

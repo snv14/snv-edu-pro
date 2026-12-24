@@ -415,3 +415,31 @@ test('editable Word (.docx) export aligns with smart A4 pagination for short, me
     );
   }
 });
+
+test('Word export numbers lesson pages after the opening and timetable sheets', async () => {
+  const rows = createSampleRows(1, 'short');
+  const pages = paginateLogbookEntries({
+    rows, orientation: 'portrait', template: 'standard', buildContent: buildTestContent,
+    findPreviousComparable: findPrev, getWeekKey,
+  });
+  const blob = await generateLogbookDocx(
+    rows, makeSampleConfig(), [], [], ['1م'], 'portrait', pages, 'standard',
+    { frontPageCount: 2 },
+  );
+  const xml = extractDocxFileText(Buffer.from(await blob.arrayBuffer()), 'word/document.xml');
+  assert.ok(xml.includes('الصفحة الافتتاحية — صفحة 1 من 3'));
+  assert.ok(xml.includes('صفحة استعمال الزمن — صفحة 2 من 3'));
+  assert.ok(xml.includes('صفحة 3 من 3'));
+});
+
+test('Word export keeps only the front sheets when there are no log entries', async () => {
+  const blob = await generateLogbookDocx(
+    [], makeSampleConfig(), [], [], ['1م'], 'portrait', [], 'standard',
+    { frontPageCount: 2 },
+  );
+  const xml = extractDocxFileText(Buffer.from(await blob.arrayBuffer()), 'word/document.xml');
+  assert.ok(xml.includes('الصفحة الافتتاحية — صفحة 1 من 2'));
+  assert.ok(xml.includes('صفحة استعمال الزمن — صفحة 2 من 2'));
+  assert.equal((xml.match(/<w:sectPr/g) || []).length, 2, 'an empty notebook must not gain a lesson section');
+  assert.ok(!xml.includes('صفحة 3 من 2'));
+});

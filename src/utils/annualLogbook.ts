@@ -7,6 +7,7 @@ import {
 import { ANNUAL_STORAGE_KEY, getDefaultCalendarSettings, recalculateDistributionRows, alignToSunday, type SchoolCalendarSettings } from './annualDistributionDateUtils';
 import { annualDistributionVersion } from './annualDistributionMigration';
 import { detectLevelFromSection, extractGroupInfo, formatDateToIsoString, getLogbookPeriodEnd, isValidTimetablePeriod } from './dailyLogbookGenerator';
+import { LOGBOOK_PROGRESSIONS, type PedagogicalUnitRecord } from '../data/logbook';
 
 export type AnnualLevel = '1am' | '2am' | '3am' | '4am';
 export const ANNUAL_LEVELS: AnnualLevel[] = ['1am', '2am', '3am', '4am'];
@@ -229,6 +230,40 @@ export function resolveProgressionAlignedStartDate(params: {
   return formatDateToIsoString(sepDate);
 }
 
+const normalizedLogbookText = (value: unknown) => String(value || '').replace(/\s+/g, ' ').trim();
+
+/**
+ * Resolve a source unit only when the match is unambiguous. Annual distribution
+ * text and pedagogical-progression text use different numbering conventions in
+ * places, so a fuzzy or partial match is deliberately not accepted.
+ */
+function resolveAnnualProgressionUnit(
+  level: AnnualLevel,
+  annual: OfficialAnnualDistributionRow,
+  content: string,
+): PedagogicalUnitRecord | undefined {
+  const units = LOGBOOK_PROGRESSIONS[level] || [];
+  if (annual.sourceLearningUnitId) {
+    return units.find((unit) => unit.id === annual.sourceLearningUnitId);
+  }
+  const activity = normalizedLogbookText(content);
+  const activityMatches = activity ? units.filter((unit) =>
+    unit.activities.some((title) => normalizedLogbookText(title) === activity)
+  ) : [];
+  if (activityMatches.length === 1) return activityMatches[0];
+  if (activityMatches.length > 1) return undefined;
+
+  const learningUnit = normalizedLogbookText(annual.learningUnit);
+  const resource = normalizedLogbookText(annual.mawrid);
+  const section = normalizedLogbookText(annual.maqta);
+  const hierarchyMatches = units.filter((unit) =>
+    (!learningUnit || normalizedLogbookText(unit.ta3alom) === learningUnit) &&
+    (!resource || normalizedLogbookText(unit.mawrid) === resource) &&
+    (!section || normalizedLogbookText(unit.maqta) === section)
+  );
+  return hierarchyMatches.length === 1 ? hierarchyMatches[0] : undefined;
+}
+
 /** Match timetable jobs to the two sessions of their actual annual-plan school week. */
 export function generateAnnualLogbookWeek(params: {
   startDate: string; gridRows: TimetableGridRow[]; holidays: HolidayEntry[]; plan: AnnualPlan; schoolYear: string;
@@ -310,6 +345,7 @@ export function generateAnnualLogbookWeek(params: {
       const section = group ? `${first.base} (${numbers.map(n => `فوج ${n}`).join(' + ')})` : first.base;
       const rowId = annual.id || `${level}-week-${annual.week || week}`;
       const assessment = Boolean(annual.isExam || /اختبار|إختبار|فرض|تصحيح/.test(content || ''));
+      const progressionUnit = resolveAnnualProgressionUnit(level, annual, content);
       rows.push({
         id: `annual-${visible[0].date}-${first.base}-${timeRank(first.time)}-${ordinal}`,
         dayName: sameDay ? visible[0].day : visible.map(s => s.day).join(' / '),
@@ -318,6 +354,14 @@ export function generateAnnualLogbookWeek(params: {
         section, level: first.level, content: content || '',
         midan: annual.midan, maqta: annual.maqta, mawrid: annual.mawrid,
         ta3alom: annual.learningUnit, taqwim: annual.taqwim,
+        sourceSequenceId: annual.sourceSequenceId,
+        sourceResourceId: annual.sourceResourceId,
+        sourceLearningUnitId: annual.sourceLearningUnitId || progressionUnit?.id,
+        progressionUnitId: progressionUnit?.id,
+        sourceFile: progressionUnit?.sourceFile,
+        officialDurationSessions: progressionUnit?.officialDurationSessions,
+        sourceActivityId: ordinal === 1 ? annual.sourceActivityId : annual.sourceActivityId2,
+        sourceActivityId2: annual.sourceActivityId2,
         activitiesList: content ? [content] : [],
         note: content ? (group ? 'عمل بالأفواج' : 'حصة جماعية') : 'لا توجد حصة مقابلة في التدرج السنوي؛ تُستكمل يدوياً.',
         lessonType: assessment ? 'assessment' : annual.isIntroductory ? 'introductory' : annual.isRemediation ? 'remediation' : 'curriculum',
