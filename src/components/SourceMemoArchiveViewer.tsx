@@ -44,7 +44,7 @@ import {
 } from '../data/archive1am';
 import { ARCHIVE_2AM_DB, ARCHIVE_2AM_SOURCE_META } from '../data/archive2am';
 import { ARCHIVE_3AM_DB, ARCHIVE_3AM_SOURCE_META } from '../data/archive3am';
-import { ARCHIVE_4AM_DB, ARCHIVE_4AM_SOURCE_META } from '../data/archive4am';
+import { ARCHIVE_4AM_DB, ARCHIVE_4AM_EXPERIMENTS, ARCHIVE_4AM_SOURCE_META } from '../data/archive4am';
 import {
   buildCurriculumArchive,
   collectLessonDiagrams,
@@ -132,12 +132,12 @@ const ARCHIVES: Record<CurriculumLevel, ArchiveBundle> = {
   '4am': {
     meta: ARCHIVE_4AM_SOURCE_META,
     fallbackLessons: ARCHIVE_4AM_DB.lessons,
-    extras: {},
+    extras: { experiments: ARCHIVE_4AM_EXPERIMENTS },
     literal: false,
     levelLabel: 'السنة الرابعة متوسط',
     shortLabel: '4AM',
     badge: 'قاعدة رسمية منظمة',
-    note: 'محتوى منظم من قاعدة المذكرات الرسمية المدخلة في المنصة (lessons4am_maqta*.ts)، وليس نقلاً حرفياً من ملف PDF. لا تتوفر أرقام صفحات لهذا المصدر؛ النصوص الرسمية المفهرسة متاحة في تبويب «المصادر والوثائق».',
+    note: 'محتوى منظم من قاعدة المذكرات الرسمية المدخلة في المنصة (lessons4am_maqta*.ts)، وليس نقلاً حرفياً من ملف PDF. لا تتوفر أرقام صفحات لهذا المصدر؛ النصوص الرسمية المفهرسة متاحة في تبويب «المصادر والوثائق». التجارب المعروضة مشتقة من نصوص المذكرات نفسها (ليست نقلاً حرفياً).',
   },
 };
 

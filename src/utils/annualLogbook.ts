@@ -267,9 +267,11 @@ function resolveAnnualProgressionUnit(
 /** Match timetable jobs to the two sessions of their actual annual-plan school week. */
 export function generateAnnualLogbookWeek(params: {
   startDate: string; gridRows: TimetableGridRow[]; holidays: HolidayEntry[]; plan: AnnualPlan; schoolYear: string;
+  /** نافذة التوليد: «أسبوع» (افتراضي) أو «يوم» لدفتر اليوم — مع الاحتفاظ بترتيب جلسات الأسبوع كاملاً. */
+  period?: 'يوم' | 'أسبوع';
 }): { rows: LogEntry[]; warnings: string[] } {
-  const { startDate, gridRows, holidays, plan, schoolYear } = params;
-  const end = getLogbookPeriodEnd(startDate, 'أسبوع');
+  const { startDate, gridRows, holidays, plan, schoolYear, period = 'أسبوع' } = params;
+  const end = getLogbookPeriodEnd(startDate, period);
   if (!startDate || !end) return { rows: [], warnings: ['تاريخ البداية غير صالح.'] };
   const rows: LogEntry[] = [], warnings = new Set<string>();
   const byWeek = {} as Record<AnnualLevel, Map<string, OfficialAnnualDistributionRow[]>>;

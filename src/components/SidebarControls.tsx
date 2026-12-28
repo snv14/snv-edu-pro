@@ -384,7 +384,7 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
               <p className="mb-2 rounded-xl border border-emerald-200 bg-emerald-50/60 px-2.5 py-2 text-[10.5px] leading-relaxed text-emerald-950 font-medium">
                 {selectedLevel === '1am'
                   ? 'لا تتوفر موارد أرشيف مطابقة لهذه المذكرة.'
-                  : 'الأرشيف مشتق من قاعدة المذكرات: لا توجد صور أو تجارب مستخرجة من PDF لهذه السنة؛ الأنشطة والتقويم متاحة داخل المحتوى المصدري.'}
+                  : 'لا توجد موارد أرشيف مستخرجة من PDF لهذه المذكرة؛ الأنشطة والتقويم والمخططات متاحة داخل المحتوى المصدري.'}
               </p>
             )}
             {archiveResourceCount > 0 && (

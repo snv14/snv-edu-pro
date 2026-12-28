@@ -60,8 +60,13 @@ test('lesson resources resolve for every year; derived years are honestly empty'
     const r = getLessonArchiveResources(level, lesson);
     // الاشتقاق قد يحمل جداول داخل المذكرات نفسها فقط؛ لا تُختلق صور أو تجارب.
     assert.ok(Array.isArray(r.tables));
-    assert.equal(r.experiments.length, 0);
     assert.equal(r.media.length, 0);
     assert.equal(r.worksheets.length, 0);
+    if (level === '4am') {
+      // الرابعة: الأولى وحدها من المذكرات المشتقة تحمل تجارب مشتقة من نصوصها (المذكرة 01 فيها تجربتان)
+      assert.equal(r.experiments.length, 2);
+    } else {
+      assert.equal(r.experiments.length, 0);
+    }
   }
 });

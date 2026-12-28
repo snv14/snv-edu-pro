@@ -11,6 +11,7 @@ import {
   searchArchive,
 } from '../memos/archiveBuilder';
 import { LESSONS_4AM } from '../memos/lessons4am';
+import { ARCHIVE_4AM_EXPERIMENTS as ARCHIVE_4AM_EXPERIMENTS_DERIVED } from './experiments4am';
 
 /**
  * أرشيف المحتوى المصدري للسنة الرابعة متوسط — مبني بنفس النموذج الموحّد لأرشيف
@@ -19,7 +20,9 @@ import { LESSONS_4AM } from '../memos/lessons4am';
  *
  * لا تتوفر في المستودع نسخة PDF حرفية لمذكرات هذه السنة، لذلك:
  * - لا تُنسَب أرقام صفحات إلى ملف غير موجود (sourcePage = 0 = غير معروف)؛
- * - لا تُختلق تجارب مخبرية أو صور مستخرجة أو فهرس صفحات؛
+ * - لا صور مستخرجة ولا فهرس صفحات؛
+ * - التجارب (ARCHIVE_4AM_EXPERIMENTS) مشتقة صراحةً من نصوص المذكرات نفسها
+ *   (راجع experiments4am.ts) وليست نقلاً حرفياً من PDF؛
  * - النصوص الرسمية المفهرسة (المخططات السنوية ودليل الأستاذ)
  *   متاحة في تبويب «المصادر والوثائق» داخل العرض.
  */
@@ -41,7 +44,9 @@ export const ARCHIVE_4AM_LESSONS = LESSONS_4AM;
 export const ARCHIVE_4AM_DB: CurriculumArchiveDatabase = buildCurriculumArchive(
   ARCHIVE_4AM_SOURCE_META,
   ARCHIVE_4AM_LESSONS,
+  { experiments: ARCHIVE_4AM_EXPERIMENTS_DERIVED },
 );
+
 
 export const ARCHIVE_4AM_TABLES = ARCHIVE_4AM_DB.tables;
 export const ARCHIVE_4AM_ACTIVITIES = ARCHIVE_4AM_DB.activities;
