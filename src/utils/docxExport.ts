@@ -120,7 +120,7 @@ const stripHash = (hex: string) => hex.replace(/^#/, '').toUpperCase();
 
 // Preserve the source aspect ratio and never silently substitute a transparent
 // pixel for a missing lesson illustration.
-async function diagramImage(source: string, svg: boolean): Promise<Paragraph> {
+async function diagramImage(source: string, svg: boolean, maxWidth: number): Promise<Paragraph> {
   let objectUrl: string | undefined;
   try {
     if (typeof document === 'undefined' || typeof Image === 'undefined') throw new Error('No image renderer');
@@ -143,7 +143,7 @@ async function diagramImage(source: string, svg: boolean): Promise<Paragraph> {
     if (!ctx) throw new Error('No canvas');
     ctx.drawImage(image, 0, 0);
     const data = base64ToUint8Array(canvas.toDataURL('image/png').split(',')[1]);
-    const scale = Math.min(400 / canvas.width, 260 / canvas.height, 1);
+    const scale = Math.min(maxWidth / canvas.width, 260 / canvas.height, 1);
     return new Paragraph({
       alignment: AlignmentType.CENTER,
       children: [new ImageRun({
@@ -161,15 +161,15 @@ async function diagramImage(source: string, svg: boolean): Promise<Paragraph> {
 
 type ExportDiagram = { title?: string; svg?: string; imageUrl?: string; description?: string; diagram_title?: string; diagram_svg?: string; diagram_description?: string };
 
-async function renderDiagrams(diagrams: ExportDiagram[] | undefined, opts: DocxParaOpts): Promise<Paragraph[]> {
+async function renderDiagrams(diagrams: ExportDiagram[] | undefined, opts: DocxParaOpts, maxWidth = 400): Promise<Paragraph[]> {
   const result: Paragraph[] = [];
   for (const d of diagrams || []) {
     const title = d.title || d.diagram_title;
     const svg = d.svg || d.diagram_svg;
     const description = d.description || d.diagram_description;
     if (title) result.push(createParagraph(title, true, '000000', 20, AlignmentType.CENTER, opts));
-    if (d.imageUrl) result.push(await diagramImage(d.imageUrl, false));
-    else if (svg) result.push(await diagramImage(svg, true));
+    if (d.imageUrl) result.push(await diagramImage(d.imageUrl, false, maxWidth));
+    else if (svg) result.push(await diagramImage(svg, true, maxWidth));
     if (description) result.push(createParagraph(description, false, '333333', 20, AlignmentType.RIGHT, opts));
   }
   return result;
@@ -366,11 +366,11 @@ export const generateDocx = async (
   const activityMedia = new Map<Activity, Paragraph[]>();
   for (const activity of lesson.anshita || []) {
     activityMedia.set(activity, [
-      ...await renderDiagrams(activity.diagrams, hwOpts),
+      ...await renderDiagrams(activity.diagrams, hwOpts, 240),
       ...renderExperiments(activity.experiments, hwOpts),
     ]);
   }
-  const assessmentDiagrams = await renderDiagrams(lesson.taqwimDiagrams, hwOpts);
+  const assessmentDiagrams = await renderDiagrams(lesson.taqwimDiagrams, hwOpts, 240);
 
   const blackBorder = { style: BorderStyle.SINGLE, size: 6, color: "000000" };
   const pdfBorders = {
@@ -610,6 +610,7 @@ export const generateDocx = async (
           rows: flowRows,
         }),
         createParagraph("ملاحظة = الأربعين دقيقة المتبقية تخصص للنشاطات إذا كان نشاط طويل تخصص له كل الوقت أو إذا كان بسيط فتنجز عدة أنشطة في الحصة مع احترام الحجم الساعي المخصص لكل وضعية تعلمية من المنهاج والمخططات السنوية.", true, "000000", 19, AlignmentType.RIGHT, hwOpts),
+        ...diagramParagraphs,
         new Table({
           visuallyRightToLeft: true,
           width: { size: 100, type: WidthType.PERCENTAGE },
@@ -647,7 +648,6 @@ export const generateDocx = async (
             }),
           ],
         }),
-        ...diagramParagraphs,
       ],
     }],
   });
