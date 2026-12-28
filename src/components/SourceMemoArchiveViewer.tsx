@@ -269,8 +269,8 @@ export const SourceMemoArchiveViewer: React.FC<Props> = ({
   const [selectedDocument, setSelectedDocument] = useState('');
   const [loadState, setLoadState] = useState<'idle' | 'loading' | 'ready' | 'error'>('idle');
 
-  const manifest = useMemo(() => getSourceContentDocuments(level), [level]);
-  const sourceLinks = useMemo(() => getSourceContentLinks(level), [level]);
+  const manifest = useMemo(() => level === '1am' ? [] : getSourceContentDocuments(level), [level]);
+  const sourceLinks = useMemo(() => level === '1am' ? [] : getSourceContentLinks(level), [level]);
 
   // نستخدم قاعدة الأرشيف المحفوظة أو المذكرات الممررة إن كانت محدثة من المحرر،
   // مع إعادة بناء الارتباطات (الجداول/الأنشطة/التقويمات) من نفس المصدر المرئي.
