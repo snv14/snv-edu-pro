@@ -7,6 +7,7 @@ import { ARCHIVE_3AM_DB } from '../src/data/archive3am';
 import { ARCHIVE_4AM_DB } from '../src/data/archive4am';
 import { hydrateCurriculumResources } from '../src/data/memos/hydrateMemoResources';
 import { detectArchiveImageFormat, getArchiveImageFileName } from '../src/utils/archiveImageDownload';
+import { ARCHIVES, getLessonArchiveResources } from '../src/data/levelArchives';
 
 for (const archive of [ARCHIVE_2AM_DB, ARCHIVE_3AM_DB, ARCHIVE_4AM_DB]) {
   test(`${archive.level} memo resources retain linked images, experiments and tables`, () => {
@@ -32,6 +33,11 @@ for (const archive of [ARCHIVE_2AM_DB, ARCHIVE_3AM_DB, ARCHIVE_4AM_DB]) {
       assert.ok(tableContents.has(JSON.stringify([table.table.headers, table.table.rows])), table.id);
     }
     assert.deepEqual(hydrateCurriculumResources(lessons), lessons, 'hydration is idempotent');
+    if (archive.level !== '1am') {
+      const lesson = lessons.find(l => l.anshita.some(a => a.experiments?.length))!;
+      assert.ok(getLessonArchiveResources(archive.level, lesson).experiments.length > 0);
+      assert.equal(typeof ARCHIVES[archive.level].recallActivityBundle, 'function');
+    }
   });
 }
 
