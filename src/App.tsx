@@ -56,10 +56,10 @@ const CorrectionMemoDrawer = lazy(() => import('./components/CorrectionMemoDrawe
 const AnnualDistribution = lazy(() => import('./components/AnnualDistribution').then(module => ({ default: module.AnnualDistribution })));
 const DailyLogbook = lazy(() => import('./components/DailyLogbook').then(module => ({ default: module.DailyLogbook })));
 const AccountSettings = lazy(() => import('./components/AccountSettings').then(module => ({ default: module.AccountSettings })));
-const SourceMemo1AMViewer = lazy(() => import('./components/SourceMemo1AMViewer').then(module => ({ default: module.SourceMemo1AMViewer })));
+const SourceMemoArchiveViewer = lazy(() => import('./components/SourceMemoArchiveViewer').then(module => ({ default: module.SourceMemoArchiveViewer })));
 const CurriculumYearViewer = lazy(() => import('./components/CurriculumYearViewer').then(module => ({ default: module.CurriculumYearViewer })));
 const YearPlansViewer = lazy(() => import('./components/YearPlansViewer').then(module => ({ default: module.YearPlansViewer })));
-const SourceContentViewer = lazy(() => import('./components/SourceContentViewer').then(module => ({ default: module.SourceContentViewer })));
+
 const SourceGuide1AMViewer = lazy(() => import('./components/SourceGuide1AMViewer').then(module => ({ default: module.SourceGuide1AMViewer })));
 const SourceGuide2AMViewer = lazy(() => import('./components/SourceGuide2AMViewer').then(module => ({ default: module.SourceGuide2AMViewer })));
 const SourceGuide3AMViewer = lazy(() => import('./components/SourceGuide3AMViewer').then(module => ({ default: module.SourceGuide3AMViewer })));
@@ -981,7 +981,7 @@ export const App: React.FC = () => {
             ta3alomList={ta3alomList}
             maqatiList={maqatiForLevel}
             showToast={showToast}
-            onOpen1amArchive={() => setYearSubTab('source')}
+            onOpenSourceArchive={() => setYearSubTab('source')}
           />
 
           {/* Paper Canvas */}
@@ -1093,40 +1093,24 @@ export const App: React.FC = () => {
 
       {isYearSection && yearSubTab === 'source' && (
         <div className="flex-1 min-h-0 overflow-hidden">
-          {selectedLevel === '1am' ? (
-            <Suspense fallback={<SectionLoading />}>
-              <SourceMemo1AMViewer
-                lessons={curriculumLessons}
-                onOpenMemoUnit={(lesson) => {
-                  setSelectedMaqta(lesson.maqta);
-                  setSelectedMawrid(lesson.mawrid);
-                  setSelectedTa3alom(lesson.ta3alom);
-                  setYearSubTab('memos');
-                  showToast(`تم فتح مذكرة ${lesson.memoNumber || ''}: ${lesson.ta3alom}`);
-                }}
-                onRecallToLogbook={() => {
-                  setActiveSection('logbook');
-                  showToast('تم الانتقال إلى الدفتر اليومي لاستدعاء موارد الحصة');
-                }}
-              />
-            </Suspense>
-          ) : (
-            <Suspense fallback={<SectionLoading />}>
-              <SourceContentViewer
-                key={selectedLevel}
-                level={selectedLevel as '2am' | '3am' | '4am'}
-                lessons={curriculumLessons}
-                onOpenMemoUnit={(lesson) => {
-                  setSelectedMaqta(lesson.maqta);
-                  setSelectedMawrid(lesson.mawrid);
-                  setSelectedTa3alom(lesson.ta3alom);
-                  setYearSubTab('memos');
-                  showToast(`تم فتح مذكرة ${lesson.memoNumber || ''}: ${lesson.ta3alom}`);
-                }}
-
-              />
-            </Suspense>
-          )}
+          <Suspense fallback={<SectionLoading />}>
+            <SourceMemoArchiveViewer
+              key={selectedLevel}
+              level={selectedLevel}
+              lessons={curriculumLessons}
+              onOpenMemoUnit={(lesson) => {
+                setSelectedMaqta(lesson.maqta);
+                setSelectedMawrid(lesson.mawrid);
+                setSelectedTa3alom(lesson.ta3alom);
+                setYearSubTab('memos');
+                showToast(`تم فتح مذكرة ${lesson.memoNumber || ''}: ${lesson.ta3alom}`);
+              }}
+              onRecallToLogbook={() => {
+                setActiveSection('logbook');
+                showToast('تم الانتقال إلى الدفتر اليومي لاستدعاء موارد الحصة');
+              }}
+            />
+          </Suspense>
         </div>
       )}
 
