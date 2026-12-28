@@ -18,6 +18,7 @@ import {
   RotateCcw,
   Sparkles,
   Sun,
+  CalendarCheck,
   Table as TableIcon,
   X,
   ZoomIn,
@@ -1610,7 +1611,7 @@ export const DailyLogbook: React.FC<DailyLogbookProps> = ({
 
 
 
-  // Generate one seven-calendar-day window. Existing weeks are never replaced when appending.
+  // Generate one window (one school week, or a single day when targetPeriod is 'يوم'). Existing weeks are never replaced when appending.
   const generateAndApplyLogbook = (
     targetStartDate: string,
     targetPeriod: string = period,
@@ -1627,7 +1628,8 @@ export const DailyLogbook: React.FC<DailyLogbookProps> = ({
       return [];
     }
     const effectiveGrid = targetGrid;
-    const end = getLogbookPeriodEnd(targetStartDate, 'أسبوع');
+    const generationPeriod = targetPeriod === 'يوم' || targetPeriod === 'يومي' ? 'يوم' : 'أسبوع';
+    const end = getLogbookPeriodEnd(targetStartDate, generationPeriod);
     const existing = reset ? [] : rows;
     const result = generateAnnualLogbookWeek({
       startDate: targetStartDate,
@@ -1635,6 +1637,7 @@ export const DailyLogbook: React.FC<DailyLogbookProps> = ({
       holidays,
       plan: readAnnualPlan(config.schoolYear || '2026-2027'),
       schoolYear: config.schoolYear || '2026-2027',
+      period: generationPeriod,
     });
     const fresh = result.rows;
     setAnnualWarnings(result.warnings);
@@ -1690,6 +1693,29 @@ export const DailyLogbook: React.FC<DailyLogbookProps> = ({
       }, 100);
     } else {
       showToast('لا توجد حصص في هذا الأسبوع. تحقق من استعمال الزمن أو العطل، أو اختر أسبوعاً آخر.');
+    }
+  };
+
+  // توليد دفتر اليوم المحدد فقط من التدرج السنوي (نافذة يوم واحد مع الاحتفاظ بترتيب حصص أسبوعها)
+  const handleGenerateToday = () => {
+    if (!startDate) {
+      displayUserAlert('يرجى تحديد التاريخ أولاً.');
+      return;
+    }
+    const isGridEmpty = gridRows.every((r) => Object.values(r.cells || {}).every((cell: any) => !cell || !String(cell).trim()));
+    if (isGridEmpty) {
+      setAnnualWarnings(['أدخل الأقسام في جدول استعمال الزمن قبل التوليد.']);
+      return;
+    }
+    const fresh = generateAndApplyLogbook(startDate, 'يوم', sessionsPerActivity, gridRows, sequenceStartDate || startDate, unitSessionsMap, false);
+    if (fresh.length > 0) {
+      setHasGeneratedPages(true);
+      showToast(`تم توليد دفتر اليوم ${startDate} حسب التدرجات السنوية (${fresh.length} حصة) بنجاح 🇩🇿`);
+      setTimeout(() => {
+        document.getElementById('pages-start')?.scrollIntoView({ behavior: 'smooth' });
+      }, 100);
+    } else {
+      showToast('لا توجد حصص في هذا اليوم: تحقق من استعمال الزمن أو العطل، أو أن التدرج السنوي للمستويات المسندة لا يمر بهذا الأسبوع.');
     }
   };
 
@@ -3071,6 +3097,17 @@ export const DailyLogbook: React.FC<DailyLogbookProps> = ({
               >
                 <Sparkles className="w-4 h-4 text-emerald-200" />
                 <span>{hasGeneratedPages ? 'إعادة توليد الدفتر' : 'توليد الدفتر'}</span>
+              </button>
+
+              <button
+                type="button"
+                id="btn-generate-today"
+                onClick={handleGenerateToday}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-[#1a5aa8] hover:bg-[#164b8b] text-white text-xs sm:text-[13px] font-extrabold shadow-sm transition cursor-pointer"
+                title="توليد حصص اليوم المحدد فقط من التدرج السنوي — بقية صفحات الدفتر تبقى كما هي بترتيب حصص أسبوعها"
+              >
+                <CalendarCheck className="w-4 h-4" />
+                <span>دفتر اليوم</span>
               </button>
 
               {hasGeneratedPages && (

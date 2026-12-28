@@ -361,7 +361,9 @@ export function getLogbookPeriodEnd(startDate: string, period = 'سنة'): strin
   const date = new Date(`${startDate}T12:00:00`);
   if (Number.isNaN(date.getTime())) return '';
   const days =
-    period === 'أسبوع' || period === 'أسبوع واحد'
+    period === 'يوم' || period === 'دفتر اليوم' || period === 'يومي'
+      ? 1
+      : period === 'أسبوع' || period === 'أسبوع واحد'
       ? 7
       : period === 'أسبوعين'
       ? 14

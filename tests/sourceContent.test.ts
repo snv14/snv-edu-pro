@@ -120,10 +120,15 @@ for (const level of LEVELS) {
       // لا تُختلق عناصر غير متوفرة في بقية السنوات
       assert.ok(html.includes('ليس نقلاً حرفياً من ملف PDF'), 'derived provenance is explicit');
       assert.ok(!html.includes('نقل حرفي 100%'));
-      assert.ok(!html.includes('التجارب العلمية'), 'no fabricated experiments tab');
       assert.ok(!html.includes('مكتبة الوسائط الأصلية'), 'no fabricated media tab');
       assert.ok(!html.includes('فهرس 98 صفحة'), 'no fabricated page index');
       assert.ok(html.includes('لا تتوفر أرقام صفحات'), 'page numbers are honestly absent');
+      if (level === '4am') {
+        // تجارب الرابعة مشتقة صراحةً من نصوص المذكرات (ليست نقلاً حرفياً من PDF)
+        assert.ok(html.includes('التجارب العلمية'), 'derived 4AM experiments tab');
+      } else {
+        assert.ok(!html.includes('التجارب العلمية'), 'no fabricated experiments tab');
+      }
     }
     assert.ok(!html.includes('<iframe'), 'no eager PDF load');
   });
@@ -160,10 +165,19 @@ for (const level of LEVELS) {
   });
 }
 
-test('derived archives keep honest emptiness: no invented media, experiments, worksheets, pages or page numbers', () => {
+test('derived archives keep honest emptiness: no invented media, worksheets, pages or page numbers', () => {
   for (const level of ['2am', '3am', '4am'] as const) {
     const db = ARCHIVES[level];
-    assert.deepEqual(db.experiments, [], `${level} experiments`);
+    if (level !== '4am') {
+      // الثانية والثالثة: لا مصادر تجارب مستخرجة ولا مشتقة — تبقى فارغة بصورة صادقة
+      assert.deepEqual(db.experiments, [], `${level} experiments`);
+    } else {
+      // الرابعة: تجارب مشتقة حصراً من نصوص المذكرات (ليست نقلاً حرفياً من PDF)
+      assert.ok(db.experiments.length > 0);
+      assert.ok(db.experiments.every(exp => exp.trace.sourcePage === 0));
+      assert.ok(db.experiments.every(exp => exp.originalPhotoIds.length === 0));
+      assert.ok(db.experiments.every(exp => exp.trace.sourceFile.includes('مشتق من المذكرات')));
+    }
     assert.deepEqual(db.media, [], `${level} media`);
     assert.deepEqual(db.worksheets, [], `${level} worksheets`);
     assert.deepEqual(db.pages, [], `${level} pages`);
