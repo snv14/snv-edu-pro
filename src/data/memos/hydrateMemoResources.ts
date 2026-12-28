@@ -20,18 +20,23 @@ const tableKey = (t: MemoTable) => JSON.stringify([t.headers, t.rows]);
 const diagramKey = (d: any) => d.imageUrl || d.svg || d.diagram_svg || d.title || d.diagram_title || '';
 const experimentKey = (e: ActivityExperiment) => e.id || e.title;
 
+export function findMemoArchiveLesson(lesson: LessonMemo, archive: CurriculumArchiveDatabase): LessonMemo | undefined {
+  if (lesson.level !== archive.level) return undefined;
+  const byId = archive.lessons.filter(l =>
+    !!lesson.sourceLearningUnitId && l.sourceLearningUnitId === lesson.sourceLearningUnitId);
+  const matches = byId.length ? byId : archive.lessons.filter(l =>
+    normalize(l.ta3alom) === normalize(lesson.ta3alom));
+  return matches.length === 1 ? matches[0] : undefined;
+}
+
 /** Join archive resources to the same lesson and activity without changing saved text. */
 export function hydrateMemoResources(
   lesson: LessonMemo,
   archive: CurriculumArchiveDatabase,
 ): LessonMemo {
   if (lesson.level !== archive.level) return lesson;
-  const byId = archive.lessons.filter(l =>
-    !!lesson.sourceLearningUnitId && l.sourceLearningUnitId === lesson.sourceLearningUnitId);
-  const matches = byId.length ? byId : archive.lessons.filter(l =>
-    normalize(l.ta3alom) === normalize(lesson.ta3alom));
-  if (matches.length !== 1) return lesson;
-  const original = matches[0];
+  const original = findMemoArchiveLesson(lesson, archive);
+  if (!original) return lesson;
   const lessonId = getArchiveLessonKey(original);
   const activityIds = new Set<string>();
   const anshita = lesson.anshita.map(activity => {

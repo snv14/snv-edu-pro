@@ -11,6 +11,7 @@ import * as archive1am from './archive1am';
 import * as archive2am from './archive2am';
 import * as archive3am from './archive3am';
 import * as archive4am from './archive4am';
+import { findMemoArchiveLesson } from './memos/hydrateMemoResources';
 
 /**
  * سجل الأرشيفات حسب السنة — نقطة وصول واحدة لأرشيف المحتوى المصدري لكل سنة.
@@ -42,9 +43,27 @@ export interface LevelArchive {
 
 export const ARCHIVES: Record<ArchiveLevel, LevelArchive> = {
   '1am': archive1am,
-  '2am': archive2am,
-  '3am': archive3am,
-  '4am': archive4am,
+  '2am': {
+    recallActivityBundle: archive2am.recall2AMActivityBundle,
+    getExperimentsForLesson: archive2am.getExperimentsFor2AMLesson,
+    getMediaForLesson: archive2am.getMediaFor2AMLesson,
+    getTablesForLesson: archive2am.getTablesFor2AMLesson,
+    getWorksheetsForLesson: archive2am.getWorksheetsFor2AMLesson,
+  },
+  '3am': {
+    recallActivityBundle: archive3am.recall3AMActivityBundle,
+    getExperimentsForLesson: archive3am.getExperimentsFor3AMLesson,
+    getMediaForLesson: archive3am.getMediaFor3AMLesson,
+    getTablesForLesson: archive3am.getTablesFor3AMLesson,
+    getWorksheetsForLesson: archive3am.getWorksheetsFor3AMLesson,
+  },
+  '4am': {
+    recallActivityBundle: archive4am.recall4AMActivityBundle,
+    getExperimentsForLesson: archive4am.getExperimentsFor4AMLesson,
+    getMediaForLesson: archive4am.getMediaFor4AMLesson,
+    getTablesForLesson: archive4am.getTablesFor4AMLesson,
+    getWorksheetsForLesson: archive4am.getWorksheetsFor4AMLesson,
+  },
 };
 
 export const isArchiveLevel = (value: string): value is ArchiveLevel =>
@@ -82,7 +101,11 @@ export const getLessonArchiveResources = (
   lesson: LessonMemo,
 ): LessonArchiveResources => {
   const archive = ARCHIVES[level];
-  const key = getArchiveLessonKey(lesson);
+  const database = level === '2am' ? archive2am.ARCHIVE_2AM_DB
+    : level === '3am' ? archive3am.ARCHIVE_3AM_DB
+    : level === '4am' ? archive4am.ARCHIVE_4AM_DB : undefined;
+  const matchingLesson = database ? findMemoArchiveLesson(lesson, database) : undefined;
+  const key = getArchiveLessonKey(matchingLesson || lesson);
   return {
     experiments: archive.getExperimentsForLesson(key),
     media: archive.getMediaForLesson(key),
