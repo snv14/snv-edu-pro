@@ -63,7 +63,7 @@ import { useHandwritingStyle } from '../hooks/useHandwritingStyle';
 import { getEffectiveExportFontFamily, isHandwritingActiveFor } from '../services/handwritingStyle';
 import { SelectionPenStrip } from './HandwrittenText';
 import { HandwritingStylePanel } from './HandwritingStylePanel';
-import { recallActivityBundle } from '../data/archive1am';
+import { recallArchiveForLevel, LOGBOOK_LEVEL_CODES, ARCHIVE_LEVEL_LABELS } from '../data/levelArchives';
 import type { ActivityRecallBundle } from '../data/memos/archiveSchema';
 import { ActionMenu, PageTemplateSwitcher } from './ActionMenu';
 import { FlagRibbon } from './FlagRibbon';
@@ -865,7 +865,7 @@ export const DailyLogbook: React.FC<DailyLogbookProps> = ({
   });
 
   const [isTimetableModalOpen, setIsTimetableModalOpen] = useState<boolean>(Boolean(initialOpenTimetable));
-  const [recalled1amBundle, setRecalled1amBundle] = useState<ActivityRecallBundle | null>(null);
+  const [recalledArchiveBundle, setRecalledArchiveBundle] = useState<ActivityRecallBundle | null>(null);
 
   useEffect(() => {
     setIsTimetableModalOpen(Boolean(initialOpenTimetable));
@@ -3693,17 +3693,17 @@ export const DailyLogbook: React.FC<DailyLogbookProps> = ({
                               icon: <BookOpen className="w-4 h-4 text-sky-700" aria-hidden="true" />,
                               onSelect: () => setActivePickerRowId(r.id),
                             },
-                            ...(r.level === '1م' && (r.sourceActivityId || r.sourceLearningUnitId)
+                            ...(LOGBOOK_LEVEL_CODES[String(r.level)] && (r.sourceActivityId || r.sourceLearningUnitId)
                               ? [{
-                                  label: 'موارد الأرشيف (1م)',
-                                  title: 'استدعاء التجارب والصور الأصلية والجداول والتقويم من أرشيف السنة الأولى متوسط',
+                                  label: `موارد الأرشيف (${r.level})`,
+                                  title: `استدعاء أنشطة الأرشيف والتقويم المرجعي لمذكرة ${r.level}`,
                                   icon: <Archive className="w-4 h-4 text-sky-700" aria-hidden="true" />,
                                   onSelect: () => {
                                     const bundle =
-                                      (r.sourceActivityId && recallActivityBundle(r.sourceActivityId)) ||
-                                      (r.sourceLearningUnitId && recallActivityBundle(r.sourceLearningUnitId)) ||
+                                      (r.sourceActivityId && recallArchiveForLevel(String(r.level), r.sourceActivityId)) ||
+                                      (r.sourceLearningUnitId && recallArchiveForLevel(String(r.level), r.sourceLearningUnitId)) ||
                                       null;
-                                    if (bundle) setRecalled1amBundle(bundle);
+                                    if (bundle) setRecalledArchiveBundle(bundle);
                                     else showToast('لا تتوفر حزمة أرشيف مطابقة لهذه الحصة حالياً');
                                   },
                                 }]
@@ -4248,11 +4248,11 @@ export const DailyLogbook: React.FC<DailyLogbookProps> = ({
         showToast={showToast}
       />
 
-      {recalled1amBundle && (
+      {recalledArchiveBundle && (
         <div
           className="fixed inset-0 z-[120] bg-black/65 backdrop-blur-xs flex items-center justify-center p-4 no-print"
           dir="rtl"
-          onClick={() => setRecalled1amBundle(null)}
+          onClick={() => setRecalledArchiveBundle(null)}
         >
           <div
             className="bg-white rounded-2xl p-5 max-w-3xl w-full max-h-[88vh] overflow-y-auto shadow-2xl space-y-4 border border-emerald-200"
@@ -4261,15 +4261,20 @@ export const DailyLogbook: React.FC<DailyLogbookProps> = ({
             <div className="flex items-start justify-between border-b pb-3 gap-2">
               <div>
                 <div className="text-xs font-black text-emerald-800">
-                  أرشيف السنة الأولى متوسط — مذكرة {recalled1amBundle.lesson.memoNumber} (ص {recalled1amBundle.lesson.sourcePage})
+                  أرشيف {ARCHIVE_LEVEL_LABELS[recalledArchiveBundle.lesson.level as keyof typeof ARCHIVE_LEVEL_LABELS] || ''} — مذكرة {recalledArchiveBundle.lesson.memoNumber}{recalledArchiveBundle.lesson.sourcePage ? ` (ص ${recalledArchiveBundle.lesson.sourcePage})` : ''}
                 </div>
                 <h3 className="font-black text-base text-slate-900 mt-0.5">
-                  {recalled1amBundle.lesson.ta3alom} — {recalled1amBundle.activity.title}
+                  {recalledArchiveBundle.lesson.ta3alom} — {recalledArchiveBundle.activity.title}
                 </h3>
+                {recalledArchiveBundle.lesson.level !== '1am' && (
+                  <p className="mt-1 text-[10.5px] leading-relaxed text-slate-500 font-medium">
+                    محتوى مستخرج من قاعدة المذكرات الرسمية المدخلة في المنصة، وليس نقلاً حرفياً من ملف PDF.
+                  </p>
+                )}
               </div>
               <button
                 type="button"
-                onClick={() => setRecalled1amBundle(null)}
+                onClick={() => setRecalledArchiveBundle(null)}
                 className="p-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 cursor-pointer"
               >
                 <X className="w-4 h-4" />
@@ -4279,18 +4284,18 @@ export const DailyLogbook: React.FC<DailyLogbookProps> = ({
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
               <div className="bg-blue-50/70 p-3 rounded-xl border border-blue-200 whitespace-pre-wrap">
                 <strong className="text-blue-950 block mb-1">تعليمات النشاط:</strong>
-                {recalled1amBundle.activity.instructions}
+                {recalledArchiveBundle.activity.instructions}
               </div>
               <div className="bg-emerald-50/70 p-3 rounded-xl border border-emerald-200 whitespace-pre-wrap">
                 <strong className="text-emerald-950 block mb-1">الإجابات والاستنتاجات:</strong>
-                {recalled1amBundle.activity.answersAndConclusions}
+                {recalledArchiveBundle.activity.answersAndConclusions}
               </div>
             </div>
 
-            {recalled1amBundle.experiments.length > 0 && (
+            {recalledArchiveBundle.experiments.length > 0 && (
               <div className="space-y-2 text-xs">
-                <strong className="text-indigo-950 block">التجارب المخبرية المرتبطة ({recalled1amBundle.experiments.length}):</strong>
-                {recalled1amBundle.experiments.map((exp) => (
+                <strong className="text-indigo-950 block">التجارب المخبرية المرتبطة ({recalledArchiveBundle.experiments.length}):</strong>
+                {recalledArchiveBundle.experiments.map((exp) => (
                   <div key={exp.id} className="p-2.5 rounded-xl bg-indigo-50/60 border border-indigo-200 space-y-1">
                     <div className="font-black text-indigo-900">{exp.title}</div>
                     <div><strong>الأدوات:</strong> {exp.tools.join('، ')}</div>
@@ -4301,11 +4306,11 @@ export const DailyLogbook: React.FC<DailyLogbookProps> = ({
               </div>
             )}
 
-            {recalled1amBundle.media.length > 0 && (
+            {recalledArchiveBundle.media.length > 0 && (
               <div>
-                <strong className="text-cyan-950 text-xs block mb-2">الوسائط الأصلية ({recalled1amBundle.media.length}):</strong>
+                <strong className="text-cyan-950 text-xs block mb-2">الوسائط الأصلية ({recalledArchiveBundle.media.length}):</strong>
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                  {recalled1amBundle.media.map((med) => (
+                  {recalledArchiveBundle.media.map((med) => (
                     <div key={med.id} className="border border-slate-200 rounded-xl p-1.5 bg-slate-50 text-center">
                       <img src={med.imageUrl} alt={med.title} className="w-full h-20 object-contain rounded" />
                       <div className="text-[10px] font-bold text-slate-700 mt-1 line-clamp-2">{med.title}</div>
@@ -4315,10 +4320,10 @@ export const DailyLogbook: React.FC<DailyLogbookProps> = ({
               </div>
             )}
 
-            {recalled1amBundle.evaluations[0] && (
+            {recalledArchiveBundle.evaluations[0] && (
               <div className="p-3 rounded-xl bg-rose-50/70 border border-rose-200 text-xs whitespace-pre-wrap">
                 <strong className="text-rose-950 block mb-1">تقويم المورد:</strong>
-                {recalled1amBundle.evaluations[0].prompt}
+                {recalledArchiveBundle.evaluations[0].prompt}
               </div>
             )}
           </div>

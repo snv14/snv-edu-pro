@@ -2,7 +2,8 @@ import type { Activity, DB_Table, LessonMemo } from '../types';
 import { getOfficialSourcesManifest } from './knowledgeOfficialSources';
 import { getOfficialPedagogicalSources } from './officialPedagogicalSources';
 
-export type SourceContentLevel = '2am' | '3am' | '4am';
+export type CurriculumSourceLevel = '1am' | '2am' | '3am' | '4am';
+export type SourceContentLevel = CurriculumSourceLevel;
 export type SourceContentKind = 'memos' | 'activities' | 'tables' | 'diagrams' | 'evaluations';
 export interface SourceContentRecord {
   id: string;
@@ -14,7 +15,8 @@ export interface SourceContentRecord {
   diagram?: { title?: string; svg?: string; imageUrl?: string; description?: string };
 }
 
-export const SOURCE_CONTENT_LEVEL_LABELS: Record<SourceContentLevel, string> = {
+export const SOURCE_CONTENT_LEVEL_LABELS: Record<CurriculumSourceLevel, string> = {
+  '1am': 'السنة الأولى متوسط',
   '2am': 'السنة الثانية متوسط',
   '3am': 'السنة الثالثة متوسط',
   '4am': 'السنة الرابعة متوسط',
@@ -85,11 +87,11 @@ export function filterSourceContent(records: SourceContentRecord[], kind: Source
 }
 
 /** النصوص المتاحة حرفياً فقط؛ ملفات PDF الإضافية لا تُقدَّم على أنها مفرغة. */
-export function getSourceContentDocuments(level: SourceContentLevel) {
+export function getSourceContentDocuments(level: CurriculumSourceLevel) {
   return getOfficialSourcesManifest().filter(entry => entry.level === level);
 }
 
-export function buildSourceContentExport(level: SourceContentLevel, lessons: LessonMemo[]) {
+export function buildSourceContentExport(level: CurriculumSourceLevel, lessons: LessonMemo[]) {
   return {
     format: 'snv-source-content', version: 1, level,
     provenance: 'محتوى منظم مشتق من قاعدة المذكرات، وليس نصاً حرفياً من PDF',
@@ -99,8 +101,9 @@ export function buildSourceContentExport(level: SourceContentLevel, lessons: Les
   };
 }
 
-export function getSourceContentLinks(level: SourceContentLevel) {
-  const ids: Record<SourceContentLevel, string[]> = {
+export function getSourceContentLinks(level: CurriculumSourceLevel) {
+  const ids: Record<CurriculumSourceLevel, string[]> = {
+    '1am': ['men-1am-teacher-plans-guide'],
     '2am': ['men-2am-teacher-plans-guide'],
     '3am': ['men-3am-teacher-guide', 'men-3am-learning-plan-2021-2022'],
     '4am': ['men-4am-teacher-plans-guide', 'men-4am-snv-book-adaptation'],
