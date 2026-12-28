@@ -22,6 +22,69 @@ import { generateDistributionDocx } from '../src/utils/docxExportDistribution';
 import { exportCorrectionMemoDataToDocx } from '../src/utils/correctionMemoExport';
 import { createDefaultCorrectionMemo } from '../src/services/correctionMemoModel';
 import type { LessonMemo, MemoConfig } from '../src/types';
+import { FALLBACK_1X1_PNG } from '../src/utils/exportDom';
+
+test('Memo Word export embeds activity and lesson images', async () => {
+  const originalImage = Object.getOwnPropertyDescriptor(globalThis, 'Image');
+  const originalDocument = Object.getOwnPropertyDescriptor(globalThis, 'document');
+  const urls: string[] = [];
+  class TestImage {
+    naturalWidth = 640;
+    naturalHeight = 480;
+    onload?: () => void;
+    set src(value: string) { urls.push(value); queueMicrotask(() => this.onload?.()); }
+  }
+  Object.defineProperty(globalThis, 'Image', { configurable: true, value: TestImage });
+  Object.defineProperty(globalThis, 'document', { configurable: true, value: {
+    createElement: () => ({
+      width: 0, height: 0,
+      getContext: () => ({ drawImage() {}, fillRect() {} }),
+      toDataURL: () => 'data:image/png;base64,' + Buffer.from(FALLBACK_1X1_PNG).toString('base64'),
+    }),
+  } });
+  try {
+    const lesson = makeSampleLesson();
+    lesson.anshita[0].diagrams = [{ imageUrl: '/assets/example.jpg' }];
+    lesson.diagrams = [{ svg: '<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20"/>' }];
+    const blob = await generateDocx(lesson, makeSampleConfig(), [true], false, {
+      allowFallback: true, fontLoader: async () => { throw new Error('offline'); },
+    });
+    const entries = extractZipEntries(Buffer.from(await blob.arrayBuffer()));
+    const xml = entries.get('word/document.xml')!.toString('utf8');
+    assert.ok(urls.includes('/assets/example.jpg'));
+    assert.ok((xml.match(/<w:drawing>/g) || []).length >= 2);
+    assert.ok([...entries.keys()].some(key => key.startsWith('word/media/')));
+  } finally {
+    if (originalImage) Object.defineProperty(globalThis, 'Image', originalImage);
+    else Reflect.deleteProperty(globalThis, 'Image');
+    if (originalDocument) Object.defineProperty(globalThis, 'document', originalDocument);
+    else Reflect.deleteProperty(globalThis, 'document');
+  }
+});
+
+test('Memo Word export retains activity experiments and illustration descriptions', async () => {
+  const lesson = makeSampleLesson();
+  lesson.anshita = [{
+    title: 'نشاط',
+    asila: 'سؤال',
+    ajwiba: 'جواب',
+    diagrams: [{ title: 'رسم', description: 'شرح الرسم' }],
+    experiments: [{
+      id: 'example', title: 'تجربة تعليمية', goal: 'هدف',
+      tools: ['أداة'], materials: ['مادة'], steps: ['خطوة'],
+      observation: 'ملاحظة', conclusion: 'استنتاج',
+    }],
+  }];
+  lesson.taqwimDiagrams = [{ title: 'رسم التقويم', description: 'شرح التقويم' }];
+  const blob = await generateDocx(lesson, makeSampleConfig(), [true], false, {
+    allowFallback: true, fontLoader: async () => { throw new Error('offline'); },
+  });
+  const xml = extractZipEntries(Buffer.from(await blob.arrayBuffer())).get('word/document.xml')!.toString('utf8');
+  for (const value of ['تجربة تعليمية', 'خطوة', 'استنتاج', 'شرح الرسم', 'شرح التقويم']) {
+    assert.ok(xml.includes(value), value);
+  }
+  assert.doesNotMatch(xml, /<w:cantSplit\s*\/>/);
+});
 
 const ALL_FONT_IDS: HandwritingFontId[] = [
   'playpen',

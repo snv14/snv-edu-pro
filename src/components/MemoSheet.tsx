@@ -6,6 +6,7 @@ import { HANDWRITING_FONTS, isHandwritingActiveFor } from '../services/handwriti
 import { sanitizeSvg } from '../utils/sanitizeHtml';
 import { resolveKafaaKhitamiya } from '../utils/memoKafaa';
 import { installMemoPrintStyle, warmMemoPrintStamp } from '../utils/memoPrintStyle';
+import { ArchiveImageDownload } from './ArchiveImageDownload';
 
 const PdfTableList = ({ tables }: { tables?: any[] }) => {
   if (!tables || tables.length === 0) return null;
@@ -68,11 +69,11 @@ const PdfDiagramList = ({ diagrams }: { diagrams?: any[] }) => {
               </div>
             )}
             {d.imageUrl && (
-              <img
-                src={d.imageUrl}
-                alt={title || 'سند علمي'}
-                className={`max-w-full object-contain mx-auto ${diagrams.length > 1 ? 'max-h-[150px]' : 'max-h-[260px]'}`}
-              />
+              <>
+                <img src={d.imageUrl} alt={title || 'سند علمي'}
+                  className={`max-w-full object-contain mx-auto ${diagrams.length > 1 ? 'max-h-[150px]' : 'max-h-[260px]'}`} />
+                <ArchiveImageDownload url={d.imageUrl} title={title || 'سند علمي'} page={d.sourcePage} />
+              </>
             )}
             {svg && (
               <div className="w-full flex justify-center overflow-x-auto" dangerouslySetInnerHTML={{ __html: sanitizeSvg(svg) }} />
@@ -189,6 +190,13 @@ export const MemoSheet: React.FC<MemoSheetProps> = ({
       : config.level === '2am'
       ? 'السنة الثانية متوسط'
       : 'السنة الأولى متوسط';
+
+  const diagramIdentity = (d: any) => d.imageUrl || d.svg || d.diagram_svg || d.title || d.diagram_title;
+  const activityDiagramKeys = new Set(lesson.anshita.flatMap(a => a.diagrams || []).map(diagramIdentity));
+  const lessonDiagrams = (lesson.diagrams?.length ? lesson.diagrams : lesson.diagramSvg
+    ? [{ title: lesson.diagramTitle, svg: lesson.diagramSvg, description: lesson.diagramDescription }]
+    : typeof lesson.diagram === 'object' && lesson.diagram ? [lesson.diagram] : [])
+    .filter(d => !activityDiagramKeys.has(diagramIdentity(d)));
 
   const handlePlainTextPaste = (e: React.ClipboardEvent<HTMLElement>) => {
     const target = e.target as HTMLElement | null;
@@ -593,6 +601,9 @@ export const MemoSheet: React.FC<MemoSheetProps> = ({
       <p className="mt-3 text-[11.5px] leading-relaxed font-semibold">
         <span className="underline">ملاحظة =</span> الأربعين دقيقة المتبقية تخصص للنشاطات إذا كان نشاط طويل تخصص له كل الوقت أو إذا كان بسيط فتنجز عدة أنشطة في الحصة مع احترام الحجم الساعي المخصص لكل وضعية تعلمية من المنهاج والمخططات السنوية.
       </p>
+
+      <PdfDiagramList diagrams={lessonDiagrams} />
+      <PdfTableList tables={lesson.supplementaryTables} />
 
       {/* توقيع الأستاذ والمفتش (تُعبّأ آلياً من الإعدادات) */}
       <div className="mt-4 pt-2 border-t border-black grid grid-cols-2 gap-6 text-[11.5px] break-inside-avoid">

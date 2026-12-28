@@ -67,6 +67,8 @@ export interface LessonMemo {
   irsaeTables?: DB_Table[];
   wadiyaTables?: DB_Table[];
   taqwimTables?: DB_Table[];
+  /** Tables linked to this memo from worksheets and appendices. */
+  supplementaryTables?: DB_Table[];
   taqwimDiagrams?: { title?: string; svg?: string; imageUrl?: string; sourcePage?: number; description?: string }[];
   taqwim?: string;
   memoNumber?: string;
