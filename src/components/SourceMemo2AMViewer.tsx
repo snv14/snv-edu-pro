@@ -46,7 +46,7 @@ import {
   search2AMArchive,
 } from '../data/archive2am';
 import { sanitizeSvg } from '../utils/sanitizeHtml';
-import { getArchiveImageFileName } from '../utils/archiveImageDownload';
+import { getArchiveImageFileName, handleArchiveImageDownload } from '../utils/archiveImageDownload';
 
 type ArchiveTab =
   | 'memos'
@@ -796,7 +796,7 @@ export const SourceMemo2AMViewer: React.FC<Props> = ({
                                           <a
                                             href={dImg}
                                             download={getArchiveImageFileName(dTitle, dImg, diag.sourcePage)}
-                                            onClick={(e) => e.stopPropagation()}
+                                            onClick={handleArchiveImageDownload}
                                             title={`تحميل ${dTitle}`}
                                             aria-label={`تحميل ${dTitle}`}
                                             className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-teal-100 hover:bg-teal-700 text-teal-900 hover:text-white border border-teal-200 text-[10px] font-black transition"
@@ -966,7 +966,7 @@ export const SourceMemo2AMViewer: React.FC<Props> = ({
                                       <a
                                         href={diag.imageUrl}
                                         download={getArchiveImageFileName(dTitle, diag.imageUrl, diag.sourcePage)}
-                                        onClick={(e) => e.stopPropagation()}
+                                        onClick={handleArchiveImageDownload}
                                         title={`تحميل ${dTitle}`}
                                         aria-label={`تحميل ${dTitle}`}
                                         className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-rose-100 hover:bg-rose-700 text-rose-900 hover:text-white border border-rose-200 text-[10px] font-black transition"
@@ -1022,7 +1022,7 @@ export const SourceMemo2AMViewer: React.FC<Props> = ({
                                   <a
                                     href={med.imageUrl}
                                     download={getArchiveImageFileName(med.title, med.imageUrl, med.sourcePage)}
-                                    onClick={(e) => e.stopPropagation()}
+                                    onClick={handleArchiveImageDownload}
                                     title={`تحميل ${med.title}`}
                                     aria-label={`تحميل ${med.title}`}
                                     className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-teal-50 hover:bg-teal-700 text-teal-800 hover:text-white border border-teal-200 text-[10px] font-black transition"
@@ -1242,7 +1242,7 @@ export const SourceMemo2AMViewer: React.FC<Props> = ({
                             <a
                               href={med.imageUrl}
                               download={getArchiveImageFileName(med.title, med.imageUrl, med.sourcePage)}
-                              onClick={(e) => e.stopPropagation()}
+                              onClick={handleArchiveImageDownload}
                               title={`تحميل ${med.title}`}
                               aria-label={`تحميل ${med.title}`}
                               className="mt-auto inline-flex items-center justify-center gap-1 px-2 py-1 rounded-lg bg-teal-50 hover:bg-teal-700 text-teal-800 hover:text-white border border-teal-200 text-[10px] font-black transition"
@@ -1315,7 +1315,7 @@ export const SourceMemo2AMViewer: React.FC<Props> = ({
                   <a
                     href={med.imageUrl}
                     download={getArchiveImageFileName(med.title, med.imageUrl, med.sourcePage)}
-                    onClick={(e) => e.stopPropagation()}
+                    onClick={handleArchiveImageDownload}
                     title={`تحميل ${med.title}`}
                     aria-label={`تحميل ${med.title}`}
                     className="mt-auto inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-xl bg-teal-50 hover:bg-teal-700 text-teal-800 hover:text-white border border-teal-200 text-[11px] font-black transition"
@@ -1504,7 +1504,7 @@ export const SourceMemo2AMViewer: React.FC<Props> = ({
                           <a
                             href={med.imageUrl}
                             download={getArchiveImageFileName(med.title, med.imageUrl, med.sourcePage)}
-                            onClick={(e) => e.stopPropagation()}
+                            onClick={handleArchiveImageDownload}
                             title={`تحميل ${med.title}`}
                             aria-label={`تحميل ${med.title}`}
                             className="mt-auto inline-flex items-center justify-center gap-1 px-2 py-1 rounded-lg bg-teal-50 hover:bg-teal-700 text-teal-800 hover:text-white border border-teal-200 text-[10px] font-black transition"
@@ -1580,7 +1580,7 @@ export const SourceMemo2AMViewer: React.FC<Props> = ({
                 </div>
                 <div className="flex items-center gap-2 shrink-0">
                   {previewLightbox.imageUrl && (
-                    <a
+                    <a onClick={handleArchiveImageDownload}
                       href={previewLightbox.imageUrl}
                       download={getArchiveImageFileName(
                         previewLightbox.title,
@@ -1684,7 +1684,7 @@ export const SourceMemo2AMViewer: React.FC<Props> = ({
                         <a
                           href={m.imageUrl}
                           download={getArchiveImageFileName(m.title, m.imageUrl, m.sourcePage)}
-                          onClick={(e) => e.stopPropagation()}
+                          onClick={handleArchiveImageDownload}
                           title={`تحميل ${m.title}`}
                           aria-label={`تحميل ${m.title}`}
                           className="mt-auto inline-flex items-center justify-center gap-1 px-2 py-1 rounded-lg bg-teal-50 hover:bg-teal-700 text-teal-800 hover:text-white border border-teal-200 text-[10px] font-black transition"
