@@ -611,6 +611,7 @@ export const generateDocx = async (
         }),
         createParagraph("ملاحظة = الأربعين دقيقة المتبقية تخصص للنشاطات إذا كان نشاط طويل تخصص له كل الوقت أو إذا كان بسيط فتنجز عدة أنشطة في الحصة مع احترام الحجم الساعي المخصص لكل وضعية تعلمية من المنهاج والمخططات السنوية.", true, "000000", 19, AlignmentType.RIGHT, hwOpts),
         ...diagramParagraphs,
+        ...renderTables(lesson.supplementaryTables, hwOpts),
         new Table({
           visuallyRightToLeft: true,
           width: { size: 100, type: WidthType.PERCENTAGE },
