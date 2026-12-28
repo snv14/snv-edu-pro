@@ -118,6 +118,83 @@ interface DocxParaOpts {
 
 const stripHash = (hex: string) => hex.replace(/^#/, '').toUpperCase();
 
+// Preserve the source aspect ratio and never silently substitute a transparent
+// pixel for a missing lesson illustration.
+async function diagramImage(source: string, svg: boolean): Promise<Paragraph> {
+  let objectUrl: string | undefined;
+  try {
+    if (typeof document === 'undefined' || typeof Image === 'undefined') throw new Error('No image renderer');
+    const url = svg
+      ? (objectUrl = URL.createObjectURL(new Blob([source], { type: 'image/svg+xml;charset=utf-8' })))
+      : source;
+    const image = new Image();
+    if (!url.startsWith('data:') && !url.startsWith('blob:')) image.crossOrigin = 'anonymous';
+    await new Promise<void>((resolve, reject) => {
+      const timeout = setTimeout(() => reject(new Error('Image timeout')), 10000);
+      image.onload = () => { clearTimeout(timeout); resolve(); };
+      image.onerror = () => { clearTimeout(timeout); reject(new Error('Image load failed')); };
+      image.src = url;
+    });
+    if (!image.naturalWidth || !image.naturalHeight) throw new Error('Empty image');
+    const canvas = document.createElement('canvas');
+    canvas.width = image.naturalWidth;
+    canvas.height = image.naturalHeight;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) throw new Error('No canvas');
+    ctx.drawImage(image, 0, 0);
+    const data = base64ToUint8Array(canvas.toDataURL('image/png').split(',')[1]);
+    const scale = Math.min(400 / canvas.width, 260 / canvas.height, 1);
+    return new Paragraph({
+      alignment: AlignmentType.CENTER,
+      children: [new ImageRun({
+        type: 'png', data,
+        transformation: { width: Math.max(1, Math.round(canvas.width * scale)), height: Math.max(1, Math.round(canvas.height * scale)) },
+      })],
+    });
+  } catch (error) {
+    console.warn('Unable to export lesson illustration', error);
+    return createParagraph('تعذر إدراج الصورة في ملف Word', false, '666666', 18, AlignmentType.CENTER);
+  } finally {
+    if (objectUrl) URL.revokeObjectURL(objectUrl);
+  }
+}
+
+type ExportDiagram = { title?: string; svg?: string; imageUrl?: string; description?: string; diagram_title?: string; diagram_svg?: string; diagram_description?: string };
+
+async function renderDiagrams(diagrams: ExportDiagram[] | undefined, opts: DocxParaOpts): Promise<Paragraph[]> {
+  const result: Paragraph[] = [];
+  for (const d of diagrams || []) {
+    const title = d.title || d.diagram_title;
+    const svg = d.svg || d.diagram_svg;
+    const description = d.description || d.diagram_description;
+    if (title) result.push(createParagraph(title, true, '000000', 20, AlignmentType.CENTER, opts));
+    if (d.imageUrl) result.push(await diagramImage(d.imageUrl, false));
+    else if (svg) result.push(await diagramImage(svg, true));
+    if (description) result.push(createParagraph(description, false, '333333', 20, AlignmentType.RIGHT, opts));
+  }
+  return result;
+}
+
+function renderExperiments(experiments: Activity['experiments'], opts: DocxParaOpts): Paragraph[] {
+  const paragraphs: Paragraph[] = [];
+  const add = (text: string, bold = false) =>
+    paragraphs.push(createParagraph(text, bold, '000000', 20, AlignmentType.RIGHT, opts));
+  for (const exp of experiments || []) {
+    add(`تجربة: ${exp.title}`, true);
+    if (exp.sourcePage) add(`ص ${exp.sourcePage}`);
+    if (exp.goal) add(`الهدف: ${exp.goal}`);
+    if (exp.tools?.length) add(`الأدوات: ${exp.tools.join('، ')}`);
+    if (exp.materials?.length) add(`المواد: ${exp.materials.join('، ')}`);
+    if (exp.steps?.length) {
+      add('الخطوات:', true);
+      exp.steps.forEach((step, i) => add(`${i + 1}. ${step}`));
+    }
+    if (exp.observation) add(`الملاحظة: ${exp.observation}`);
+    if (exp.conclusion) add(`الاستنتاج: ${exp.conclusion}`);
+  }
+  return paragraphs;
+}
+
 const createParagraph = (
   text?: any,
   bold = false,
@@ -207,14 +284,14 @@ const renderTables = (tables?: { headers: string[], rows: string[][] }[], opts: 
     rows: [
       new TableRow({
         tableHeader: true,
-        cantSplit: true,
+        cantSplit: false,
         children: tbl.headers.map(h => new TableCell({
           shading: { fill: "f3f4f6", type: ShadingType.CLEAR, color: "auto" },
           children: [createParagraph(h, true, opts.hwActive && opts.hwStyle ? stripHash(opts.hwStyle.palette.titleBlue) : "000000", 20, AlignmentType.CENTER, opts)]
         }))
       }),
       ...tbl.rows.map(row => new TableRow({
-        cantSplit: true,
+        cantSplit: false,
         children: row.map(cell => new TableCell({
           children: [createParagraph(cell, false, "333333", 20, AlignmentType.CENTER, { ...opts, semantic: true })]
         }))
@@ -280,37 +357,20 @@ export const generateDocx = async (
     transformation: { width: 72, height: 72 }
   });
 
-  const diagramParagraphs = lesson.diagrams && lesson.diagrams.length > 0
-    ? (await Promise.all(
-        lesson.diagrams.map(async (diagram) => [
-          ...(diagram.title ? [createParagraph(diagram.title, true, blueHex, 22, AlignmentType.CENTER, hwOpts)] : []),
-          new Paragraph({
-            alignment: AlignmentType.CENTER,
-            children: [new ImageRun({
-              type: "png",
-              data: await svgToPngData(diagram.svg || "", 860, 590),
-              transformation: { width: 430, height: 295 }
-            })]
-          }),
-          ...(diagram.description ? [createParagraph(diagram.description, false, "333333", 20, AlignmentType.RIGHT, { ...hwOpts, semantic: true })] : []),
-          new Paragraph({ text: "", spacing: { after: 300 } })
-        ])
-      )).flat()
-    : lesson.diagramSvg
-      ? [
-          createParagraph(lesson.diagramTitle || "المخطط", true, blueHex, 22, AlignmentType.CENTER, hwOpts),
-          new Paragraph({
-            alignment: AlignmentType.CENTER,
-            children: [new ImageRun({
-              type: "png",
-              data: await svgToPngData(lesson.diagramSvg, 860, 590),
-              transformation: { width: 430, height: 295 }
-            })]
-          }),
-          ...(lesson.diagramDescription ? [createParagraph(lesson.diagramDescription, false, "333333", 20, AlignmentType.RIGHT, { ...hwOpts, semantic: true })] : []),
-          new Paragraph({ text: "", spacing: { after: 300 } })
-        ]
-      : [];
+  const diagramParagraphs = await renderDiagrams(
+    lesson.diagrams?.length ? lesson.diagrams : lesson.diagramSvg
+      ? [{ title: lesson.diagramTitle || 'المخطط', svg: lesson.diagramSvg, description: lesson.diagramDescription }]
+      : typeof lesson.diagram === 'object' && lesson.diagram ? [lesson.diagram] : [],
+    hwOpts,
+  );
+  const activityMedia = new Map<Activity, Paragraph[]>();
+  for (const activity of lesson.anshita || []) {
+    activityMedia.set(activity, [
+      ...await renderDiagrams(activity.diagrams, hwOpts),
+      ...renderExperiments(activity.experiments, hwOpts),
+    ]);
+  }
+  const assessmentDiagrams = await renderDiagrams(lesson.taqwimDiagrams, hwOpts);
 
   const blackBorder = { style: BorderStyle.SINGLE, size: 6, color: "000000" };
   const pdfBorders = {
@@ -331,6 +391,7 @@ export const generateDocx = async (
       children,
     });
 
+  const mediaFor = (activity?: Activity) => activity ? activityMedia.get(activity) || [] : [];
   const visibleActivities = (lesson.anshita || []).filter((_, i) => activeActivities[i] !== false);
   const firstAct = visibleActivities[0];
   const restActs = visibleActivities.slice(1);
@@ -338,7 +399,7 @@ export const generateDocx = async (
   const flowRows: TableRow[] = [
     new TableRow({
       tableHeader: true,
-      cantSplit: true,
+      cantSplit: false,
       children: [
         pdfCell([createParagraph("المراحل", true, "000000", 20, AlignmentType.CENTER, hwOpts)], { widthPct: 18 }),
         pdfCell([createParagraph("نشاط الأستاذ", true, "000000", 20, AlignmentType.CENTER, hwOpts)], { widthPct: 35 }),
@@ -347,7 +408,7 @@ export const generateDocx = async (
       ],
     }),
     new TableRow({
-      cantSplit: true,
+      cantSplit: false,
       children: [
         pdfCell([createParagraph("وضعية الانطلاق", true, "000000", 20, AlignmentType.CENTER, hwOpts)]),
         pdfCell([createParagraph(lesson.wadiya || "", false, "000000", 20, AlignmentType.RIGHT, hwOpts)]),
@@ -355,11 +416,11 @@ export const generateDocx = async (
           createParagraph(lesson.mutaalimNashat?.inilitaq || "يقرأها مرتين وتناقش مناقشة بسيطة للوصول الى المشكل", false, "000000", 20, AlignmentType.RIGHT, hwOpts),
           ...renderTables(lesson.wadiyaTables, hwOpts),
         ]),
-        pdfCell([createParagraph("10 دقائق", true, "000000", 20, AlignmentType.CENTER, hwOpts)], { rowSpan: 2 }),
+        pdfCell([createParagraph("10 دقائق", true, "000000", 20, AlignmentType.CENTER, hwOpts)], {}),
       ],
     }),
     new TableRow({
-      cantSplit: true,
+      cantSplit: false,
       children: [
         pdfCell([
           createParagraph("المشكل", true, "000000", 20, AlignmentType.CENTER, hwOpts),
@@ -373,10 +434,11 @@ export const generateDocx = async (
           createParagraph("المشكل= يسجل المشكل المطلوب (من طرف التلميذ)", false, "000000", 20, AlignmentType.RIGHT, hwOpts),
           createParagraph(`الفرضيات= ${lesson.faradiyat || "يصيغها التلميذ ويسجلها على السبورة بعضها لا تتعدى الأربعة"}`, false, "000000", 20, AlignmentType.RIGHT, hwOpts),
         ]),
+        pdfCell([createParagraph("", false, "000000", 20, AlignmentType.CENTER, hwOpts)]),
       ],
     }),
     new TableRow({
-      cantSplit: true,
+      cantSplit: false,
       children: [
         pdfCell([
           createParagraph("النشاط الأول= يسجل", true, "000000", 20, AlignmentType.CENTER, hwOpts),
@@ -389,13 +451,14 @@ export const generateDocx = async (
         pdfCell([
           createParagraph(firstAct?.ajwiba || "", false, "000000", 20, AlignmentType.RIGHT, hwOpts),
           ...renderTables(firstAct?.tables, hwOpts),
+          ...mediaFor(firstAct),
         ]),
         pdfCell([createParagraph(firstAct?.zaman || "", false, "000000", 20, AlignmentType.CENTER, hwOpts)]),
       ],
     }),
     ...(restActs.length > 0
       ? restActs.map((act, idx) => new TableRow({
-          cantSplit: true,
+          cantSplit: false,
           children: [
             pdfCell([createParagraph(idx === 0 ? "النشاط الثاني=" : `النشاط ${idx + 2}=`, true, "000000", 20, AlignmentType.CENTER, hwOpts)]),
             pdfCell([
@@ -405,12 +468,13 @@ export const generateDocx = async (
             pdfCell([
               createParagraph(act.ajwiba || "", false, "000000", 20, AlignmentType.RIGHT, hwOpts),
               ...renderTables(act.tables, hwOpts),
+              ...mediaFor(act),
             ]),
             pdfCell([createParagraph(act.zaman || "", false, "000000", 20, AlignmentType.CENTER, hwOpts)]),
           ],
         }))
       : [new TableRow({
-          cantSplit: true,
+          cantSplit: false,
           children: [
             pdfCell([createParagraph("النشاط الثاني=", true, "000000", 20, AlignmentType.CENTER, hwOpts)]),
             pdfCell([createParagraph("نفس المراحل في بقية الأنشطة", false, "000000", 20, AlignmentType.RIGHT, hwOpts)]),
@@ -419,7 +483,7 @@ export const generateDocx = async (
           ],
         })]),
     new TableRow({
-      cantSplit: true,
+      cantSplit: false,
       children: [
         pdfCell([createParagraph("إرساء الموارد المعرفية", true, "000000", 20, AlignmentType.CENTER, hwOpts)]),
         pdfCell([createParagraph(lesson.ustadhNashat?.irsae || "إرساء الموارد المعرفية= تسجل بالتدريج من خلال تعليمات واضحة ومباشرة لأنها تقيس الاستنتاجات المتوصل إليها من الأنشطة (كتابة التعليمات)", false, "000000", 20, AlignmentType.RIGHT, hwOpts)]),
@@ -431,13 +495,14 @@ export const generateDocx = async (
       ],
     }),
     new TableRow({
-      cantSplit: true,
+      cantSplit: false,
       children: [
         pdfCell([createParagraph("التقويم", true, "000000", 20, AlignmentType.CENTER, hwOpts)]),
         pdfCell([createParagraph(lesson.ustadhNashat?.taqwim || "التقويم= يكون بسيط يقيس أهم ما تعلمه التلميذ خلال هذه الوضعية التعلمية", false, "000000", 20, AlignmentType.RIGHT, hwOpts)]),
         pdfCell([
           createParagraph(lesson.taqwim || "التقويم يحل على كراس البحث ويصحح قبل مغادرة القسم", false, "000000", 20, AlignmentType.RIGHT, hwOpts),
           ...renderTables(lesson.taqwimTables, hwOpts),
+          ...assessmentDiagrams,
         ]),
         pdfCell([createParagraph("5 دقائق", true, "000000", 20, AlignmentType.CENTER, hwOpts)]),
       ],
@@ -471,7 +536,7 @@ export const generateDocx = async (
           ],
         }),
       },
-      properties: { page: { margin: { top: 560, bottom: 560, right: 560, left: 560 } } },
+      properties: { page: { margin: { top: 560, bottom: 1200, right: 560, left: 560 } } },
       children: [
         new Table({
           visuallyRightToLeft: true,
@@ -479,7 +544,7 @@ export const generateDocx = async (
           borders: pdfBorders,
           rows: [
             new TableRow({
-              cantSplit: true,
+              cantSplit: false,
               children: [
                 pdfCell([createParagraph(`الأستاذ: ${config.teacherName || ""}`, true, "000000", 20, AlignmentType.RIGHT, hwOpts)], { widthPct: 28 }),
                 pdfCell([createParagraph(`المستوى: ${levelLabel}`, true, "000000", 20, AlignmentType.RIGHT, hwOpts)], { widthPct: 26 }),
@@ -488,32 +553,32 @@ export const generateDocx = async (
               ],
             }),
             new TableRow({
-              cantSplit: true,
+              cantSplit: false,
               children: [
                 pdfCell([createParagraph(`الميدان: ${lesson.midan || ""}`, true, "000000", 20, AlignmentType.RIGHT, hwOpts)], { columnSpan: 2 }),
                 pdfCell([createParagraph(`الكفاءة الختامية: ${resolveKafaaKhitamiya(lesson, config.level)}`, false, "000000", 20, AlignmentType.RIGHT, hwOpts)], { columnSpan: 2 }),
               ],
             }),
             new TableRow({
-              cantSplit: true,
+              cantSplit: false,
               children: [
                 pdfCell([createParagraph(`المقطع التعلمي: ${lesson.maqta || ""}`, true, "000000", 20, AlignmentType.RIGHT, hwOpts)], { columnSpan: 2 }),
                 pdfCell([createParagraph(`مدرج الكفاءة: ${(lesson as any).modarajKafaa || ""}`, false, "000000", 20, AlignmentType.RIGHT, hwOpts)], { columnSpan: 2 }),
               ],
             }),
             new TableRow({
-              cantSplit: true,
+              cantSplit: false,
               children: [
                 pdfCell([createParagraph(`وضعية تعلم مورد1: ${lesson.ta3alom || lesson.mawrid || ""}`, true, "000000", 20, AlignmentType.RIGHT, hwOpts)], { columnSpan: 2 }),
                 pdfCell([createParagraph(`مركبات الكفاءة: ${lesson.markaba || ""}`, false, "000000", 20, AlignmentType.RIGHT, hwOpts)], { columnSpan: 2 }),
               ],
             }),
             new TableRow({
-              cantSplit: true,
+              cantSplit: false,
               children: [pdfCell([createParagraph("أهداف التعلم:", true, "000000", 20, AlignmentType.RIGHT, hwOpts)], { columnSpan: 4 })],
             }),
             new TableRow({
-              cantSplit: true,
+              cantSplit: false,
               children: [
                 pdfCell([createParagraph(`معرفية: ${(lesson as any).ahdafMaarifiya || lesson.marifa || ""}`, false, "000000", 20, AlignmentType.RIGHT, hwOpts)]),
                 pdfCell([createParagraph(`منهجية: ${(lesson as any).ahdafManhajiya || lesson.manhaji || ""}`, false, "000000", 20, AlignmentType.RIGHT, hwOpts)]),
@@ -521,15 +586,15 @@ export const generateDocx = async (
               ],
             }),
             new TableRow({
-              cantSplit: true,
+              cantSplit: false,
               children: [pdfCell([createParagraph(`معايير: ${lesson.ma3ayirTaqwim || ""}`, false, "000000", 20, AlignmentType.RIGHT, hwOpts)], { columnSpan: 4 })],
             }),
             new TableRow({
-              cantSplit: true,
+              cantSplit: false,
               children: [pdfCell([createParagraph(`مؤشرات التقويم: ${(lesson as any).moashiratTaqwim || ""}`, false, "000000", 20, AlignmentType.RIGHT, hwOpts)], { columnSpan: 4 })],
             }),
             new TableRow({
-              cantSplit: true,
+              cantSplit: false,
               children: [
                 pdfCell([createParagraph(`المصطلحات: ${lesson.mostalahat || ""}`, false, "000000", 20, AlignmentType.RIGHT, hwOpts)], { columnSpan: 2 }),
                 pdfCell([createParagraph(`الوسائل التعليمية: ${lesson.wasail || ""}`, false, "000000", 20, AlignmentType.RIGHT, hwOpts)], { columnSpan: 2 }),
@@ -540,6 +605,7 @@ export const generateDocx = async (
         new Table({
           visuallyRightToLeft: true,
           width: { size: 100, type: WidthType.PERCENTAGE },
+          columnWidths: [2002, 3892, 4114, 1112],
           borders: pdfBorders,
           rows: flowRows,
         }),
@@ -557,7 +623,7 @@ export const generateDocx = async (
           },
           rows: [
             new TableRow({
-              cantSplit: true,
+              cantSplit: false,
               children: [
                 new TableCell({
                   width: { size: 50, type: WidthType.PERCENTAGE },
