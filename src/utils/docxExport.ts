@@ -445,7 +445,7 @@ export const generateDocx = async (
           createParagraph("مرحلة البحث والتقصي", true, "000000", 20, AlignmentType.CENTER, hwOpts),
         ]),
         pdfCell([
-          createParagraph(firstAct?.title || "النشاط الأول=", true, "000000", 20, AlignmentType.RIGHT, hwOpts),
+          createParagraph(firstAct?.title || "النشاط الأول=", true, "000000", 22, AlignmentType.RIGHT, hwOpts),
           createParagraph(firstAct?.asila || "", false, "000000", 20, AlignmentType.RIGHT, hwOpts),
         ]),
         pdfCell([
