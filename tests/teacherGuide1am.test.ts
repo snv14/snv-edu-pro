@@ -75,6 +75,6 @@ test('App uses the dedicated 1AM guide while preserving all other year sections'
   const app = readFileSync('src/App.tsx', 'utf8');
   assert.ok(app.includes('<SourceGuide1AMViewer lessons={curriculumLessons} onOpenMemoUnit='));
   for (const year of [2, 3, 4]) assert.ok(app.includes(`<SourceGuide${year}AMViewer`));
-  assert.ok(app.includes('<SourceMemoArchiveViewer'));
+  assert.ok(app.includes('<SourceMemo1AMViewer'));
   assert.ok(app.includes('<YearPlansViewer key={selectedLevel} level={selectedLevel}'));
 });

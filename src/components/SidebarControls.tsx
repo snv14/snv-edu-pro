@@ -2,7 +2,12 @@ import React, { useMemo, useState } from 'react';
 import { GraduationCap, Layers, Columns, BookmarkCheck, Copy, Check, FolderOpen, FlaskConical, Image as ImageIcon, ExternalLink } from 'lucide-react';
 import { LessonMemo, MemoConfig } from '../types';
 import { LEVELS, MAQATI_BY_LEVEL } from '../data/memos/lessonsData';
-import { getLessonArchiveResources } from '../data/levelArchives';
+import {
+  getExperimentsForLesson,
+  getMediaForLesson,
+  getTablesForLesson,
+  getWorksheetsForLesson,
+} from '../data/archive1am';
 
 interface SidebarControlsProps {
   selectedLevel: '1am' | '2am' | '3am' | '4am';
@@ -26,7 +31,7 @@ interface SidebarControlsProps {
   ta3alomList: string[];
   showToast: (msg: string) => void;
   maqatiList?: string[];
-  onOpenSourceArchive?: () => void;
+  onOpen1amArchive?: () => void;
 }
 
 export const SidebarControls: React.FC<SidebarControlsProps> = ({
@@ -50,21 +55,21 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
   ta3alomList,
   showToast,
   maqatiList: providedMaqatiList,
-  onOpenSourceArchive,
+  onOpen1amArchive,
 }) => {
   const [copiedIrsae, setCopiedIrsae] = useState(false);
   const [previewImg, setPreviewImg] = useState<{ title: string; url: string } | null>(null);
 
-  const archiveResources = useMemo(() => {
-    if (!currentLesson) return null;
-    return getLessonArchiveResources(selectedLevel, currentLesson);
+  const archive1amResources = useMemo(() => {
+    if (selectedLevel !== '1am' || !currentLesson?.sourceLearningUnitId) return null;
+    const id = currentLesson.sourceLearningUnitId;
+    return {
+      media: getMediaForLesson(id),
+      experiments: getExperimentsForLesson(id),
+      tables: getTablesForLesson(id),
+      worksheets: getWorksheetsForLesson(id),
+    };
   }, [selectedLevel, currentLesson]);
-  const archiveResourceCount = archiveResources
-    ? archiveResources.experiments.length +
-      archiveResources.media.length +
-      archiveResources.tables.length +
-      archiveResources.worksheets.length
-    : 0;
 
   const handleCopyIrsae = () => {
     if (!currentLesson?.irsae) return;
@@ -357,21 +362,18 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
         )}
 
 
-        {/* 8- استدعاء موارد الأرشيف (كل السنوات) */}
-        {currentLesson && archiveResources && (
+        {/* 8- استدعاء موارد الأرشيف (1م فقط) */}
+        {selectedLevel === '1am' && archive1amResources && (
           <div className="border-t border-gray-200 pt-4">
             <div className="flex items-center justify-between mb-2">
               <span className="text-[12.5px] font-black text-emerald-900 flex items-center gap-1.5">
                 <FolderOpen className="w-4 h-4 text-emerald-700" />
-                <span>
-                  موارد المذكرة #{currentLesson?.memoNumber}
-                  {currentLesson?.sourcePage ? ` (ص ${currentLesson.sourcePage})` : ''}
-                </span>
+                <span>موارد المذكرة #{currentLesson?.memoNumber} (ص {currentLesson?.sourcePage})</span>
               </span>
-              {onOpenSourceArchive && (
+              {onOpen1amArchive && (
                 <button
                   type="button"
-                  onClick={onOpenSourceArchive}
+                  onClick={onOpen1amArchive}
                   className="inline-flex items-center gap-1 text-[10.5px] font-black px-2 py-1 rounded bg-emerald-50 text-emerald-800 border border-emerald-200 hover:bg-emerald-100 transition cursor-pointer"
                 >
                   <span>الأرشيف</span>
@@ -380,37 +382,29 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
               )}
             </div>
 
-            {archiveResourceCount === 0 && (
-              <p className="mb-2 rounded-xl border border-emerald-200 bg-emerald-50/60 px-2.5 py-2 text-[10.5px] leading-relaxed text-emerald-950 font-medium">
-                {selectedLevel === '1am'
-                  ? 'لا تتوفر موارد أرشيف مطابقة لهذه المذكرة.'
-                  : 'لا توجد موارد أرشيف مستخرجة من PDF لهذه المذكرة؛ الأنشطة والتقويم والمخططات متاحة داخل المحتوى المصدري.'}
-              </p>
-            )}
-            {archiveResourceCount > 0 && (
             <div className="p-2.5 rounded-xl bg-emerald-50/50 border border-emerald-200 space-y-2 text-[11px]">
               <div className="flex flex-wrap gap-1.5 font-bold">
                 <span className="px-2 py-0.5 rounded bg-white border border-indigo-200 text-indigo-800 inline-flex items-center gap-1">
                   <FlaskConical className="w-3.5 h-3.5" />
-                  {archiveResources.experiments.length} تجربة
+                  {archive1amResources.experiments.length} تجربة
                 </span>
                 <span className="px-2 py-0.5 rounded bg-white border border-cyan-200 text-cyan-800 inline-flex items-center gap-1">
                   <ImageIcon className="w-3.5 h-3.5" />
-                  {archiveResources.media.length} صور
+                  {archive1amResources.media.length} صور
                 </span>
                 <span className="px-2 py-0.5 rounded bg-white border border-amber-200 text-amber-800">
-                  {archiveResources.tables.length} جداول
+                  {archive1amResources.tables.length} جداول
                 </span>
-                {archiveResources.worksheets.length > 0 && (
+                {archive1amResources.worksheets.length > 0 && (
                   <span className="px-2 py-0.5 rounded bg-white border border-sky-200 text-sky-800">
-                    {archiveResources.worksheets.length} أوراق عمل
+                    {archive1amResources.worksheets.length} أوراق عمل
                   </span>
                 )}
               </div>
 
-              {archiveResources.media.length > 0 && (
+              {archive1amResources.media.length > 0 && (
                 <div className="grid grid-cols-3 gap-1.5 pt-1">
-                  {archiveResources.media.slice(0, 6).map((med) => (
+                  {archive1amResources.media.slice(0, 6).map((med) => (
                     <button
                       key={med.id}
                       type="button"
@@ -429,7 +423,6 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
                 </div>
               )}
             </div>
-            )}
           </div>
         )}
 

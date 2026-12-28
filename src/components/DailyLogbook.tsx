@@ -18,7 +18,6 @@ import {
   RotateCcw,
   Sparkles,
   Sun,
-  CalendarCheck,
   Table as TableIcon,
   X,
   ZoomIn,
@@ -64,7 +63,7 @@ import { useHandwritingStyle } from '../hooks/useHandwritingStyle';
 import { getEffectiveExportFontFamily, isHandwritingActiveFor } from '../services/handwritingStyle';
 import { SelectionPenStrip } from './HandwrittenText';
 import { HandwritingStylePanel } from './HandwritingStylePanel';
-import { recallArchiveForLevel, LOGBOOK_LEVEL_CODES, ARCHIVE_LEVEL_LABELS } from '../data/levelArchives';
+import { recallActivityBundle } from '../data/archive1am';
 import type { ActivityRecallBundle } from '../data/memos/archiveSchema';
 import { ActionMenu, PageTemplateSwitcher } from './ActionMenu';
 import { FlagRibbon } from './FlagRibbon';
@@ -78,6 +77,7 @@ import {
   allEvaluationResultPhrases,
   addCustomPhrase,
   removeCustomPhrase,
+  updateCustomPhrase,
   readCustomPhrases,
 } from '../utils/logbookPhrases';
 import { buildLogbookLessonContent } from '../utils/logbookLessonContent';
@@ -866,7 +866,7 @@ export const DailyLogbook: React.FC<DailyLogbookProps> = ({
   });
 
   const [isTimetableModalOpen, setIsTimetableModalOpen] = useState<boolean>(Boolean(initialOpenTimetable));
-  const [recalledArchiveBundle, setRecalledArchiveBundle] = useState<ActivityRecallBundle | null>(null);
+  const [recalled1amBundle, setRecalled1amBundle] = useState<ActivityRecallBundle | null>(null);
 
   useEffect(() => {
     setIsTimetableModalOpen(Boolean(initialOpenTimetable));
@@ -880,7 +880,7 @@ export const DailyLogbook: React.FC<DailyLogbookProps> = ({
   const [newHolidayType, setNewHolidayType] = useState<CalendarEventType>('holiday');
 
   // Generation controls
-  const period = 'أسبوع';
+  const [period, setPeriod] = useState<string>('أسبوع');
   const [storageLoaded, setStorageLoaded] = useState(false);
   const [annualWarnings, setAnnualWarnings] = useState<string[]>([]);
   const [sessionsPerActivity, setSessionsPerActivity] = useState<number>(() => {
@@ -1017,6 +1017,39 @@ export const DailyLogbook: React.FC<DailyLogbookProps> = ({
     return [];
   });
 
+  const [undoSnapshot, setUndoSnapshot] = useState<{
+    rows: LogEntry[];
+    archivedRows: LogEntry[];
+    hasGeneratedPages: boolean;
+    startDate: string;
+    generatedThrough: string;
+    label: string;
+  } | null>(null);
+
+  const saveUndoSnapshot = (label: string) => {
+    setUndoSnapshot({
+      rows: rows.map((r) => ({ ...r })),
+      archivedRows: archivedRows.map((r) => ({ ...r })),
+      hasGeneratedPages,
+      startDate,
+      generatedThrough,
+      label,
+    });
+  };
+
+  const handleUndo = () => {
+    if (!undoSnapshot) return;
+    setRows(undoSnapshot.rows);
+    setArchivedRows(undoSnapshot.archivedRows);
+    setHasGeneratedPages(undoSnapshot.hasGeneratedPages);
+    setStartDate(undoSnapshot.startDate);
+    setSequenceStartDate(undoSnapshot.startDate);
+    setGeneratedThrough(undoSnapshot.generatedThrough);
+    const undoneLabel = undoSnapshot.label;
+    setUndoSnapshot(null);
+    showToast(`تم التراجع عن: ${undoneLabel}.`);
+  };
+
   const handleUpdateLogbookRow = (rowId: string, updates: Partial<LogEntry>) => {
     setRows(current => current.map(row => row.id === rowId ? { ...row, ...updates, manualEdited: true } : row));
   };
@@ -1025,6 +1058,7 @@ export const DailyLogbook: React.FC<DailyLogbookProps> = ({
   const handleDeleteManualLesson = (rowId: string) => {
     const target = rows.find((row) => row.id === rowId);
     if (!target) return;
+    saveUndoSnapshot('حذف حصة يدوية');
     setRows((current) => current.filter((row) => row.id !== rowId));
     setArchivedRows((current) => current.filter(row => row.id !== rowId));
     showToast('تم حذف الحصة اليدوية من الدفتر.');
@@ -1035,6 +1069,10 @@ export const DailyLogbook: React.FC<DailyLogbookProps> = ({
   const [editingRowId, setEditingRowId] = useState<string | null>(null);
   const [customPhrases, setCustomPhrases] = useState<string[]>(() => readCustomPhrases());
   const [customPhraseDraft, setCustomPhraseDraft] = useState('');
+  const [editingCustomPhrase, setEditingCustomPhrase] = useState<string | null>(null);
+  const [editingCustomPhraseValue, setEditingCustomPhraseValue] = useState('');
+  const [correctionElementDraft, setCorrectionElementDraft] = useState('');
+  const [showAllTrackerRows, setShowAllTrackerRows] = useState(false);
   const [manualLessonDate, setManualLessonDate] = useState(startDate || getDefaultNotebookStartDate(config.schoolYear || '2026-2027'));
   // أزرار إضافة/حذف الفترات مخفية افتراضياً؛ تُظهر عند الحاجة فقط لتبقى الشبكة نظيفة.
   const [isPeriodsEditable, setIsPeriodsEditable] = useState(false);
@@ -1071,6 +1109,7 @@ export const DailyLogbook: React.FC<DailyLogbookProps> = ({
     setManualLessonHomework('');
     setManualLessonCorrectionElements([]);
     setManualLessonEvaluationResult('');
+    setCorrectionElementDraft('');
   };
 
   const closeManualLessonModal = () => {
@@ -1191,8 +1230,13 @@ export const DailyLogbook: React.FC<DailyLogbookProps> = ({
       activitiesList: isNonCurriculumStatus ? undefined : activitiesList.length ? activitiesList : undefined,
       evaluationItems: isNonCurriculumStatus ? undefined : manualLessonEvaluation.length ? manualLessonEvaluation : undefined,
       homework: isNonCurriculumStatus ? undefined : manualLessonHomework.trim() || undefined,
-      correctionElements: manualLessonStatus === 'correction' && manualLessonCorrectionElements.length ? manualLessonCorrectionElements : undefined,
+      correctionElements: manualLessonStatus === 'correction' && manualLessonCorrectionElements.length ? Array.from(new Set(manualLessonCorrectionElements.map((c) => c.trim()).filter(Boolean))) : undefined,
       evaluationResult: manualLessonStatus === 'correction' && manualLessonEvaluationResult.trim() ? manualLessonEvaluationResult.trim() : undefined,
+      completionStatus: isNonCurriculumStatus
+        ? 'postponed'
+        : existingRow?.completionStatus === 'postponed' && manualLessonStatus === 'normal'
+          ? 'scheduled'
+          : existingRow?.completionStatus || 'scheduled',
       manualEdited: true,
     };
 
@@ -1611,7 +1655,7 @@ export const DailyLogbook: React.FC<DailyLogbookProps> = ({
 
 
 
-  // Generate one window (one school week, or a single day when targetPeriod is 'يوم'). Existing weeks are never replaced when appending.
+  // Generate selected calendar period window. Existing weeks are never replaced when appending.
   const generateAndApplyLogbook = (
     targetStartDate: string,
     targetPeriod: string = period,
@@ -1628,8 +1672,8 @@ export const DailyLogbook: React.FC<DailyLogbookProps> = ({
       return [];
     }
     const effectiveGrid = targetGrid;
-    const generationPeriod = targetPeriod === 'يوم' || targetPeriod === 'يومي' ? 'يوم' : 'أسبوع';
-    const end = getLogbookPeriodEnd(targetStartDate, generationPeriod);
+    const effectivePeriod = targetPeriod || 'أسبوع';
+    const end = getLogbookPeriodEnd(targetStartDate, effectivePeriod);
     const existing = reset ? [] : rows;
     const result = generateAnnualLogbookWeek({
       startDate: targetStartDate,
@@ -1637,7 +1681,7 @@ export const DailyLogbook: React.FC<DailyLogbookProps> = ({
       holidays,
       plan: readAnnualPlan(config.schoolYear || '2026-2027'),
       schoolYear: config.schoolYear || '2026-2027',
-      period: generationPeriod,
+      period: effectivePeriod,
     });
     const fresh = result.rows;
     setAnnualWarnings(result.warnings);
@@ -1648,7 +1692,9 @@ export const DailyLogbook: React.FC<DailyLogbookProps> = ({
       if (result.warnings.length && !fresh.some(item => logbookRowKey(item) === logbookRowKey(row))) return true;
       return dates.length > 0 && dates.every(date => date < targetStartDate || date >= end);
     });
-    const manual = preservedRowsInPeriod(archive, targetStartDate, 'أسبوع');
+    const manual = reset
+      ? archive.filter((row) => isLogbookRowOnOrAfter(row.dateStr || '', targetStartDate))
+      : preservedRowsInPeriod(archive, targetStartDate, effectivePeriod);
     const combined = mergeGeneratedWithPreservedRows([...retained, ...fresh], manual, reset ? targetStartDate : startDate);
     setRows(combined);
     setGeneratedThrough(reset ? end : (end > generatedThrough ? end : generatedThrough));
@@ -1664,12 +1710,21 @@ export const DailyLogbook: React.FC<DailyLogbookProps> = ({
     showToast(options.newStatus === 'postponed' ? 'تم تأشير الحصة مؤجلة؛ لا تُرحّل تلقائياً لأن توزيعها مرتبط بأسبوع التدرج السنوي.' : 'تم تحديث حالة الحصة');
   };
 
-  // توليد نافذة أسبوعية من التدرج السنوي لكل مستوى (عند الضغط الصريح على زر التوليد فقط)
+  // توليد نافذة أسبوعية أو فترة محددة من التدرج السنوي لكل مستوى (عند الضغط الصريح على زر التوليد فقط)
   const handleGenerateSmartLogbook = () => {
     if (!startDate) {
       displayUserAlert('يرجى تحديد تاريخ بداية الدفتر أولاً.');
       return;
     }
+    const editedCount = rows.filter(isPreservedLogbookRow).length;
+    if (
+      hasGeneratedPages &&
+      editedCount > 0 &&
+      !window.confirm(`يوجد ${editedCount} حصة معدلة يدوياً أو خاصة. ستتم إعادة توليد الحصص الآلية فقط مع الاحتفاظ بتعديلاتك اليدوية (يمكنك التراجع بعد ذلك). هل تريد المتابعة؟`)
+    ) {
+      return;
+    }
+    saveUndoSnapshot(hasGeneratedPages ? 'إعادة توليد الدفتر' : 'توليد الدفتر');
     let effectiveStart = startDate;
     let fresh = generateAndApplyLogbook(effectiveStart, period, sessionsPerActivity, gridRows, effectiveStart, unitSessionsMap, true);
     if (fresh.length === 0) {
@@ -1692,30 +1747,7 @@ export const DailyLogbook: React.FC<DailyLogbookProps> = ({
         document.getElementById('pages-start')?.scrollIntoView({ behavior: 'smooth' });
       }, 100);
     } else {
-      showToast('لا توجد حصص في هذا الأسبوع. تحقق من استعمال الزمن أو العطل، أو اختر أسبوعاً آخر.');
-    }
-  };
-
-  // توليد دفتر اليوم المحدد فقط من التدرج السنوي (نافذة يوم واحد مع الاحتفاظ بترتيب حصص أسبوعها)
-  const handleGenerateToday = () => {
-    if (!startDate) {
-      displayUserAlert('يرجى تحديد التاريخ أولاً.');
-      return;
-    }
-    const isGridEmpty = gridRows.every((r) => Object.values(r.cells || {}).every((cell: any) => !cell || !String(cell).trim()));
-    if (isGridEmpty) {
-      setAnnualWarnings(['أدخل الأقسام في جدول استعمال الزمن قبل التوليد.']);
-      return;
-    }
-    const fresh = generateAndApplyLogbook(startDate, 'يوم', sessionsPerActivity, gridRows, sequenceStartDate || startDate, unitSessionsMap, false);
-    if (fresh.length > 0) {
-      setHasGeneratedPages(true);
-      showToast(`تم توليد دفتر اليوم ${startDate} حسب التدرجات السنوية (${fresh.length} حصة) بنجاح 🇩🇿`);
-      setTimeout(() => {
-        document.getElementById('pages-start')?.scrollIntoView({ behavior: 'smooth' });
-      }, 100);
-    } else {
-      showToast('لا توجد حصص في هذا اليوم: تحقق من استعمال الزمن أو العطل، أو أن التدرج السنوي للمستويات المسندة لا يمر بهذا الأسبوع.');
+      showToast('لا توجد حصص في هذه الفترة. تحقق من استعمال الزمن أو العطل، أو اختر أسبوعاً آخر.');
     }
   };
 
@@ -1741,6 +1773,7 @@ export const DailyLogbook: React.FC<DailyLogbookProps> = ({
       return;
     }
     if (!window.confirm('تحديث الحصص المولّدة من التدرج السنوي؟ ستبقى التعديلات اليدوية والحصص غير المطابقة كما هي.')) return;
+    saveUndoSnapshot('مزامنة مع التدرج السنوي');
     const plan = readAnnualPlan(config.schoolYear || '2026-2027');
     const updated: LogEntry[] = [];
     const warnings = new Set<string>();
@@ -2556,8 +2589,19 @@ export const DailyLogbook: React.FC<DailyLogbookProps> = ({
                 <TableIcon className="w-3.5 h-3.5" />
                 جدول استعمال الزمن الأسبوعي للأستاذ (الأحد — الخميس)
               </span>
-              <span className="text-[9px] bg-white/20 px-2 py-0 rounded-full font-bold">
-                فترة صباحية ومسائية
+              <span className="flex items-center gap-1.5">
+                {totalFilledTimetableSlots === 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setIsSetupPanelOpen(true)}
+                    className="no-print text-[9px] bg-white text-[#1a5aa8] hover:bg-sky-50 px-2 py-0.5 rounded-full font-black cursor-pointer"
+                  >
+                    تعبئة استعمال الزمن
+                  </button>
+                )}
+                <span className="text-[9px] bg-white/20 px-2 py-0 rounded-full font-bold">
+                  فترة صباحية ومسائية
+                </span>
               </span>
             </div>
 
@@ -2717,7 +2761,18 @@ export const DailyLogbook: React.FC<DailyLogbookProps> = ({
               </div>
               <div>
                 <label className="block text-[11px] font-bold text-zinc-700 mb-1">القسم</label>
-                <input value={manualLessonSection} onChange={(e) => setManualLessonSection(e.target.value)} placeholder="مثال: 2م1" className="w-full rounded-lg border border-zinc-300 px-3 py-2 text-[12px]" />
+                <input
+                  list="logbook-assigned-sections"
+                  value={manualLessonSection}
+                  onChange={(e) => setManualLessonSection(e.target.value)}
+                  placeholder="مثال: 2م1"
+                  className="w-full rounded-lg border border-zinc-300 px-3 py-2 text-[12px]"
+                />
+                <datalist id="logbook-assigned-sections">
+                  {assignedSectionsList.map((sec) => (
+                    <option key={sec} value={sec} />
+                  ))}
+                </datalist>
               </div>
               <div className="sm:col-span-2">
                 <label className="block text-[11px] font-bold text-zinc-700 mb-1">نوع الإضافة / الحالة</label>
@@ -2746,9 +2801,9 @@ export const DailyLogbook: React.FC<DailyLogbookProps> = ({
               {manualLessonStatus === 'correction' && (
                 <>
                   <div className="sm:col-span-2">
-                    <label className="block text-[11px] font-bold text-zinc-700 mb-1">عناصر التصحيح المنجزة (اختر ما تم فعلياً)</label>
+                    <label className="block text-[11px] font-bold text-zinc-700 mb-1">عناصر التصحيح المنجزة (اختر أو أضف أو عدّل ما تم فعلياً)</label>
                     <div className="grid grid-cols-1 gap-1.5">
-                      {Array.from(new Set([...CORRECTION_SESSION_ELEMENTS, ...customPhrases])).map((el) => (
+                      {Array.from(new Set([...CORRECTION_SESSION_ELEMENTS, ...manualLessonCorrectionElements])).map((el) => (
                         <label key={el} className="flex items-center gap-2 text-[11.5px] font-medium text-zinc-800 bg-zinc-50 border border-zinc-200 rounded-lg px-2.5 py-1.5 cursor-pointer">
                           <input
                             type="checkbox"
@@ -2759,9 +2814,42 @@ export const DailyLogbook: React.FC<DailyLogbookProps> = ({
                             }}
                             className="accent-[#164b8b]"
                           />
-                          <span>{el}</span>
+                          <span className="flex-1">{el}</span>
+                          {!CORRECTION_SESSION_ELEMENTS.includes(el) && (
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.preventDefault();
+                                setManualLessonCorrectionElements((prev) => prev.filter((x) => x !== el));
+                              }}
+                              className="text-red-600 hover:text-red-800 text-[11px] font-bold px-1"
+                              aria-label={`حذف عنصر التصحيح ${el}`}
+                            >
+                              ×
+                            </button>
+                          )}
                         </label>
                       ))}
+                    </div>
+                    <div className="mt-1.5 flex items-center gap-1.5">
+                      <input
+                        value={correctionElementDraft}
+                        onChange={(e) => setCorrectionElementDraft(e.target.value)}
+                        placeholder="إضافة عنصر تصحيح مخصص..."
+                        className="flex-1 rounded-lg border border-zinc-300 px-2.5 py-1.5 text-[11.5px]"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const clean = correctionElementDraft.trim();
+                          if (!clean) return;
+                          setManualLessonCorrectionElements((prev) => prev.includes(clean) ? prev : [...prev, clean]);
+                          setCorrectionElementDraft('');
+                        }}
+                        className="rounded-lg bg-[#164b8b] px-3 py-1.5 text-[11px] font-bold text-white hover:bg-[#0d2747]"
+                      >
+                        إضافة
+                      </button>
                     </div>
                   </div>
                   <div className="sm:col-span-2">
@@ -2784,23 +2872,52 @@ export const DailyLogbook: React.FC<DailyLogbookProps> = ({
               )}
 
               {/* البنية الكاملة للحصة العادية */}
-              {(manualLessonStatus === 'normal' || manualLessonStatus === 'changed' || manualLessonStatus === 'not_completed') && (
+              {(manualLessonStatus === 'normal' || manualLessonStatus === 'changed' || manualLessonStatus === 'not_completed') && (() => {
+                const levelUnits = LOGBOOK_PROGRESSIONS[manualLessonLevel === '1م' ? '1am' : manualLessonLevel === '2م' ? '2am' : manualLessonLevel === '3م' ? '3am' : '4am'] || [];
+                const midanOpts = Array.from(new Set(levelUnits.map((u) => u.midan).filter(Boolean)));
+                const maqtaOpts = Array.from(new Set(levelUnits.filter((u) => !manualLessonMidan || u.midan === manualLessonMidan).map((u) => u.maqta).filter(Boolean)));
+                const mawridOpts = Array.from(new Set(levelUnits.filter((u) => (!manualLessonMidan || u.midan === manualLessonMidan) && (!manualLessonMaqta || u.maqta === manualLessonMaqta)).map((u) => u.mawrid).filter(Boolean)));
+                const ta3alomUnits = levelUnits.filter((u) => (!manualLessonMidan || u.midan === manualLessonMidan) && (!manualLessonMaqta || u.maqta === manualLessonMaqta) && (!manualLessonMawrid || u.mawrid === manualLessonMawrid));
+                const applyProgressionUnit = (u: PedagogicalUnitRecord) => {
+                  setManualLessonMidan(u.midan);
+                  setManualLessonMaqta(u.maqta);
+                  setManualLessonMawrid(u.mawrid);
+                  setManualLessonTa3alom(u.ta3alom);
+                  if (u.moshkila && !manualLessonMoshkila.trim()) setManualLessonMoshkila(u.moshkila);
+                  if (u.activities?.length && !manualLessonActivities.some((a) => a.trim())) setManualLessonActivities([...u.activities]);
+                };
+                return (
                 <>
                   <div className="sm:col-span-2">
                     <label className="block text-[11px] font-bold text-zinc-700 mb-1">الميدان</label>
-                    <input value={manualLessonMidan} onChange={(e) => setManualLessonMidan(e.target.value)} placeholder="اختر أو اكتب الميدان..." className="w-full rounded-lg border border-zinc-300 px-3 py-2 text-[12px]" />
+                    <input list="manual-midan-opts" value={manualLessonMidan} onChange={(e) => { setManualLessonMidan(e.target.value); }} placeholder="اختر أو اكتب الميدان..." className="w-full rounded-lg border border-zinc-300 px-3 py-2 text-[12px]" />
+                    <datalist id="manual-midan-opts">{midanOpts.map((m) => <option key={m} value={m} />)}</datalist>
                   </div>
                   <div className="sm:col-span-2">
                     <label className="block text-[11px] font-bold text-zinc-700 mb-1">المقطع التعلمي</label>
-                    <input value={manualLessonMaqta} onChange={(e) => setManualLessonMaqta(e.target.value)} placeholder="اختر أو اكتب المقطع التعلمي..." className="w-full rounded-lg border border-zinc-300 px-3 py-2 text-[12px]" />
+                    <input list="manual-maqta-opts" value={manualLessonMaqta} onChange={(e) => { setManualLessonMaqta(e.target.value); }} placeholder="اختر أو اكتب المقطع التعلمي..." className="w-full rounded-lg border border-zinc-300 px-3 py-2 text-[12px]" />
+                    <datalist id="manual-maqta-opts">{maqtaOpts.map((m) => <option key={m} value={m} />)}</datalist>
                   </div>
                   <div className="sm:col-span-2">
                     <label className="block text-[11px] font-bold text-zinc-700 mb-1">المورد التعلمي</label>
-                    <input value={manualLessonMawrid} onChange={(e) => setManualLessonMawrid(e.target.value)} placeholder="اختر أو اكتب المورد التعلمي..." className="w-full rounded-lg border border-zinc-300 px-3 py-2 text-[12px]" />
+                    <input list="manual-mawrid-opts" value={manualLessonMawrid} onChange={(e) => { setManualLessonMawrid(e.target.value); }} placeholder="اختر أو اكتب المورد التعلمي..." className="w-full rounded-lg border border-zinc-300 px-3 py-2 text-[12px]" />
+                    <datalist id="manual-mawrid-opts">{mawridOpts.map((m) => <option key={m} value={m} />)}</datalist>
                   </div>
                   <div className="sm:col-span-2">
                     <label className="block text-[11px] font-bold text-zinc-700 mb-1">تعلم المورد</label>
-                    <input value={manualLessonTa3alom} onChange={(e) => setManualLessonTa3alom(e.target.value)} placeholder="اختر أو اكتب تعلم المورد..." className="w-full rounded-lg border border-zinc-300 px-3 py-2 text-[12px]" />
+                    <input
+                      list="manual-ta3alom-opts"
+                      value={manualLessonTa3alom}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        setManualLessonTa3alom(val);
+                        const match = ta3alomUnits.find((u) => u.ta3alom === val);
+                        if (match) applyProgressionUnit(match);
+                      }}
+                      placeholder="اختر أو اكتب تعلم المورد..."
+                      className="w-full rounded-lg border border-zinc-300 px-3 py-2 text-[12px]"
+                    />
+                    <datalist id="manual-ta3alom-opts">{ta3alomUnits.map((u) => <option key={u.id} value={u.ta3alom} />)}</datalist>
                   </div>
                   <div className="sm:col-span-2">
                     <label className="block text-[11px] font-bold text-zinc-700 mb-1">الوضعية المشكلة التعلمية</label>
@@ -2840,7 +2957,8 @@ export const DailyLogbook: React.FC<DailyLogbookProps> = ({
                     <textarea value={manualLessonContent} onChange={(e) => setManualLessonContent(e.target.value)} rows={3} placeholder="اكتب محتوى الحصة كما نُفّذ فعلياً..." className="w-full rounded-lg border border-zinc-300 px-3 py-2 text-[12px] resize-y" />
                   </div>
                 </>
-              )}
+                );
+              })()}
 
               <div className="sm:col-span-2">
                 <label className="block text-[11px] font-bold text-zinc-700 mb-1">ملاحظة (اختياري — اختر عبارة جاهزة أو اكتب)</label>
@@ -2873,10 +2991,47 @@ export const DailyLogbook: React.FC<DailyLogbookProps> = ({
                   {customPhrases.length > 0 && (
                     <div className="mt-1.5 flex flex-wrap gap-1">
                       {customPhrases.map((phrase) => (
-                        <span key={phrase} className="inline-flex items-center gap-1 rounded-full bg-white border border-emerald-200 px-2 py-0.5 text-[10px] text-emerald-900">
-                          {phrase}
-                          <button type="button" aria-label={`حذف العبارة ${phrase}`} onClick={() => setCustomPhrases(removeCustomPhrase(phrase))} className="text-red-600 hover:text-red-800">×</button>
-                        </span>
+                        editingCustomPhrase === phrase ? (
+                          <span key={phrase} className="inline-flex items-center gap-1 rounded-lg bg-white border border-emerald-400 px-1.5 py-0.5 text-[10px]">
+                            <input
+                              value={editingCustomPhraseValue}
+                              onChange={(e) => setEditingCustomPhraseValue(e.target.value)}
+                              className="w-36 outline-none text-[10.5px]"
+                              aria-label="تعديل العبارة الخاصة"
+                            />
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setCustomPhrases(updateCustomPhrase(phrase, editingCustomPhraseValue));
+                                setEditingCustomPhrase(null);
+                                setEditingCustomPhraseValue('');
+                              }}
+                              className="text-emerald-700 font-bold"
+                            >
+                              حفظ
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => { setEditingCustomPhrase(null); setEditingCustomPhraseValue(''); }}
+                              className="text-zinc-500"
+                            >
+                              إلغاء
+                            </button>
+                          </span>
+                        ) : (
+                          <span key={phrase} className="inline-flex items-center gap-1 rounded-full bg-white border border-emerald-200 px-2 py-0.5 text-[10px] text-emerald-900">
+                            {phrase}
+                            <button
+                              type="button"
+                              aria-label={`تعديل العبارة ${phrase}`}
+                              onClick={() => { setEditingCustomPhrase(phrase); setEditingCustomPhraseValue(phrase); }}
+                              className="text-sky-700 hover:text-sky-900 font-bold"
+                            >
+                              ✎
+                            </button>
+                            <button type="button" aria-label={`حذف العبارة ${phrase}`} onClick={() => setCustomPhrases(removeCustomPhrase(phrase))} className="text-red-600 hover:text-red-800">×</button>
+                          </span>
+                        )
                       ))}
                     </div>
                   )}
@@ -3101,14 +3256,25 @@ export const DailyLogbook: React.FC<DailyLogbookProps> = ({
 
               <button
                 type="button"
-                id="btn-generate-today"
-                onClick={handleGenerateToday}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-[#1a5aa8] hover:bg-[#164b8b] text-white text-xs sm:text-[13px] font-extrabold shadow-sm transition cursor-pointer"
-                title="توليد حصص اليوم المحدد فقط من التدرج السنوي — بقية صفحات الدفتر تبقى كما هي بترتيب حصص أسبوعها"
+                onClick={openNewManualLesson}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-white hover:bg-slate-50 text-[#164b8b] border border-[#cfe0f5] text-xs font-extrabold transition cursor-pointer"
+                title="إضافة حصة يدوياً أو تسجيل غياب أو فرض أو اختبار أو تصحيح"
               >
-                <CalendarCheck className="w-4 h-4" />
-                <span>دفتر اليوم</span>
+                <Plus className="w-4 h-4" />
+                <span>إضافة حصة يدوياً</span>
               </button>
+
+              {undoSnapshot && (
+                <button
+                  type="button"
+                  onClick={handleUndo}
+                  className="inline-flex items-center gap-1.5 px-3 py-2.5 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-300 text-xs font-extrabold transition cursor-pointer"
+                  title={`التراجع عن: ${undoSnapshot.label}`}
+                >
+                  <RotateCcw className="w-3.5 h-3.5" />
+                  <span>تراجع</span>
+                </button>
+              )}
 
               {hasGeneratedPages && (
                 <button
@@ -3197,6 +3363,7 @@ export const DailyLogbook: React.FC<DailyLogbookProps> = ({
                     onSelect: () => {
                       if (!hasGeneratedPages && !rows.length) return;
                       if (window.confirm('هل تريد مسح صفحات الحصص المولّدة والإبقاء على الصفحة الأولى والثانية فقط؟')) {
+                        saveUndoSnapshot('مسح صفحات الحصص');
                         setRows([]);
                         setHasGeneratedPages(false);
                         showToast('تم إخفاء صفحات الحصص والإبقاء على الصفحة الأولى والثانية.');
@@ -3241,6 +3408,22 @@ export const DailyLogbook: React.FC<DailyLogbookProps> = ({
                   }}
                   className="bg-transparent font-mono font-extrabold text-[#164b8b] outline-none cursor-pointer"
                 />
+              </label>
+
+              <label className="inline-flex items-center gap-2 bg-[#f6f9fd] border border-[#dce6f2] rounded-xl px-3 py-1.5">
+                <Calendar className="w-3.5 h-3.5 text-[#1a5aa8]" />
+                <span className="font-bold text-slate-600">نطاق التوليد:</span>
+                <select
+                  value={period}
+                  onChange={(e) => setPeriod(e.target.value)}
+                  className="bg-transparent font-extrabold text-slate-900 outline-none cursor-pointer"
+                >
+                  <option value="أسبوع">أسبوع واحد</option>
+                  <option value="أسبوعين">أسبوعان</option>
+                  <option value="شهر">شهر</option>
+                  <option value="فصل">فصل دراسي</option>
+                  <option value="سنة">سنة دراسية</option>
+                </select>
               </label>
 
               <label className="inline-flex items-center gap-2 bg-[#f6f9fd] border border-[#dce6f2] rounded-xl px-3 py-1.5">
@@ -3676,12 +3859,21 @@ export const DailyLogbook: React.FC<DailyLogbookProps> = ({
                   </button>
                 </div>
                 <div className="divide-y divide-zinc-100 border border-zinc-200 rounded-lg overflow-hidden">
-                  {orderedRows.slice(0, 40).map((r) => (
+                  {(showAllTrackerRows ? orderedRows : orderedRows.slice(0, 40)).map((r) => (
                     <div key={`tracker-${r.id}`} className="p-2.5 bg-white hover:bg-emerald-50/30 flex flex-wrap items-center justify-between gap-2 text-[11px]">
                       <div className="space-y-0.5 min-w-[240px] flex-1">
                         <div className="flex flex-wrap items-center gap-1.5 font-bold text-zinc-900">
                           <span className="bg-[#164b8b] text-white px-2 py-0.5 rounded text-[10px]">{r.section}</span>
                           <span className="font-mono text-[10px] text-zinc-600">{r.dayName} {r.dateStr}</span>
+                          {r.lessonType === 'correction' ? (
+                            <span className="bg-indigo-50 text-indigo-800 border border-indigo-200 px-1.5 py-0.5 rounded text-[9.5px]">تصحيح</span>
+                          ) : (r.attendance || String(r.content || '').startsWith('لم ينجز بسبب')) ? (
+                            <span className="bg-rose-50 text-rose-800 border border-rose-200 px-1.5 py-0.5 rounded text-[9.5px]">حالة خاصة</span>
+                          ) : isPreservedLogbookRow(r) ? (
+                            <span className="bg-amber-50 text-amber-900 border border-amber-200 px-1.5 py-0.5 rounded text-[9.5px]">معدلة يدوياً</span>
+                          ) : (
+                            <span className="bg-slate-100 text-slate-600 px-1.5 py-0.5 rounded text-[9.5px]">مولدة آلياً</span>
+                          )}
                           {r.weekNumber && (
                             <span className="bg-sky-50 text-sky-800 border border-sky-200 px-1.5 py-0.5 rounded text-[9.5px]">
                               الأسبوع {r.weekNumber}
@@ -3730,17 +3922,17 @@ export const DailyLogbook: React.FC<DailyLogbookProps> = ({
                               icon: <BookOpen className="w-4 h-4 text-sky-700" aria-hidden="true" />,
                               onSelect: () => setActivePickerRowId(r.id),
                             },
-                            ...(LOGBOOK_LEVEL_CODES[String(r.level)] && (r.sourceActivityId || r.sourceLearningUnitId)
+                            ...(r.level === '1م' && (r.sourceActivityId || r.sourceLearningUnitId)
                               ? [{
-                                  label: `موارد الأرشيف (${r.level})`,
-                                  title: `استدعاء أنشطة الأرشيف والتقويم المرجعي لمذكرة ${r.level}`,
+                                  label: 'موارد الأرشيف (1م)',
+                                  title: 'استدعاء التجارب والصور الأصلية والجداول والتقويم من أرشيف السنة الأولى متوسط',
                                   icon: <Archive className="w-4 h-4 text-sky-700" aria-hidden="true" />,
                                   onSelect: () => {
                                     const bundle =
-                                      (r.sourceActivityId && recallArchiveForLevel(String(r.level), r.sourceActivityId)) ||
-                                      (r.sourceLearningUnitId && recallArchiveForLevel(String(r.level), r.sourceLearningUnitId)) ||
+                                      (r.sourceActivityId && recallActivityBundle(r.sourceActivityId)) ||
+                                      (r.sourceLearningUnitId && recallActivityBundle(r.sourceLearningUnitId)) ||
                                       null;
-                                    if (bundle) setRecalledArchiveBundle(bundle);
+                                    if (bundle) setRecalled1amBundle(bundle);
                                     else showToast('لا تتوفر حزمة أرشيف مطابقة لهذه الحصة حالياً');
                                   },
                                 }]
@@ -3759,6 +3951,17 @@ export const DailyLogbook: React.FC<DailyLogbookProps> = ({
                     </div>
                   ))}
                 </div>
+                {orderedRows.length > 40 && (
+                  <div className="text-center pt-1">
+                    <button
+                      type="button"
+                      onClick={() => setShowAllTrackerRows((v) => !v)}
+                      className="text-[11px] font-bold text-[#164b8b] hover:underline cursor-pointer"
+                    >
+                      {showAllTrackerRows ? 'عرض أول 40 حصة فقط' : `عرض جميع الحصص (${orderedRows.length})`}
+                    </button>
+                  </div>
+                )}
               </div>
             </details>
           )}
@@ -4285,11 +4488,11 @@ export const DailyLogbook: React.FC<DailyLogbookProps> = ({
         showToast={showToast}
       />
 
-      {recalledArchiveBundle && (
+      {recalled1amBundle && (
         <div
           className="fixed inset-0 z-[120] bg-black/65 backdrop-blur-xs flex items-center justify-center p-4 no-print"
           dir="rtl"
-          onClick={() => setRecalledArchiveBundle(null)}
+          onClick={() => setRecalled1amBundle(null)}
         >
           <div
             className="bg-white rounded-2xl p-5 max-w-3xl w-full max-h-[88vh] overflow-y-auto shadow-2xl space-y-4 border border-emerald-200"
@@ -4298,20 +4501,15 @@ export const DailyLogbook: React.FC<DailyLogbookProps> = ({
             <div className="flex items-start justify-between border-b pb-3 gap-2">
               <div>
                 <div className="text-xs font-black text-emerald-800">
-                  أرشيف {ARCHIVE_LEVEL_LABELS[recalledArchiveBundle.lesson.level as keyof typeof ARCHIVE_LEVEL_LABELS] || ''} — مذكرة {recalledArchiveBundle.lesson.memoNumber}{recalledArchiveBundle.lesson.sourcePage ? ` (ص ${recalledArchiveBundle.lesson.sourcePage})` : ''}
+                  أرشيف السنة الأولى متوسط — مذكرة {recalled1amBundle.lesson.memoNumber} (ص {recalled1amBundle.lesson.sourcePage})
                 </div>
                 <h3 className="font-black text-base text-slate-900 mt-0.5">
-                  {recalledArchiveBundle.lesson.ta3alom} — {recalledArchiveBundle.activity.title}
+                  {recalled1amBundle.lesson.ta3alom} — {recalled1amBundle.activity.title}
                 </h3>
-                {recalledArchiveBundle.lesson.level !== '1am' && (
-                  <p className="mt-1 text-[10.5px] leading-relaxed text-slate-500 font-medium">
-                    محتوى مستخرج من قاعدة المذكرات الرسمية المدخلة في المنصة، وليس نقلاً حرفياً من ملف PDF.
-                  </p>
-                )}
               </div>
               <button
                 type="button"
-                onClick={() => setRecalledArchiveBundle(null)}
+                onClick={() => setRecalled1amBundle(null)}
                 className="p-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 cursor-pointer"
               >
                 <X className="w-4 h-4" />
@@ -4321,18 +4519,18 @@ export const DailyLogbook: React.FC<DailyLogbookProps> = ({
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
               <div className="bg-blue-50/70 p-3 rounded-xl border border-blue-200 whitespace-pre-wrap">
                 <strong className="text-blue-950 block mb-1">تعليمات النشاط:</strong>
-                {recalledArchiveBundle.activity.instructions}
+                {recalled1amBundle.activity.instructions}
               </div>
               <div className="bg-emerald-50/70 p-3 rounded-xl border border-emerald-200 whitespace-pre-wrap">
                 <strong className="text-emerald-950 block mb-1">الإجابات والاستنتاجات:</strong>
-                {recalledArchiveBundle.activity.answersAndConclusions}
+                {recalled1amBundle.activity.answersAndConclusions}
               </div>
             </div>
 
-            {recalledArchiveBundle.experiments.length > 0 && (
+            {recalled1amBundle.experiments.length > 0 && (
               <div className="space-y-2 text-xs">
-                <strong className="text-indigo-950 block">التجارب المخبرية المرتبطة ({recalledArchiveBundle.experiments.length}):</strong>
-                {recalledArchiveBundle.experiments.map((exp) => (
+                <strong className="text-indigo-950 block">التجارب المخبرية المرتبطة ({recalled1amBundle.experiments.length}):</strong>
+                {recalled1amBundle.experiments.map((exp) => (
                   <div key={exp.id} className="p-2.5 rounded-xl bg-indigo-50/60 border border-indigo-200 space-y-1">
                     <div className="font-black text-indigo-900">{exp.title}</div>
                     <div><strong>الأدوات:</strong> {exp.tools.join('، ')}</div>
@@ -4343,11 +4541,11 @@ export const DailyLogbook: React.FC<DailyLogbookProps> = ({
               </div>
             )}
 
-            {recalledArchiveBundle.media.length > 0 && (
+            {recalled1amBundle.media.length > 0 && (
               <div>
-                <strong className="text-cyan-950 text-xs block mb-2">الوسائط الأصلية ({recalledArchiveBundle.media.length}):</strong>
+                <strong className="text-cyan-950 text-xs block mb-2">الوسائط الأصلية ({recalled1amBundle.media.length}):</strong>
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                  {recalledArchiveBundle.media.map((med) => (
+                  {recalled1amBundle.media.map((med) => (
                     <div key={med.id} className="border border-slate-200 rounded-xl p-1.5 bg-slate-50 text-center">
                       <img src={med.imageUrl} alt={med.title} className="w-full h-20 object-contain rounded" />
                       <div className="text-[10px] font-bold text-slate-700 mt-1 line-clamp-2">{med.title}</div>
@@ -4357,10 +4555,10 @@ export const DailyLogbook: React.FC<DailyLogbookProps> = ({
               </div>
             )}
 
-            {recalledArchiveBundle.evaluations[0] && (
+            {recalled1amBundle.evaluations[0] && (
               <div className="p-3 rounded-xl bg-rose-50/70 border border-rose-200 text-xs whitespace-pre-wrap">
                 <strong className="text-rose-950 block mb-1">تقويم المورد:</strong>
-                {recalledArchiveBundle.evaluations[0].prompt}
+                {recalled1amBundle.evaluations[0].prompt}
               </div>
             )}
           </div>

@@ -266,9 +266,7 @@ function resolveAnnualProgressionUnit(
 
 /** Match timetable jobs to the two sessions of their actual annual-plan school week. */
 export function generateAnnualLogbookWeek(params: {
-  startDate: string; gridRows: TimetableGridRow[]; holidays: HolidayEntry[]; plan: AnnualPlan; schoolYear: string;
-  /** نافذة التوليد: «أسبوع» (افتراضي) أو «يوم» لدفتر اليوم — مع الاحتفاظ بترتيب جلسات الأسبوع كاملاً. */
-  period?: 'يوم' | 'أسبوع';
+  startDate: string; gridRows: TimetableGridRow[]; holidays: HolidayEntry[]; plan: AnnualPlan; schoolYear: string; period?: string;
 }): { rows: LogEntry[]; warnings: string[] } {
   const { startDate, gridRows, holidays, plan, schoolYear, period = 'أسبوع' } = params;
   const end = getLogbookPeriodEnd(startDate, period);
@@ -297,17 +295,45 @@ export function generateAnnualLogbookWeek(params: {
   let week = sundayOf(startDate);
   while (week < end) {
     const slots: Slot[] = [];
+    const specialSlots: (Slot & { examEvent: HolidayEntry })[] = [];
     for (let day = 0; day < 5; day++) {
       const date = plusDays(week, day);
-      if (holidays.some(h => (!h.type || h.type === 'holiday') && date >= h.startDate && date <= (h.endDate || h.startDate))) continue;
+      const dayEvents = holidays.filter(h => date >= h.startDate && date <= (h.endDate || h.startDate));
+      if (dayEvents.some(h => !h.type || h.type === 'holiday')) continue;
+      const examEvent = dayEvents.find(h => h.type === 'test' || h.type === 'exam' || h.type === 'official_exam');
       for (const grid of gridRows) {
         const section = grid.cells?.[days[day]]?.trim();
         if (!section || !isValidTimetablePeriod(grid.time)) continue;
         const level = detectLevelFromSection(section);
         if (!level) { warnings.add(`تعذر تحديد مستوى القسم ${section}.`); continue; }
         const info = extractGroupInfo(section);
-        slots.push({ date, day: days[day], time: grid.time, section, base: info.baseSection, level, group: info.groupNumber, isGroup: info.isGroup });
+        const slot: Slot = { date, day: days[day], time: grid.time, section, base: info.baseSection, level, group: info.groupNumber, isGroup: info.isGroup };
+        if (examEvent) {
+          specialSlots.push({ ...slot, examEvent });
+        } else {
+          slots.push(slot);
+        }
       }
+    }
+    for (const s of specialSlots) {
+      if (s.date < startDate || s.date >= end) continue;
+      const isTest = s.examEvent.type === 'test';
+      const content = isTest ? 'لم ينجز بسبب إجراء فرض.' : 'لم ينجز بسبب إجراء اختبار.';
+      const note = [isTest ? 'إجراء فرض' : 'إجراء اختبار', s.examEvent.label?.trim()].filter(Boolean).join(' — ');
+      rows.push({
+        id: `annual-special-${s.date}-${s.base}-${timeRank(s.time)}-${s.group}`,
+        dayName: s.day,
+        dateStr: s.date,
+        time: s.time.replace(/\s*[-–—→←]\s*/g, ' ➔ '),
+        section: s.isGroup ? `${s.base} (فوج ${s.group})` : s.base,
+        level: s.level,
+        content,
+        note,
+        lessonType: 'assessment',
+        completionStatus: 'postponed',
+        activitiesList: [],
+        sourceAnnualRowId: `special-${s.examEvent.id || s.examEvent.startDate}`,
+      });
     }
     slots.sort((a, b) => a.date.localeCompare(b.date) || timeRank(a.time) - timeRank(b.time));
     const used = new Set<Slot>();

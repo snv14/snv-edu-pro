@@ -103,6 +103,24 @@ export function removeCustomPhrase(phrase: string): string[] {
   return current;
 }
 
+/** تعديل عبارة خاصة محفوظة دون تكرار أو فقدان بقية العبارات. */
+export function updateCustomPhrase(oldPhrase: string, newPhrase: string): string[] {
+  const clean = (newPhrase || '').trim();
+  if (!clean) return readCustomPhrases();
+  const current = readCustomPhrases();
+  const idx = current.indexOf(oldPhrase);
+  if (idx === -1) return current;
+  if (clean !== oldPhrase && current.includes(clean)) {
+    const next = current.filter((_, i) => i !== idx);
+    writeCustomPhrases(next);
+    return next;
+  }
+  const next = [...current];
+  next[idx] = clean;
+  writeCustomPhrases(next);
+  return next;
+}
+
 /** كل عبارات الملاحظات المتاحة: الجاهزة + الخاصة. */
 export function allNotePhrases(): string[] {
   return [...READY_NOTE_PHRASES, ...readCustomPhrases()];

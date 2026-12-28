@@ -25,6 +25,9 @@ import {
   CORRECTION_SESSION_ELEMENTS,
   EVALUATION_TYPES,
   allNotePhrases,
+  readCustomPhrases,
+  writeCustomPhrases,
+  updateCustomPhrase,
 } from '../src/utils/logbookPhrases';
 
 const schoolYear = '2026-2027';
@@ -405,3 +408,172 @@ test('annual distribution and progression data remain intact', () => {
   // AUTO_FILLED timetable still works as a template
   assert.ok(AUTO_FILLED_TIMETABLE_ROWS.length > 0);
 });
+
+// ---------------------------------------------------------------------------
+// 17. تعديل عبارة خاصة في مكتبة العبارات دون تكرار أو فقدان البقية
+// ---------------------------------------------------------------------------
+test('updateCustomPhrase edits phrases in place and prevents duplicate collisions', () => {
+  const prevStorage = (globalThis as any).localStorage;
+  const store = new Map<string, string>();
+  (globalThis as any).localStorage = {
+    getItem: (k: string) => (store.has(k) ? store.get(k)! : null),
+    setItem: (k: string, v: string) => { store.set(k, String(v)); },
+    removeItem: (k: string) => { store.delete(k); },
+  };
+  try {
+    writeCustomPhrases(['عبارة أولى', 'عبارة ثانية']);
+    const edited = updateCustomPhrase('عبارة أولى', 'عبارة أولى معدلة');
+    assert.deepEqual(edited, ['عبارة أولى معدلة', 'عبارة ثانية']);
+    assert.deepEqual(readCustomPhrases(), ['عبارة أولى معدلة', 'عبارة ثانية']);
+
+    // Editing to an existing phrase removes the duplicate instead of creating two copies
+    const merged = updateCustomPhrase('عبارة ثانية', 'عبارة أولى معدلة');
+    assert.deepEqual(merged, ['عبارة أولى معدلة']);
+    assert.deepEqual(readCustomPhrases(), ['عبارة أولى معدلة']);
+
+    // Blank update leaves phrases untouched
+    const unchanged = updateCustomPhrase('عبارة أولى معدلة', '   ');
+    assert.deepEqual(unchanged, ['عبارة أولى معدلة']);
+  } finally {
+    if (prevStorage === undefined) {
+      delete (globalThis as any).localStorage;
+    } else {
+      (globalThis as any).localStorage = prevStorage;
+    }
+  }
+});
+
+// ---------------------------------------------------------------------------
+// 18. أحداث الفرض والاختبار من التقويم أثناء التوليد الآلي
+// ---------------------------------------------------------------------------
+test('generateAnnualLogbookWeek emits official special rows for test and exam calendar events', () => {
+  const plan = readAnnualPlan(schoolYear);
+  const { rows } = generateAnnualLogbookWeek({
+    startDate: '2026-10-11',
+    gridRows: grid,
+    holidays: [
+      { id: 'ev-test', startDate: '2026-10-11', endDate: '2026-10-11', label: 'الفرض الأول', type: 'test' },
+      { id: 'ev-exam', startDate: '2026-10-12', endDate: '2026-10-12', label: 'الاختبار الفصلي', type: 'exam' },
+    ],
+    plan,
+    schoolYear,
+  });
+
+  const sundayTestRows = rows.filter((r) => r.dateStr === '2026-10-11');
+  assert.equal(sundayTestRows.length, 2);
+  for (const r of sundayTestRows) {
+    assert.equal(r.content, 'لم ينجز بسبب إجراء فرض.');
+    assert.equal(r.lessonType, 'assessment');
+    assert.equal(r.completionStatus, 'postponed');
+    assert.equal(r.midan, undefined);
+    assert.equal(r.maqta, undefined);
+    assert.equal(r.mawrid, undefined);
+    assert.equal(r.ta3alom, undefined);
+    assert.ok(r.note.includes('الفرض الأول'));
+  }
+
+  const mondayExamRows = rows.filter((r) => r.dateStr === '2026-10-12');
+  assert.equal(mondayExamRows.length, 2);
+  for (const r of mondayExamRows) {
+    assert.equal(r.content, 'لم ينجز بسبب إجراء اختبار.');
+    assert.equal(r.lessonType, 'assessment');
+    assert.equal(r.completionStatus, 'postponed');
+    assert.equal(r.midan, undefined);
+    assert.equal(r.maqta, undefined);
+    assert.equal(r.mawrid, undefined);
+    assert.equal(r.ta3alom, undefined);
+    assert.ok(r.note.includes('الاختبار الفصلي'));
+  }
+
+  // Remaining teaching days in the week still receive their two annual curriculum sessions
+  for (const section of ['1م1', '2م1']) {
+    const curriculum = rows.filter((r) => r.section === section && r.completionStatus === 'scheduled' && r.content.trim());
+    assert.equal(curriculum.length, 2, `${section} keeps both curriculum sessions on non-exam days`);
+  }
+});
+
+// ---------------------------------------------------------------------------
+// 19. التوليد الآلي متعدد الأسابيع (أسبوعين) دون تكرار
+// ---------------------------------------------------------------------------
+test('generateAnnualLogbookWeek supports multi-week period generation without duplicate slots', () => {
+  const plan = readAnnualPlan(schoolYear);
+  const { rows } = generateAnnualLogbookWeek({
+    startDate: '2026-10-11',
+    gridRows: grid,
+    holidays: [],
+    plan,
+    schoolYear,
+    period: 'أسبوعين',
+  });
+  const week1 = rows.filter((r) => r.dateStr >= '2026-10-11' && r.dateStr < '2026-10-18');
+  const week2 = rows.filter((r) => r.dateStr >= '2026-10-18' && r.dateStr < '2026-10-25');
+  assert.ok(week1.length > 0, 'week 1 rows must exist');
+  assert.ok(week2.length > 0, 'week 2 rows must exist');
+  const keys = rows.map((r) => `${r.dateStr}|${r.time}|${r.section}`);
+  assert.equal(new Set(keys).size, keys.length, 'no duplicate (date, time, section) slots across two weeks');
+});
+
+// ---------------------------------------------------------------------------
+// 20. حفظ التعديلات اليدوية في الأسبوع الثاني عند إعادة التوليد من الأسبوع الأول
+// ---------------------------------------------------------------------------
+test('manual edits in week 2 survive a reset regeneration starting at week 1', () => {
+  const plan = readAnnualPlan(schoolYear);
+  const twoWeekRows = generateAnnualLogbookWeek({
+    startDate: '2026-10-11',
+    gridRows: grid,
+    holidays: [],
+    plan,
+    schoolYear,
+    period: 'أسبوعين',
+  }).rows;
+  const week2Target = twoWeekRows.find((r) => r.dateStr >= '2026-10-18' && r.section === '1م1')!;
+  assert.ok(week2Target, 'expected a week 2 row for 1م1');
+  const editedWeek2: LogEntry = {
+    ...week2Target,
+    content: 'تعديل يدوي في الأسبوع الثاني',
+    manualContent: 'تعديل يدوي في الأسبوع الثاني',
+    manualEdited: true,
+  };
+  const current = twoWeekRows.map((r) => (r.id === week2Target.id ? editedWeek2 : r));
+  const preservedAfterStart = collectPreservedRows([], current).filter((r) => r.dateStr >= '2026-10-11');
+  assert.ok(preservedAfterStart.some((r) => r.id === week2Target.id && r.content === 'تعديل يدوي في الأسبوع الثاني'));
+  const merged = mergeAnnualSynchronizedRows(
+    preservedAfterStart,
+    generateAnnualLogbookWeek({
+      startDate: '2026-10-11',
+      gridRows: grid,
+      holidays: [],
+      plan,
+      schoolYear,
+      period: 'أسبوعين',
+    }).rows
+  );
+  assert.equal(
+    merged.find((r) => r.id === week2Target.id)?.content,
+    'تعديل يدوي في الأسبوع الثاني',
+    'week 2 manual edit must survive regeneration from week 1'
+  );
+});
+
+// ---------------------------------------------------------------------------
+// 21. ظهور أزرار التوليد اليدوي السريع ونطاق التوليد ورابط تعبئة استعمال الزمن
+// ---------------------------------------------------------------------------
+test('DailyLogbook exposes direct manual entry, generation period selector, and timetable fill trigger', () => {
+  const html = renderToStaticMarkup(
+    React.createElement(DailyLogbook, {
+      config: {
+        teacherName: 'أستاذ العلوم',
+        schoolName: 'متوسطة الرائد',
+        directorate: 'تيارت',
+        schoolYear,
+        academicLevel: '1am',
+        sections: '1م1',
+      } as any,
+      showToast: () => {},
+    })
+  );
+  assert.ok(html.includes('إضافة حصة يدوياً'), 'direct manual lesson button must be visible');
+  assert.ok(html.includes('نطاق التوليد:'), 'generation period selector must be visible');
+  assert.ok(html.includes('تعبئة استعمال الزمن'), 'empty timetable quick-fill trigger must be visible');
+});
+

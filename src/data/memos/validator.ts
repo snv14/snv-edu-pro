@@ -1,4 +1,3 @@
-import { OFFICIAL_2AM_DB } from './official_2am'; // Actually, we'll validate the combined DB
 import { seq_1 } from './official_2am_maqta1';
 import { seq_2 } from './official_2am_maqta2';
 import { seq_3 } from './official_2am_maqta3';

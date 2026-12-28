@@ -9,6 +9,18 @@ export interface MemoTable {
 
 export type DB_Table = MemoTable;
 
+export interface ActivityExperiment {
+  id: string;
+  title: string;
+  goal: string;
+  tools: string[];
+  materials: string[];
+  steps: string[];
+  observation: string;
+  conclusion: string;
+  sourcePage?: number;
+}
+
 export interface Activity {
   /** Stable source identifier from the curriculum database. */
   sourceActivityId?: string;
@@ -19,6 +31,7 @@ export interface Activity {
   mola7adha?: string;
   diagrams?: any[];
   tables?: DB_Table[];
+  experiments?: ActivityExperiment[];
 }
 
 export interface LessonMemo {
@@ -54,6 +67,7 @@ export interface LessonMemo {
   irsaeTables?: DB_Table[];
   wadiyaTables?: DB_Table[];
   taqwimTables?: DB_Table[];
+  taqwimDiagrams?: { title?: string; svg?: string; imageUrl?: string; sourcePage?: number; description?: string }[];
   taqwim?: string;
   memoNumber?: string;
   sourcePage?: number;

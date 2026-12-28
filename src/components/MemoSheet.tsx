@@ -50,25 +50,80 @@ const PdfTableList = ({ tables }: { tables?: any[] }) => {
 
 const PdfDiagramList = ({ diagrams }: { diagrams?: any[] }) => {
   if (!diagrams || diagrams.length === 0) return null;
+  const gridClass =
+    diagrams.length > 1
+      ? 'mt-1.5 grid grid-cols-1 sm:grid-cols-2 gap-1.5'
+      : 'mt-1.5 space-y-1.5';
   return (
-    <div className="mt-1.5 space-y-1.5">
+    <div className={gridClass}>
       {diagrams.map((d, i) => {
         const title = d.title || d.diagram_title;
         const svg = d.svg || d.diagram_svg;
         const description = d.description || d.diagram_description;
         return (
-          <div key={i} className="border border-black p-1.5 bg-white break-inside-avoid">
-            {title && <div className="text-[10.5px] font-bold text-center mb-1">{title}</div>}
+          <div key={i} className="border border-black p-1 bg-white break-inside-avoid flex flex-col justify-between">
+            {title && (
+              <div className="text-[10px] font-bold text-center mb-1 leading-tight">
+                {title}
+              </div>
+            )}
             {d.imageUrl && (
-              <img src={d.imageUrl} alt={title || 'سند علمي'} className="max-w-full max-h-[260px] object-contain mx-auto" />
+              <img
+                src={d.imageUrl}
+                alt={title || 'سند علمي'}
+                className={`max-w-full object-contain mx-auto ${diagrams.length > 1 ? 'max-h-[150px]' : 'max-h-[260px]'}`}
+              />
             )}
             {svg && (
               <div className="w-full flex justify-center overflow-x-auto" dangerouslySetInnerHTML={{ __html: sanitizeSvg(svg) }} />
             )}
-            {description && <div className="text-[10px] text-center mt-1">{description}</div>}
+            {description && <div className="text-[9.5px] text-center mt-1 leading-snug">{description}</div>}
           </div>
         );
       })}
+    </div>
+  );
+};
+
+const PdfExperimentList = ({ experiments }: { experiments?: any[] }) => {
+  if (!experiments || experiments.length === 0) return null;
+  return (
+    <div className="mt-1.5 space-y-1.5">
+      {experiments.map((exp, i) => (
+        <div key={exp.id || i} className="border border-black bg-white text-[10px] leading-snug break-inside-avoid">
+          <div className="font-bold border-b border-black bg-gray-100 px-1.5 py-0.5 flex items-center justify-between gap-2">
+            <span>تجربة: {exp.title}</span>
+            {exp.sourcePage && <span className="text-[9px] font-normal">ص {exp.sourcePage}</span>}
+          </div>
+          <div className="p-1.5 space-y-0.5">
+            {exp.goal && (
+              <div><span className="font-bold">الهدف: </span>{exp.goal}</div>
+            )}
+            {exp.tools && exp.tools.length > 0 && (
+              <div><span className="font-bold">الأدوات: </span>{exp.tools.join('، ')}</div>
+            )}
+            {exp.materials && exp.materials.length > 0 && (
+              <div><span className="font-bold">المواد: </span>{exp.materials.join('، ')}</div>
+            )}
+            {exp.steps && exp.steps.length > 0 && (
+              <div>
+                <div className="font-bold">الخطوات:</div>
+                <ol className="list-decimal list-inside pr-1 space-y-0.5">
+                  {exp.steps.map((st: string, si: number) => (
+                    <li key={si}>{st}</li>
+                  ))}
+                </ol>
+              </div>
+            )}
+            {exp.observation && (
+              <div><span className="font-bold">الملاحظة: </span>{exp.observation}</div>
+            )}
+            {exp.conclusion && (
+              <div className="pt-0.5 border-t border-black/20"><span className="font-bold">الاستنتاج: </span>{exp.conclusion}</div>
+            )}
+          </div>
+        </div>
+      ))}
     </div>
   );
 };
@@ -410,6 +465,7 @@ export const MemoSheet: React.FC<MemoSheetProps> = ({
                   </div>
                   <PdfTableList tables={firstActivity?.tables} />
                   <PdfDiagramList diagrams={firstActivity?.diagrams} />
+                  <PdfExperimentList experiments={firstActivity?.experiments} />
                 </>
               )}
             </td>
@@ -420,6 +476,7 @@ export const MemoSheet: React.FC<MemoSheetProps> = ({
                 </div>
                 <PdfTableList tables={firstActivity?.tables} />
                 <PdfDiagramList diagrams={firstActivity?.diagrams} />
+                <PdfExperimentList experiments={firstActivity?.experiments} />
               </td>
             )}
             <td className={`${cell} text-center align-middle`}>
@@ -448,6 +505,7 @@ export const MemoSheet: React.FC<MemoSheetProps> = ({
                       </div>
                       <PdfTableList tables={act.tables} />
                       <PdfDiagramList diagrams={act.diagrams} />
+                      <PdfExperimentList experiments={act.experiments} />
                     </>
                   )}
                 </td>
@@ -458,6 +516,7 @@ export const MemoSheet: React.FC<MemoSheetProps> = ({
                     </div>
                     <PdfTableList tables={act.tables} />
                     <PdfDiagramList diagrams={act.diagrams} />
+                    <PdfExperimentList experiments={act.experiments} />
                   </td>
                 )}
                 <td className={`${cell} text-center align-middle`}>
@@ -512,6 +571,7 @@ export const MemoSheet: React.FC<MemoSheetProps> = ({
                     {lesson.taqwim || 'التقويم يحل على كراس البحث ويصحح قبل مغادرة القسم'}
                   </div>
                   <PdfTableList tables={lesson.taqwimTables} />
+                  <PdfDiagramList diagrams={lesson.taqwimDiagrams} />
                 </>
               )}
             </td>
@@ -521,6 +581,7 @@ export const MemoSheet: React.FC<MemoSheetProps> = ({
                   {lesson.taqwim || 'التقويم يحل على كراس البحث ويصحح قبل مغادرة القسم'}
                 </div>
                 <PdfTableList tables={lesson.taqwimTables} />
+                <PdfDiagramList diagrams={lesson.taqwimDiagrams} />
               </td>
             )}
             <td className={`${cell} text-center align-middle font-bold`}>5 دقائق</td>
