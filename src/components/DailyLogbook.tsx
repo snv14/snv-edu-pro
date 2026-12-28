@@ -81,6 +81,10 @@ import {
   readCustomPhrases,
 } from '../utils/logbookPhrases';
 import { buildLogbookLessonContent } from '../utils/logbookLessonContent';
+import type { JournalReview } from '../dailybook/model';
+import { annotateJournalRows, preserveApprovedJournalRows } from '../dailybook/journalWorkflow';
+import { readJournalStore } from '../dailybook/store';
+import { WeeklyJournalPanel } from './WeeklyJournalPanel';
 
 interface DailyLogbookProps {
   selectedLevel?: '1am' | '2am' | '3am' | '4am';
@@ -206,6 +210,7 @@ export interface HolidayEntry {
 }
 
 export interface LogEntry {
+  journal?: JournalReview;
   id: string;
   dayName: string;
   dateStr: string;
@@ -965,7 +970,7 @@ export const DailyLogbook: React.FC<DailyLogbookProps> = ({
     } catch {}
     return startDate;
   });
-  const [archivedRows, setArchivedRows] = useState<LogEntry[]>(() => {
+  const [archivedRows, setArchivedRowsRaw] = useState<LogEntry[]>(() => {
     try {
       const saved = JSON.parse(localStorage.getItem('daftar_table_v2027') || '{}');
       const prevArchived = Array.isArray(saved.archivedRows) ? saved.archivedRows : [];
@@ -973,6 +978,9 @@ export const DailyLogbook: React.FC<DailyLogbookProps> = ({
       return collectPreservedRows(prevArchived, prevRows);
     } catch { return []; }
   });
+  const setArchivedRows: React.Dispatch<React.SetStateAction<LogEntry[]>> = (action) => {
+    setArchivedRowsRaw(previous => preserveApprovedJournalRows(previous, typeof action === 'function' ? action(previous) : action));
+  };
 
   // لا تظهر صفحات الحصص اليومية إلا بعد ضغط الأستاذ صراحةً على زر التوليد.
   const [hasGeneratedPages, setHasGeneratedPages] = useState<boolean>(() => {
@@ -992,7 +1000,7 @@ export const DailyLogbook: React.FC<DailyLogbookProps> = ({
   });
 
   // Generated Daily Log Entries — تبقى فارغة قبل التوليد اليدوي؛ تظهر الصفحتان 1 و2 فقط.
-  const [rows, setRows] = useState<LogEntry[]>(() => {
+  const [rows, setRowsRaw] = useState<LogEntry[]>(() => {
     try {
       const item = localStorage.getItem('daftar_table_v2027');
       if (item) {
@@ -1016,6 +1024,9 @@ export const DailyLogbook: React.FC<DailyLogbookProps> = ({
     } catch {}
     return [];
   });
+  const setRows: React.Dispatch<React.SetStateAction<LogEntry[]>> = (action) => {
+    setRowsRaw(previous => preserveApprovedJournalRows(previous, typeof action === 'function' ? action(previous) : action));
+  };
 
   const [undoSnapshot, setUndoSnapshot] = useState<{
     rows: LogEntry[];
@@ -1058,6 +1069,7 @@ export const DailyLogbook: React.FC<DailyLogbookProps> = ({
   const handleDeleteManualLesson = (rowId: string) => {
     const target = rows.find((row) => row.id === rowId);
     if (!target) return;
+    if (target.journal?.status === 'approved') { showToast('أنشئ نسخة تصحيح للحصة المعتمدة.'); return; }
     saveUndoSnapshot('حذف حصة يدوية');
     setRows((current) => current.filter((row) => row.id !== rowId));
     setArchivedRows((current) => current.filter(row => row.id !== rowId));
@@ -1460,7 +1472,7 @@ export const DailyLogbook: React.FC<DailyLogbookProps> = ({
       gridRows,
       holidays,
       rows: filteredRows,
-      archivedRows,
+      archivedRows: collectPreservedRows(archivedRows, rows.filter(r => r.journal?.status === 'approved')),
       sequenceStartDate,
       startDate,
       generatedThrough,
@@ -1682,8 +1694,9 @@ export const DailyLogbook: React.FC<DailyLogbookProps> = ({
       plan: readAnnualPlan(config.schoolYear || '2026-2027'),
       schoolYear: config.schoolYear || '2026-2027',
       period: effectivePeriod,
+      repeatLast: readJournalStore().settings.repeatLast,
     });
-    const fresh = result.rows;
+    const fresh = annotateJournalRows(result.rows);
     setAnnualWarnings(result.warnings);
     const archive = collectPreservedRows(archivedRows, rows);
     setArchivedRows(archive);
@@ -3824,6 +3837,13 @@ export const DailyLogbook: React.FC<DailyLogbookProps> = ({
 
         {/* Main Printable Area (Full-Width Centered Desk) */}
         <main id="pages-start" className={`page-desk page-desk--logbook rounded-2xl p-2 md:p-6 lg:p-8 ${isPreviewModalOpen ? 'print:hidden' : ''}`}>
+          <WeeklyJournalPanel rows={rows} setRows={setRows} startDate={startDate} teacher={teacher} gridRows={gridRows}
+            schoolYear={config.schoolYear || '2026-2027'} subject={subject} showToast={showToast}
+            onGenerate={(date) => {
+              const fresh = generateAndApplyLogbook(date, 'أسبوع');
+              if (fresh.length) setHasGeneratedPages(true);
+              return fresh.length > 0;
+            }} />
           {hasGeneratedPages && orderedRows.length > 0 && (
             <details className="no-print mb-5 rounded-xl border border-emerald-200 bg-white shadow-2xs overflow-hidden">
               <summary className="cursor-pointer px-4 py-3 flex flex-wrap items-center justify-between gap-2 bg-gradient-to-l from-emerald-50 to-white text-[12.5px] font-extrabold text-[#164b8b] select-none">
