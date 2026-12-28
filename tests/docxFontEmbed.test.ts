@@ -23,6 +23,30 @@ import { exportCorrectionMemoDataToDocx } from '../src/utils/correctionMemoExpor
 import { createDefaultCorrectionMemo } from '../src/services/correctionMemoModel';
 import type { LessonMemo, MemoConfig } from '../src/types';
 
+test('Memo Word export retains activity experiments and illustration descriptions', async () => {
+  const lesson = makeSampleLesson();
+  lesson.anshita = [{
+    title: 'نشاط',
+    asila: 'سؤال',
+    ajwiba: 'جواب',
+    diagrams: [{ title: 'رسم', description: 'شرح الرسم' }],
+    experiments: [{
+      id: 'example', title: 'تجربة تعليمية', goal: 'هدف',
+      tools: ['أداة'], materials: ['مادة'], steps: ['خطوة'],
+      observation: 'ملاحظة', conclusion: 'استنتاج',
+    }],
+  }];
+  lesson.taqwimDiagrams = [{ title: 'رسم التقويم', description: 'شرح التقويم' }];
+  const blob = await generateDocx(lesson, makeSampleConfig(), [true], false, {
+    allowFallback: true, fontLoader: async () => { throw new Error('offline'); },
+  });
+  const xml = extractZipEntries(Buffer.from(await blob.arrayBuffer())).get('word/document.xml')!.toString('utf8');
+  for (const value of ['تجربة تعليمية', 'خطوة', 'استنتاج', 'شرح الرسم', 'شرح التقويم']) {
+    assert.ok(xml.includes(value), value);
+  }
+  assert.doesNotMatch(xml, /<w:cantSplit\s*\/>/);
+});
+
 const ALL_FONT_IDS: HandwritingFontId[] = [
   'playpen',
   'harmattan',
