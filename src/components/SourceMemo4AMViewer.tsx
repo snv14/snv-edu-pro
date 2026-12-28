@@ -46,7 +46,7 @@ import {
   search4AMArchive,
 } from '../data/archive4am';
 import { sanitizeSvg } from '../utils/sanitizeHtml';
-import { getArchiveImageFileName } from '../utils/archiveImageDownload';
+import { getArchiveImageFileName, handleArchiveImageDownload } from '../utils/archiveImageDownload';
 
 type ArchiveTab =
   | 'memos'
@@ -854,7 +854,7 @@ export const SourceMemo4AMViewer: React.FC<Props> = ({
                                   <a
                                     href={med.imageUrl}
                                     download={getArchiveImageFileName(med.title, med.imageUrl, med.sourcePage)}
-                                    onClick={(e) => e.stopPropagation()}
+                                    onClick={handleArchiveImageDownload}
                                     title={`تحميل ${med.title}`}
                                     aria-label={`تحميل ${med.title}`}
                                     className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-indigo-50 hover:bg-indigo-700 text-indigo-800 hover:text-white border border-indigo-200 text-[10px] font-black transition"
@@ -1074,7 +1074,7 @@ export const SourceMemo4AMViewer: React.FC<Props> = ({
                             <a
                               href={med.imageUrl}
                               download={getArchiveImageFileName(med.title, med.imageUrl, med.sourcePage)}
-                              onClick={(e) => e.stopPropagation()}
+                              onClick={handleArchiveImageDownload}
                               title={`تحميل ${med.title}`}
                               aria-label={`تحميل ${med.title}`}
                               className="mt-auto inline-flex items-center justify-center gap-1 px-2 py-1 rounded-lg bg-indigo-50 hover:bg-indigo-700 text-indigo-800 hover:text-white border border-indigo-200 text-[10px] font-black transition"
@@ -1147,7 +1147,7 @@ export const SourceMemo4AMViewer: React.FC<Props> = ({
                   <a
                     href={med.imageUrl}
                     download={getArchiveImageFileName(med.title, med.imageUrl, med.sourcePage)}
-                    onClick={(e) => e.stopPropagation()}
+                    onClick={handleArchiveImageDownload}
                     title={`تحميل ${med.title}`}
                     aria-label={`تحميل ${med.title}`}
                     className="mt-auto inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-xl bg-indigo-50 hover:bg-indigo-700 text-indigo-800 hover:text-white border border-indigo-200 text-[11px] font-black transition"
@@ -1338,7 +1338,7 @@ export const SourceMemo4AMViewer: React.FC<Props> = ({
                           <a
                             href={med.imageUrl}
                             download={getArchiveImageFileName(med.title, med.imageUrl, med.sourcePage)}
-                            onClick={(e) => e.stopPropagation()}
+                            onClick={handleArchiveImageDownload}
                             title={`تحميل ${med.title}`}
                             aria-label={`تحميل ${med.title}`}
                             className="mt-auto inline-flex items-center justify-center gap-1 px-2 py-1 rounded-lg bg-indigo-50 hover:bg-indigo-700 text-indigo-800 hover:text-white border border-indigo-200 text-[10px] font-black transition"
@@ -1414,7 +1414,7 @@ export const SourceMemo4AMViewer: React.FC<Props> = ({
                 </div>
                 <div className="flex items-center gap-2 shrink-0">
                   {previewLightbox.imageUrl && (
-                    <a
+                    <a onClick={handleArchiveImageDownload}
                       href={previewLightbox.imageUrl}
                       download={getArchiveImageFileName(
                         previewLightbox.title,
@@ -1518,7 +1518,7 @@ export const SourceMemo4AMViewer: React.FC<Props> = ({
                         <a
                           href={m.imageUrl}
                           download={getArchiveImageFileName(m.title, m.imageUrl, m.sourcePage)}
-                          onClick={(e) => e.stopPropagation()}
+                          onClick={handleArchiveImageDownload}
                           title={`تحميل ${m.title}`}
                           aria-label={`تحميل ${m.title}`}
                           className="mt-auto inline-flex items-center justify-center gap-1 px-2 py-1 rounded-lg bg-indigo-50 hover:bg-indigo-700 text-indigo-800 hover:text-white border border-indigo-200 text-[10px] font-black transition"
