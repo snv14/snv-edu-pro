@@ -8,6 +8,7 @@ import { ANNUAL_STORAGE_KEY, getDefaultCalendarSettings, recalculateDistribution
 import { annualDistributionVersion } from './annualDistributionMigration';
 import { detectLevelFromSection, extractGroupInfo, formatDateToIsoString, getLogbookPeriodEnd, isValidTimetablePeriod } from './dailyLogbookGenerator';
 import { LOGBOOK_PROGRESSIONS, type PedagogicalUnitRecord } from '../data/logbook';
+import { readJournalStore } from '../dailybook/store';
 
 export type AnnualLevel = '1am' | '2am' | '3am' | '4am';
 export const ANNUAL_LEVELS: AnnualLevel[] = ['1am', '2am', '3am', '4am'];
@@ -28,12 +29,27 @@ export function readAnnualPlan(schoolYear: string, raw?: string | null): AnnualP
   const settings: SchoolCalendarSettings = stored.globalCalendarSettings || getDefaultCalendarSettings(schoolYear);
   const rows = {} as AnnualPlan['rows'];
   const settingsByLevel = {} as AnnualPlan['settingsByLevel'];
+  const journal = readJournalStore();
   for (const level of ANNUAL_LEVELS) {
     const entry = stored[level];
     const base = entry?.curriculumDataVersion === annualDistributionVersion(level) && Array.isArray(entry.items) && entry.items.length
       ? entry.items : DEFAULT_ROWS[level];
     settingsByLevel[level] = stored.globalCalendarSettings || entry?.calendarSettings || settings;
-    rows[level] = recalculateDistributionRows(base, settingsByLevel[level]);
+    const imported = journal.references.weeks.filter(w => w.level === level && w.schoolYear === schoolYear && w.subject === journal.settings.subject);
+    rows[level] = imported.length ? imported.map(w => {
+      const matches = journal.references.program.filter(p => p.level === level && p.subject === w.subject
+        && p.resource.trim() === w.resource.trim() && (!w.segment || p.segment.trim() === w.segment.trim()));
+      const program = matches.length === 1 ? matches[0] : undefined;
+      return {
+        id: w.id, week: w.week, month: '', dates: `${w.from} / ${w.to}`,
+        midan: w.domaine, maqta: w.segment, mawrid: w.resource,
+        session1: w.session1, session2: w.session2, sourceYear: schoolYear,
+        percent: w.percent === null ? undefined : String(w.percent),
+        isHoliday: w.kind === 'holiday', isExam: w.kind === 'exam',
+        holidayLabel: w.kind === 'holiday' ? w.label : undefined,
+        learningUnit: program?.sousResource, taqwim: program?.evaluation,
+      };
+    }) : recalculateDistributionRows(base, settingsByLevel[level]);
   }
   return { rows, settings, settingsByLevel };
 }
@@ -266,12 +282,13 @@ function resolveAnnualProgressionUnit(
 
 /** Match timetable jobs to the two sessions of their actual annual-plan school week. */
 export function generateAnnualLogbookWeek(params: {
-  startDate: string; gridRows: TimetableGridRow[]; holidays: HolidayEntry[]; plan: AnnualPlan; schoolYear: string; period?: string;
+  startDate: string; gridRows: TimetableGridRow[]; holidays: HolidayEntry[]; plan: AnnualPlan; schoolYear: string; period?: string; repeatLast?: boolean;
 }): { rows: LogEntry[]; warnings: string[] } {
   const { startDate, gridRows, holidays, plan, schoolYear, period = 'أسبوع' } = params;
   const end = getLogbookPeriodEnd(startDate, period);
   if (!startDate || !end) return { rows: [], warnings: ['تاريخ البداية غير صالح.'] };
   const rows: LogEntry[] = [], warnings = new Set<string>();
+  const journal = readJournalStore();
   const byWeek = {} as Record<AnnualLevel, Map<string, OfficialAnnualDistributionRow[]>>;
   for (const level of ANNUAL_LEVELS) {
     byWeek[level] = new Map();
@@ -365,7 +382,10 @@ export function generateAnnualLogbookWeek(params: {
       }
       const annual = candidates[0];
       if (annual.isHoliday || annual.lessonType === 'holiday') continue;
-      const content = ordinal === 1 ? annual.session1 : ordinal === 2 ? annual.session2 : '';
+      const sourceSession = ordinal === 1 ? 1 : ordinal === 2 || params.repeatLast ? 2 : 0;
+      const rawContent = sourceSession === 1 ? annual.session1 : sourceSession === 2 ? annual.session2 : '';
+      const content = annual.isExam && !/اختبار|إختبار|امتحان/.test(rawContent || '')
+        ? ['اختبار', rawContent?.trim()].filter(Boolean).join(' — ') : rawContent?.trim() || '';
       if (!content?.trim()) warnings.add(`${first.base}: لا توجد حصة ${ordinal} مقابلة في تدرج الأسبوع ${week}؛ تركت فارغة.`);
       const sameDay = visible.every(s => s.date === visible[0].date);
       const group = first.isGroup;
@@ -374,6 +394,9 @@ export function generateAnnualLogbookWeek(params: {
       const rowId = annual.id || `${level}-week-${annual.week || week}`;
       const assessment = Boolean(annual.isExam || /اختبار|إختبار|فرض|تصحيح/.test(content || ''));
       const progressionUnit = resolveAnnualProgressionUnit(level, annual, content);
+      const programs = journal.references.program.filter(p => p.level === level && p.subject === journal.settings.subject
+        && p.resource.trim() === (annual.mawrid || '').trim() && (!annual.maqta || p.segment.trim() === annual.maqta.trim()));
+      const program = programs.length === 1 ? programs[0] : undefined;
       rows.push({
         id: `annual-${visible[0].date}-${first.base}-${timeRank(first.time)}-${ordinal}`,
         dayName: sameDay ? visible[0].day : visible.map(s => s.day).join(' / '),
@@ -381,7 +404,8 @@ export function generateAnnualLogbookWeek(params: {
         time: visible.map(s => `${s.time.replace(/\s*[-–—→←]\s*/g, ' ➔ ')}${group ? ` (ف${s.group})` : ''}`).join(' / '),
         section, level: first.level, content: content || '',
         midan: annual.midan, maqta: annual.maqta, mawrid: annual.mawrid,
-        ta3alom: annual.learningUnit, taqwim: annual.taqwim,
+        ta3alom: annual.learningUnit || program?.sousResource, taqwim: annual.taqwim || program?.evaluation,
+        moshkila: program?.problem,
         sourceSequenceId: annual.sourceSequenceId,
         sourceResourceId: annual.sourceResourceId,
         sourceLearningUnitId: annual.sourceLearningUnitId || progressionUnit?.id,
@@ -393,7 +417,7 @@ export function generateAnnualLogbookWeek(params: {
         activitiesList: content ? [content] : [],
         note: content ? (group ? 'عمل بالأفواج' : 'حصة جماعية') : 'لا توجد حصة مقابلة في التدرج السنوي؛ تُستكمل يدوياً.',
         lessonType: assessment ? 'assessment' : annual.isIntroductory ? 'introductory' : annual.isRemediation ? 'remediation' : 'curriculum',
-        sourceAnnualRowId: rowId, sourceAnnualSession: ordinal <= 2 ? ordinal as 1 | 2 : undefined,
+        sourceAnnualRowId: rowId, sourceAnnualSession: sourceSession ? sourceSession as 1 | 2 : undefined,
         progressionOrder: typeof annual.week === 'number' ? annual.week : undefined,
         weekNumber: typeof annual.week === 'number' ? annual.week : undefined,
         completionStatus: 'scheduled',

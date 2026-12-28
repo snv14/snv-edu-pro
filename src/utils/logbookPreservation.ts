@@ -5,12 +5,14 @@ import { getLogbookPeriodEnd, isLogbookRowOnOrAfter } from './dailyLogbookGenera
 export function logbookRowKey(row: LogEntry): string {
   const times = (row.time || '').match(/\d{1,2}[:h]\d{2}/gi) || [];
   const time = times.map(value => value.toLowerCase().replace('h', ':').padStart(5, '0')).join('|');
-  return `${row.dateStr || ''}|${time || row.time || ''}|${(row.section || '').trim()}`;
+  const slot = `${row.dateStr || ''}|${time || row.time || ''}|${(row.section || '').trim()}`;
+  return row.journal?.revisionOf ? `${slot}|revision:${row.id}` : slot;
 }
 
 /** Records with teacher-entered content or a real execution state must survive regeneration. */
 export function isPreservedLogbookRow(row: LogEntry): boolean {
   return String(row.id || '').startsWith('manual-') ||
+    Boolean(row.journal && (row.journal.status !== 'draft' || row.journal.revisionOf)) ||
     (!row.sourceLearningUnitId && !row.sourceAnnualRowId) ||
     Boolean(row.manualContent || row.attendance || row.manualEdited) ||
     Boolean(row.completionStatus && row.completionStatus !== 'scheduled');
@@ -20,7 +22,10 @@ export function isPreservedLogbookRow(row: LogEntry): boolean {
 export function collectPreservedRows(archived: LogEntry[], current: LogEntry[]): LogEntry[] {
   const byKey = new Map<string, LogEntry>();
   for (const row of [...archived, ...current]) {
-    if (isPreservedLogbookRow(row)) byKey.set(logbookRowKey(row), row);
+    if (isPreservedLogbookRow(row)) {
+      const key = logbookRowKey(row);
+      if (byKey.get(key)?.journal?.status !== 'approved') byKey.set(key, row);
+    }
   }
   return [...byKey.values()];
 }
