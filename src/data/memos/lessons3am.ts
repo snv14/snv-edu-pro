@@ -1,3 +1,4 @@
+import { EVALUATION_3AM } from './evaluationIndicators3am';
 import { DB_Sequence } from './schema';
 import { seq_3am_1 } from './official_3am_maqta1';
 import { seq_3am_2 } from './official_3am_maqta2';
@@ -21,6 +22,8 @@ export function buildLessons3AM(): any[] {
         let diagramSvg: string | undefined = undefined;
         let diagramTitle: string | undefined = undefined;
         const firstAct = lu.activities[0];
+        const evaluation = EVALUATION_3AM[res.resource_id];
+        const irsaeIsInstruction = /^(يوجه|يوجّه|يطلب|يبني|يبني الحصيلة|يسجل|يثبت|يثبّت|يصوغ|يساعد|يوضح للتلاميذ)/.test((lu.irsae || '').trim());
         const diagrams = lu.activities.flatMap(a => (a.diagrams || []).map(d => ({
           title: d.diagram_title,
           svg: d.diagram_svg
@@ -43,7 +46,8 @@ export function buildLessons3AM(): any[] {
           markaba: lu.markaba,
           marifa: lu.marifa,
           manhaji: lu.manhaji,
-          ma3ayirTaqwim: lu.qayimi,
+          ma3ayirTaqwim: lu.qayimi || evaluation?.criterion || '',
+          moashiratTaqwim: evaluation?.indicators.map(item => `• ${item}`).join('\n') || '',
           mostalahat: lu.mostalahat,
           wasail: lu.wasail,
           zamanKoli: firstAct?.zaman || '',
@@ -53,7 +57,9 @@ export function buildLessons3AM(): any[] {
           wadiya: lu.wadiya,
           moshkila: lu.moshkila,
           faradiyat: lu.faradiyat,
-          irsae: lu.irsae,
+          // Retain the teacher instruction and use the recorded knowledge as the summary.
+          ustadhNashat: irsaeIsInstruction ? { irsae: lu.irsae } : undefined,
+          irsae: irsaeIsInstruction && lu.marifa ? lu.marifa : lu.irsae,
           taqwim: lu.taqwim,
           wadiyaTables: lu.wadiya_tables,
           irsaeTables: lu.irsae_tables,
@@ -77,3 +83,4 @@ export function buildLessons3AM(): any[] {
 }
 
 export const LESSONS_3AM = buildLessons3AM();
+
