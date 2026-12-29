@@ -10,6 +10,7 @@ import {
 } from '../services/handwritingStyle';
 
 import { waitForImages } from './exportDom';
+import { compactMemoExport } from './compactExportLayout';
 import { canSplitMemoRows, fitScale, memoPageGeometry, paginate, type MemoPageGeometry } from './memoPageLayout';
 import { buildTeacherStampSvg, stampColorForLevel } from './teacherStampSvg';
 
@@ -89,6 +90,7 @@ const createMeasureStage = (paper: HTMLElement, geometry: MemoPageGeometry, hwSt
   stage.style.setProperty('-webkit-backdrop-filter', 'none');
   applyExportStyle(stage, hwStyle);
   host.appendChild(stage);
+  compactMemoExport(stage);
   normalizeStageForPaging(stage);
   return { stage, cleanup: () => host.remove() };
 };
@@ -117,9 +119,9 @@ const normalizeStageForPaging = (stage: HTMLElement): void => {
   // Keep Arabic glyphs clear of cell borders in the captured page.
   stage.querySelectorAll<HTMLElement>('td, th').forEach((cell) => {
     const style = getComputedStyle(cell);
-    cell.style.lineHeight = '1.4';
-    cell.style.paddingTop = `${Math.max(3, parseFloat(style.paddingTop) || 0)}px`;
-    cell.style.paddingBottom = `${Math.max(3, parseFloat(style.paddingBottom) || 0)}px`;
+    cell.style.lineHeight = '1.3';
+    cell.style.paddingTop = `${Math.min(2, parseFloat(style.paddingTop) || 0)}px`;
+    cell.style.paddingBottom = `${Math.min(2, parseFloat(style.paddingBottom) || 0)}px`;
     cell.style.overflow = 'visible';
     cell.style.height = 'auto';
   });
