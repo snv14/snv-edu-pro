@@ -14,8 +14,8 @@ export function compactMemoExport(root: HTMLElement): void {
     block.style.gap = '3px';
     const multiple = block.querySelectorAll('.memo-diagram-item').length > 1;
     block.querySelectorAll<HTMLElement | SVGElement>('.memo-diagram-item img, .memo-diagram-item svg').forEach(media => {
-      media.style.maxHeight = multiple ? '120px' : '210px';
-      media.style.maxWidth = '100%';
+      media.style.maxHeight = multiple ? '145px' : '190px';
+      media.style.maxWidth = multiple ? 'min(100%, 235px)' : 'min(100%, 420px)';
       media.style.width = 'auto';
       media.style.height = 'auto';
       media.style.marginLeft = 'auto';

@@ -19,7 +19,7 @@ test('compact memo spacing retains smaller padding and limits diagram size', () 
   try {
     compactMemoExport(root);
     assert.deepEqual(cell.style, { paddingTop: '1px', paddingBottom: '2px', lineHeight: '1.3' });
-    assert.equal((image.style as Record<string, string>).maxHeight, '120px');
+    assert.equal((image.style as Record<string, string>).maxHeight, '145px');
     assert.equal((item.style as Record<string, string>).justifyContent, 'flex-start');
     compactSheetExport(root);
     assert.equal((cell.style as Record<string, string>).paddingBottom, '3px');
