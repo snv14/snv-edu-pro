@@ -188,6 +188,17 @@ const SVG_TAQWIM_DIAGRAMS_3AM: Record<
 
 export const ARCHIVE_3AM_LESSONS: LessonMemo[] = RAW_ARCHIVE_3AM_LESSONS.map((lesson) => {
   const lessonId = getLessonKey(lesson);
+  // The four section covers belong to the first memo of each section.
+  const coverPages: Record<string, number> = { '01': 1, '15': 48, '22': 70, '28': 84 };
+  const coverPage = coverPages[String(lesson.memoNumber).padStart(2, '0')];
+  const sectionCovers = ARCHIVE_3AM_MEDIA.filter(
+    m => m.sourcePage === coverPage && m.tags.includes('غلاف')
+  ).map(m => ({
+    title: m.title,
+    imageUrl: m.imageUrl,
+    sourcePage: m.sourcePage,
+    description: m.description,
+  }));
   const enrichedActivities = lesson.anshita.map((act, idx) => {
     const actId = act.sourceActivityId || `${lessonId}_act_${idx + 1}`;
     const linkedMediaDiagrams = ARCHIVE_3AM_MEDIA.filter(
@@ -247,6 +258,7 @@ export const ARCHIVE_3AM_LESSONS: LessonMemo[] = RAW_ARCHIVE_3AM_LESSONS.map((le
   return {
     ...lesson,
     anshita: enrichedActivities,
+    diagrams: dedupeDiagrams([...(lesson.diagrams || []), ...sectionCovers]),
     taqwimTables: dedupeTables([...(lesson.taqwimTables || []), ...lessonEvalExtraTables]),
     taqwimDiagrams: dedupeDiagrams([
       ...(lesson.taqwimDiagrams || []),
