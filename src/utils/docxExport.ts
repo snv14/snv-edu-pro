@@ -35,6 +35,7 @@ import {
 
 import { FALLBACK_1X1_PNG, base64ToUint8Array } from './exportDom';
 import { resolveKafaaKhitamiya } from './memoKafaa';
+import { DEFAULT_MEMO_NOTE, memoStage } from './memoLayout';
 
 const imageDataUrlToPng = async (dataUrl: string): Promise<Uint8Array> => {
   try {
@@ -366,11 +367,18 @@ export const generateDocx = async (
   const activityMedia = new Map<Activity, Paragraph[]>();
   for (const activity of lesson.anshita || []) {
     activityMedia.set(activity, [
-      ...await renderDiagrams(activity.diagrams, hwOpts, 240),
+      ...await renderDiagrams(activity.diagrams, hwOpts, 500),
       ...renderExperiments(activity.experiments, hwOpts),
     ]);
   }
-  const assessmentDiagrams = await renderDiagrams(lesson.taqwimDiagrams, hwOpts, 240);
+  const assessmentDiagrams = await renderDiagrams(lesson.taqwimDiagrams, hwOpts, 500);
+  const customSections: (Paragraph | Table)[] = [];
+  for (const section of lesson.customSections || []) {
+    customSections.push(createParagraph(section.title, true, "000000", 22, AlignmentType.RIGHT, hwOpts));
+    customSections.push(createParagraph(section.text, false, "000000", 20, AlignmentType.RIGHT, hwOpts));
+    customSections.push(...await renderDiagrams(section.diagrams, hwOpts, 500),
+      ...renderTables(section.tables, hwOpts), ...renderExperiments(section.experiments, hwOpts));
+  }
 
   const blackBorder = { style: BorderStyle.SINGLE, size: 6, color: "000000" };
   const pdfBorders = {
@@ -396,43 +404,44 @@ export const generateDocx = async (
   const firstAct = visibleActivities[0];
   const restActs = visibleActivities.slice(1);
 
+  const stage = (key: Parameters<typeof memoStage>[1]) => memoStage(lesson, key);
   const flowRows: TableRow[] = [
     new TableRow({
       tableHeader: true,
       cantSplit: false,
       children: [
-        pdfCell([createParagraph("المراحل", true, "000000", 20, AlignmentType.CENTER, hwOpts)], { widthPct: 18 }),
-        pdfCell([createParagraph("نشاط الأستاذ", true, "000000", 20, AlignmentType.CENTER, hwOpts)], { widthPct: 35 }),
-        pdfCell([createParagraph("نشاط المتعلم (التلميذ)", true, "000000", 20, AlignmentType.CENTER, hwOpts)], { widthPct: 37 }),
-        pdfCell([createParagraph("المدة الزمنية", true, "000000", 20, AlignmentType.CENTER, hwOpts)], { widthPct: 10 }),
+        pdfCell([createParagraph("المراحل", true, "000000", 20, AlignmentType.CENTER, hwOpts)], { widthPct: 14 }),
+        pdfCell([createParagraph("نشاط الأستاذ", true, "000000", 20, AlignmentType.CENTER, hwOpts)], { widthPct: 39 }),
+        pdfCell([createParagraph("نشاط المتعلم (التلميذ)", true, "000000", 20, AlignmentType.CENTER, hwOpts)], { widthPct: 39 }),
+        pdfCell([createParagraph("المدة الزمنية", true, "000000", 20, AlignmentType.CENTER, hwOpts)], { widthPct: 8 }),
       ],
     }),
     new TableRow({
       cantSplit: false,
       children: [
-        pdfCell([createParagraph("وضعية الانطلاق", true, "000000", 20, AlignmentType.CENTER, hwOpts)]),
+        pdfCell([createParagraph(stage("intro").label, true, "000000", 20, AlignmentType.CENTER, hwOpts)]),
         pdfCell([createParagraph(lesson.wadiya || "", false, "000000", 20, AlignmentType.RIGHT, hwOpts)]),
         pdfCell([
-          createParagraph(lesson.mutaalimNashat?.inilitaq || "يقرأها مرتين وتناقش مناقشة بسيطة للوصول الى المشكل", false, "000000", 20, AlignmentType.RIGHT, hwOpts),
+          createParagraph(lesson.mutaalimNashat?.inilitaq ?? "يقرأها مرتين وتناقش مناقشة بسيطة للوصول الى المشكل", false, "000000", 20, AlignmentType.RIGHT, hwOpts),
           ...renderTables(lesson.wadiyaTables, hwOpts),
         ]),
-        pdfCell([createParagraph("10 دقائق", true, "000000", 20, AlignmentType.CENTER, hwOpts)], {}),
+        pdfCell([createParagraph(stage("intro").duration, true, "000000", 20, AlignmentType.CENTER, hwOpts)], {}),
       ],
     }),
     new TableRow({
       cantSplit: false,
       children: [
         pdfCell([
-          createParagraph("المشكل", true, "000000", 20, AlignmentType.CENTER, hwOpts),
+          createParagraph(stage("problem").label, true, "000000", 20, AlignmentType.CENTER, hwOpts),
           createParagraph("الفرضيات", true, "000000", 20, AlignmentType.CENTER, hwOpts),
         ]),
         pdfCell([
-          createParagraph(`المشكل= ${lesson.moshkila || "يوجه التلميذ لطرح المشكل على كراس البحث"}`, false, "000000", 20, AlignmentType.RIGHT, hwOpts),
+          createParagraph(`المشكل= ${lesson.moshkila ?? "يوجه التلميذ لطرح المشكل على كراس البحث"}`, false, "000000", 20, AlignmentType.RIGHT, hwOpts),
           createParagraph("الفرضيات= نطلب من التلميذ صياغة الفرضيات على كراس البحث (محاولة تجنيد التصورات على المشكل المطروح)", false, "000000", 20, AlignmentType.RIGHT, hwOpts),
         ]),
         pdfCell([
           createParagraph("المشكل= يسجل المشكل المطلوب (من طرف التلميذ)", false, "000000", 20, AlignmentType.RIGHT, hwOpts),
-          createParagraph(`الفرضيات= ${lesson.faradiyat || "يصيغها التلميذ ويسجلها على السبورة بعضها لا تتعدى الأربعة"}`, false, "000000", 20, AlignmentType.RIGHT, hwOpts),
+          createParagraph(`الفرضيات= ${lesson.faradiyat ?? "يصيغها التلميذ ويسجلها على السبورة بعضها لا تتعدى الأربعة"}`, false, "000000", 20, AlignmentType.RIGHT, hwOpts),
         ]),
         pdfCell([createParagraph("", false, "000000", 20, AlignmentType.CENTER, hwOpts)]),
       ],
@@ -442,22 +451,22 @@ export const generateDocx = async (
       children: [
         pdfCell([
           createParagraph("النشاط الأول= يسجل", true, "000000", 20, AlignmentType.CENTER, hwOpts),
-          createParagraph("مرحلة البحث والتقصي", true, "000000", 20, AlignmentType.CENTER, hwOpts),
+          createParagraph(stage("activities").label, true, "000000", 20, AlignmentType.CENTER, hwOpts),
         ]),
         pdfCell([
-          createParagraph(firstAct?.title || "النشاط الأول=", true, "000000", 22, AlignmentType.RIGHT, hwOpts),
-          createParagraph(firstAct?.asila || "", false, "000000", 20, AlignmentType.RIGHT, hwOpts),
+          createParagraph(firstAct?.title ?? "النشاط الأول=", true, "000000", 22, AlignmentType.RIGHT, hwOpts),
+          createParagraph(firstAct?.asila ?? "", false, "000000", 20, AlignmentType.RIGHT, hwOpts),
         ]),
         pdfCell([
-          createParagraph(firstAct?.ajwiba || "", false, "000000", 20, AlignmentType.RIGHT, hwOpts),
+          createParagraph(firstAct?.ajwiba ?? "", false, "000000", 20, AlignmentType.RIGHT, hwOpts),
           ...renderTables(firstAct?.tables, hwOpts),
-          ...mediaFor(firstAct),
         ]),
         pdfCell([createParagraph(firstAct?.zaman || "", false, "000000", 20, AlignmentType.CENTER, hwOpts)]),
       ],
     }),
+    ...(mediaFor(firstAct).length ? [new TableRow({ cantSplit: false, children: [pdfCell(mediaFor(firstAct), { columnSpan: 4 })] })] : []),
     ...(restActs.length > 0
-      ? restActs.map((act, idx) => new TableRow({
+      ? restActs.flatMap((act, idx) => [new TableRow({
           cantSplit: false,
           children: [
             pdfCell([createParagraph(idx === 0 ? "النشاط الثاني=" : `النشاط ${idx + 2}=`, true, "000000", 20, AlignmentType.CENTER, hwOpts)]),
@@ -468,11 +477,10 @@ export const generateDocx = async (
             pdfCell([
               createParagraph(act.ajwiba || "", false, "000000", 20, AlignmentType.RIGHT, hwOpts),
               ...renderTables(act.tables, hwOpts),
-              ...mediaFor(act),
             ]),
             pdfCell([createParagraph(act.zaman || "", false, "000000", 20, AlignmentType.CENTER, hwOpts)]),
           ],
-        }))
+        }), ...(mediaFor(act).length ? [new TableRow({ cantSplit: false, children: [pdfCell(mediaFor(act), { columnSpan: 4 })] })] : [])])
       : [new TableRow({
           cantSplit: false,
           children: [
@@ -485,26 +493,26 @@ export const generateDocx = async (
     new TableRow({
       cantSplit: false,
       children: [
-        pdfCell([createParagraph("إرساء الموارد المعرفية", true, "000000", 20, AlignmentType.CENTER, hwOpts)]),
-        pdfCell([createParagraph(lesson.ustadhNashat?.irsae || "إرساء الموارد المعرفية= تسجل بالتدريج من خلال تعليمات واضحة ومباشرة لأنها تقيس الاستنتاجات المتوصل إليها من الأنشطة (كتابة التعليمات)", false, "000000", 20, AlignmentType.RIGHT, hwOpts)]),
+        pdfCell([createParagraph(stage("irsae").label, true, "000000", 20, AlignmentType.CENTER, hwOpts)]),
+        pdfCell([createParagraph(lesson.ustadhNashat?.irsae ?? "إرساء الموارد المعرفية= تسجل بالتدريج من خلال تعليمات واضحة ومباشرة لأنها تقيس الاستنتاجات المتوصل إليها من الأنشطة (كتابة التعليمات)", false, "000000", 20, AlignmentType.RIGHT, hwOpts)]),
         pdfCell([
           createParagraph(lesson.irsae || "", false, "000000", 20, AlignmentType.RIGHT, hwOpts),
           ...renderTables(lesson.irsaeTables, hwOpts),
         ]),
-        pdfCell([createParagraph("05 دقائق", true, "000000", 20, AlignmentType.CENTER, hwOpts)]),
+        pdfCell([createParagraph(stage("irsae").duration, true, "000000", 20, AlignmentType.CENTER, hwOpts)]),
       ],
     }),
     new TableRow({
       cantSplit: false,
       children: [
-        pdfCell([createParagraph("التقويم", true, "000000", 20, AlignmentType.CENTER, hwOpts)]),
-        pdfCell([createParagraph(lesson.ustadhNashat?.taqwim || "التقويم= يكون بسيط يقيس أهم ما تعلمه التلميذ خلال هذه الوضعية التعلمية", false, "000000", 20, AlignmentType.RIGHT, hwOpts)]),
+        pdfCell([createParagraph(stage("assessment").label, true, "000000", 20, AlignmentType.CENTER, hwOpts)]),
+        pdfCell([createParagraph(lesson.ustadhNashat?.taqwim ?? "التقويم= يكون بسيط يقيس أهم ما تعلمه التلميذ خلال هذه الوضعية التعلمية", false, "000000", 20, AlignmentType.RIGHT, hwOpts)]),
         pdfCell([
-          createParagraph(lesson.taqwim || "التقويم يحل على كراس البحث ويصحح قبل مغادرة القسم", false, "000000", 20, AlignmentType.RIGHT, hwOpts),
+          createParagraph(lesson.taqwim ?? "التقويم يحل على كراس البحث ويصحح قبل مغادرة القسم", false, "000000", 20, AlignmentType.RIGHT, hwOpts),
           ...renderTables(lesson.taqwimTables, hwOpts),
           ...assessmentDiagrams,
         ]),
-        pdfCell([createParagraph("5 دقائق", true, "000000", 20, AlignmentType.CENTER, hwOpts)]),
+        pdfCell([createParagraph(stage("assessment").duration, true, "000000", 20, AlignmentType.CENTER, hwOpts)]),
       ],
     }),
   ];
@@ -548,8 +556,8 @@ export const generateDocx = async (
               children: [
                 pdfCell([createParagraph(`الأستاذ: ${config.teacherName || ""}`, true, "000000", 20, AlignmentType.RIGHT, hwOpts)], { widthPct: 28 }),
                 pdfCell([createParagraph(`المستوى: ${levelLabel}`, true, "000000", 20, AlignmentType.RIGHT, hwOpts)], { widthPct: 26 }),
-                pdfCell([createParagraph(`التاريخ: ${(config as any).memoDate || ""}`, true, "000000", 20, AlignmentType.RIGHT, hwOpts)], { widthPct: 24 }),
-                pdfCell([createParagraph(`مذكرة رقم: ${config.memoNumber || lesson.memoNumber || ""}`, true, "000000", 20, AlignmentType.RIGHT, hwOpts)], { widthPct: 22 }),
+                pdfCell([createParagraph(`التاريخ: ${lesson.memoDate ?? (config as any).memoDate ?? ""}`, true, "000000", 20, AlignmentType.RIGHT, hwOpts)], { widthPct: 24 }),
+                pdfCell([createParagraph(`مذكرة رقم: ${lesson.memoNumber ?? config.memoNumber ?? ""}`, true, "000000", 20, AlignmentType.RIGHT, hwOpts)], { widthPct: 22 }),
               ],
             }),
             new TableRow({
@@ -605,13 +613,21 @@ export const generateDocx = async (
         new Table({
           visuallyRightToLeft: true,
           width: { size: 100, type: WidthType.PERCENTAGE },
-          columnWidths: [2002, 3892, 4114, 1112],
+          columnWidths: [1497, 4170, 4170, 855],
           borders: pdfBorders,
-          rows: flowRows,
+          rows: flowRows.filter((_, i) => {
+            if (i === 0) return true;
+            if (i === 1) return !stage('intro').hidden;
+            if (i === 2) return !stage('problem').hidden;
+            if (i === flowRows.length - 2) return !stage('irsae').hidden;
+            if (i === flowRows.length - 1) return !stage('assessment').hidden;
+            return !stage('activities').hidden && visibleActivities.length > 0;
+          }),
         }),
-        createParagraph("ملاحظة = الأربعين دقيقة المتبقية تخصص للنشاطات إذا كان نشاط طويل تخصص له كل الوقت أو إذا كان بسيط فتنجز عدة أنشطة في الحصة مع احترام الحجم الساعي المخصص لكل وضعية تعلمية من المنهاج والمخططات السنوية.", true, "000000", 19, AlignmentType.RIGHT, hwOpts),
+        ...(!stage('note').hidden ? [createParagraph(`${stage('note').label} = ${lesson.memoNote ?? DEFAULT_MEMO_NOTE}`, true, "000000", 19, AlignmentType.RIGHT, hwOpts)] : []),
         ...diagramParagraphs,
         ...renderTables(lesson.supplementaryTables, hwOpts),
+        ...customSections,
         new Table({
           visuallyRightToLeft: true,
           width: { size: 100, type: WidthType.PERCENTAGE },
