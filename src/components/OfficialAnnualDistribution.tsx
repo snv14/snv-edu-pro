@@ -366,7 +366,7 @@ export const OfficialAnnualDistribution: React.FC<Props> = ({ level, config, set
   const pages = useMemo(() => {
     const rows = customRows.length > 0 ? customRows : officialBaseRows;
 
-    const pageSize = level === '2am' && rows.length === 36 ? 12 : 11;
+    const pageSize = 12;
     return Array.from({ length: Math.ceil(rows.length / pageSize) }, (_, index) =>
       rows.slice(index * pageSize, index * pageSize + pageSize)
     ).filter(page => page.length > 0);

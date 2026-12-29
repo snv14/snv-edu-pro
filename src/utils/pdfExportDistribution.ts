@@ -10,6 +10,7 @@ import {
 export type DistributionOrientation = "portrait" | "landscape";
 
 import { waitForImages } from './exportDom';
+import { compactSheetExport } from './compactExportLayout';
 
 export const generateDistributionPdf = async (
   pageElements: HTMLElement[],
@@ -79,6 +80,7 @@ export const generateDistributionPdf = async (
     document.body.appendChild(host);
 
     try {
+      compactSheetExport(page);
       await waitForImages(page);
       await new Promise<void>(resolve =>
         requestAnimationFrame(() => requestAnimationFrame(() => resolve()))

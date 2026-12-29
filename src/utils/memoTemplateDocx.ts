@@ -1,6 +1,7 @@
 import { AlignmentType, BorderStyle, ImageRun, Paragraph, Table, TableCell, TableRow, TextRun, VerticalAlign, WidthType } from 'docx';
 import type { DocxFontAttrs } from './docxFontEmbed';
 import { waitForImages } from './exportDom';
+import { compactMemoExport } from './compactExportLayout';
 
 type Block = Paragraph | Table;
 const TWIPS_PER_PX = 15;
@@ -121,7 +122,7 @@ export async function renderMemoTemplateChildren(paper: HTMLElement, font: DocxF
     const flush = () => {
       if (!runs.length) return;
       blocks.push(new Paragraph({ alignment: align(paragraphStyle), bidirectional: true,
-        spacing: { before: 0, after: 0, line: 260 }, children: runs }));
+        spacing: { before: 0, after: 0, line: 240 }, children: runs }));
       runs = [];
     };
     const visit = async (node: Node, parent: HTMLElement): Promise<void> => {
@@ -177,6 +178,7 @@ export async function renderMemoTemplateChildren(paper: HTMLElement, font: DocxF
   };
   try {
     await waitForImages(root);
+    compactMemoExport(root);
     return await flow(root, 733);
   }
   finally { host.remove(); }

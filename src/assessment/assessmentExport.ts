@@ -1,3 +1,5 @@
+import { compactAssessmentExport } from '../utils/compactExportLayout';
+
 /** Printing from a dedicated iframe keeps editor controls out and preserves Arabic fonts and RTL. */
 export async function printAssessment(element: HTMLElement) {
   const frame = document.createElement("iframe");
@@ -14,7 +16,7 @@ export async function printAssessment(element: HTMLElement) {
     .href;
   target.open();
   target.write(
-    `<!doctype html><html dir="rtl"><head><meta charset="utf-8"><title>التقويم</title><style>@font-face{font-family:AssessmentArabic;src:url("${fontUrl}")}@page{size:A4;margin:12mm}body{font-family:AssessmentArabic,Cairo,Tahoma,sans-serif;direction:rtl;margin:0}section{break-inside:avoid}*{-webkit-print-color-adjust:exact;print-color-adjust:exact}</style></head><body></body></html>`,
+    `<!doctype html><html dir="rtl"><head><meta charset="utf-8"><title>التقويم</title><style>@font-face{font-family:AssessmentArabic;src:url("${fontUrl}")}@page{size:A4;margin:10mm}body{font-family:AssessmentArabic,Cairo,Tahoma,sans-serif;direction:rtl;margin:0}section{break-inside:avoid}td,th{padding-top:2px!important;padding-bottom:2px!important}img{max-height:190px;max-width:100%;object-fit:contain}*{-webkit-print-color-adjust:exact;print-color-adjust:exact}</style></head><body></body></html>`,
   );
   target.close();
   target.body.append(target.importNode(element, true));
@@ -36,7 +38,14 @@ export async function exportAssessmentPdf(element: HTMLElement) {
   let y = 15;
   const sheet =
     element.querySelector('[aria-label="معاينة التقويم"]') || element;
-  const blocks = [...sheet.children] as HTMLElement[];
+  const host = document.createElement("div");
+  Object.assign(host.style, { position: "absolute", left: "-20000px", top: "0", width: `${sheet.getBoundingClientRect().width || 680}px` });
+  const copy = sheet.cloneNode(true) as HTMLElement;
+  host.appendChild(copy);
+  document.body.appendChild(host);
+  try {
+  compactAssessmentExport(copy);
+  const blocks = [...copy.children] as HTMLElement[];
   for (const block of blocks) {
     const canvas = await safeHtml2Canvas(block, {
       scale: 2,
@@ -82,9 +91,10 @@ export async function exportAssessmentPdf(element: HTMLElement) {
         width,
         sliceHeight,
       );
-      y += sliceHeight + 6;
+      y += sliceHeight + 3;
       offset += slice.height;
     }
   }
   pdf.save("التقويم.pdf");
+  } finally { host.remove(); }
 }

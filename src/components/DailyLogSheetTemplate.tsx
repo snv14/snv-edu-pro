@@ -281,6 +281,7 @@ export const DailyLogSheetTemplate: React.FC<DailyLogSheetProps> = ({
         direction: 'rtl',
       }}
     >
+      <style>{`[data-logbook-entry="true"] > td { padding-top: 2px !important; padding-bottom: 2px !important; line-height: 1.3 !important; } [data-logbook-entry="true"] .logbook-entry-text { line-height: 1.3 !important; }`}</style>
       <div className="h-full flex flex-col justify-between p-2.5 sm:p-3">
         {/* TOP OFFICIAL HEADER */}
         <div className="min-h-0 flex flex-col">
@@ -400,7 +401,7 @@ export const DailyLogSheetTemplate: React.FC<DailyLogSheetProps> = ({
                           </td>
                         </tr>
                       )}
-                      <tr className="bg-white hover:bg-sky-50/40 transition break-inside-avoid">
+                      <tr data-logbook-entry="true" className="bg-white hover:bg-sky-50/40 transition break-inside-avoid">
                         {/* Col 1: التاريخ واليوم */}
                         <td className="border-l-[1.5px] border-[#1f6fc9] border-b border-dashed border-[#93c2f3] px-1 py-1 text-center align-middle">
                           {r.dateStr.includes('/') ? (
@@ -459,7 +460,7 @@ export const DailyLogSheetTemplate: React.FC<DailyLogSheetProps> = ({
                             </div>
                           )}
                           <div
-                            className={`text-[10px] ${hwActive ? 'hw-scaled-body hw-ruled-paper' : ''} text-zinc-900 leading-[1.45] outline-none focus:bg-sky-50/80 focus:p-0.5 focus:rounded transition cursor-text whitespace-pre-line`}
+                            className={`logbook-entry-text text-[10px] ${hwActive ? 'hw-scaled-body hw-ruled-paper' : ''} text-zinc-900 leading-[1.45] outline-none focus:bg-sky-50/80 focus:p-0.5 focus:rounded transition cursor-text whitespace-pre-line`}
                             style={hwActive ? { color: hwStyle.palette.bodyBlack } : undefined}
                             contentEditable={canEditContent ? 'plaintext-only' : false}
                             suppressContentEditableWarning

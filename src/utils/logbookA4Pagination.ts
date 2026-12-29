@@ -106,7 +106,7 @@ export function estimateEntryHeightPx<T extends LogbookPaginatableRow>(
     ? String(row.time).split('/').filter(Boolean).length
     : 1;
 
-  const lineHeightPx = template === 'teal' ? 14.5 : 15;
+  const lineHeightPx = 13.5;
   const contentHeight = contentLines * lineHeightPx + (template === 'standard' && row.note?.includes('مخبري') ? 18 : 0);
   const noteHeight = noteLines * lineHeightPx;
   const metaHeight = Math.max(
@@ -115,7 +115,7 @@ export function estimateEntryHeightPx<T extends LogbookPaginatableRow>(
     sectionLines * 15 + 8
   );
 
-  const rowPaddingPx = 12;
+  const rowPaddingPx = 7;
   return Math.max(36, Math.ceil(Math.max(contentHeight, noteHeight, metaHeight) + rowPaddingPx));
 }
 
@@ -207,7 +207,7 @@ export function paginateLogbookEntries<T extends LogbookPaginatableRow>(
     const remaining = Math.max(0, availableHeightPx - usedHeightPx);
     const emptyFillerRows =
       template === 'standard'
-        ? Math.min(10, Math.max(0, Math.floor(remaining / STANDARD_FILLER_ROW_HEIGHT_PX)))
+        ? Math.min(2, Math.max(0, Math.floor(remaining / STANDARD_FILLER_ROW_HEIGHT_PX)))
         : 0;
     pages.push({
       pageIndex: pages.length,
@@ -250,7 +250,7 @@ export function paginateLogbookEntries<T extends LogbookPaginatableRow>(
           availableHeightPx,
           emptyFillerRows:
             template === 'standard'
-              ? Math.min(8, Math.max(0, Math.floor(remaining / STANDARD_FILLER_ROW_HEIGHT_PX)))
+              ? Math.min(2, Math.max(0, Math.floor(remaining / STANDARD_FILLER_ROW_HEIGHT_PX)))
               : 0,
           weekDividerCount: 0,
         });

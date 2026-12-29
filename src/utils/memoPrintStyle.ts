@@ -80,6 +80,11 @@ export function buildMemoPrintCss(
   }
   #memo-paper { page: memo-a4; }
   #memo-paper .memo-page-number { visibility: hidden !important; }
+  #memo-paper td, #memo-paper th { padding-top: 2px !important; padding-bottom: 2px !important; line-height: 1.3 !important; }
+  #memo-paper .memo-diagram-item { justify-content: flex-start !important; padding: 3px !important; }
+  #memo-paper .memo-diagram-item img, #memo-paper .memo-diagram-item svg { max-height: 210px !important; max-width: 100% !important; width: auto !important; height: auto !important; }
+  #memo-paper .memo-diagram-block:has(.memo-diagram-item + .memo-diagram-item) img,
+  #memo-paper .memo-diagram-block:has(.memo-diagram-item + .memo-diagram-item) svg { max-height: 120px !important; }
   ${stampUrl ? '#memo-paper [data-memo-stamp="true"] { display: none !important; }' : ''}
 }`;
 }

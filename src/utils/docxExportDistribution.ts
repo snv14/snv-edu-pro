@@ -171,7 +171,7 @@ const createCell = (
     columnSpan,
     rowSpan,
     shading: bgColor ? { fill: bgColor, type: ShadingType.CLEAR, color: "auto" } : undefined,
-    margins: { top: 100, bottom: 100, left: 100, right: 100 },
+    margins: { top: 55, bottom: 55, left: 75, right: 75 },
     verticalAlign: VerticalAlign.CENTER,
     textDirection: vertical ? ("tbRl" as any) : undefined,
     children: [createParagraph(text, bold, "000000", size, alignment, semantic, hwContext)]
@@ -239,7 +239,7 @@ export const generateDistributionDocx = async (
   });
   const wordFont = embeddedFonts.wordFont;
   const wordFontAttrs = embeddedFonts.fontAttrs;
-  const lineSpacing = getDocxLineSpacing(hwStyle, "general");
+  const lineSpacing = Math.max(220, Math.round(getDocxLineSpacing(hwStyle, "general") * 0.94));
   const defaultBodySize = scaleDocxFontSize(20, hwStyle, "general");
   const hwContext: DistHwContext = { hwStyle, hwActive, wordFont, fontAttrs: wordFontAttrs, lineSpacing };
 
@@ -400,7 +400,7 @@ export const generateDistributionDocx = async (
               })
             ]
           }),
-          new Paragraph({ text: "", spacing: { after: 200 } }),
+          new Paragraph({ text: "", spacing: { after: 80 } }),
           
           new Table({
             visuallyRightToLeft: true,
@@ -415,7 +415,7 @@ export const generateDistributionDocx = async (
             },
             rows: rows
           }),
-          new Paragraph({ text: "", spacing: { after: 400 } }),
+          new Paragraph({ text: "", spacing: { after: 140 } }),
           
           // Signatures table
           new Table({

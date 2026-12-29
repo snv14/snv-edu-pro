@@ -53,6 +53,7 @@ export const TealLogSheetTemplate: React.FC<DailyLogSheetProps> = ({
       onPaste={handlePlainTextPaste}
       className={`print-page logbook-content-page teal-logbook-page page-sheet page-sheet--logbook-teal ${hwActive ? 'hw-notebook-scope' : ''} relative mx-auto mb-6 overflow-hidden text-zinc-900`}
       style={{ width: `${pageDimensions.w}mm`, height: `${pageDimensions.h}mm`, minHeight: `${pageDimensions.h}mm`, maxWidth: '100%', direction: 'rtl', fontFamily: pageFontFamily }}>
+      <style>{`[data-teal-logbook-entry="true"] > td { padding-top: 2px !important; padding-bottom: 2px !important; line-height: 1.3 !important; }`}</style>
       <svg aria-hidden="true" viewBox="0 0 1200 850" preserveAspectRatio="none" style={{position:'absolute', inset:0, width:'100%', height:'100%', pointerEvents:'none'}}>
         <defs><pattern id={`teal-stripes-${idPrefix}-${pageIndex}`} patternUnits="userSpaceOnUse" width="110" height="110" patternTransform="rotate(45)">
           <rect width="110" height="110" fill="#f6fafb"/><rect width="36" height="110" fill="#c8eaed"/><rect x="55" width="24" height="110" fill="#91c6cb"/>
@@ -85,7 +86,7 @@ export const TealLogSheetTemplate: React.FC<DailyLogSheetProps> = ({
               );
               const [from, to] = splitLogbookTime(row.time);
               const canEditContent = !(row as any).__isSplitChunk && !hasStructuredLogbookContent(row);
-              return <tr key={row.id} className="break-inside-avoid">
+              return <tr key={row.id} data-teal-logbook-entry="true" className="break-inside-avoid">
                 <td className={`${rule} text-center`}><div>{row.dayName}</div><div dir="ltr">{(row.dateStr || '').split('/').map(d => formatLogbookDateLabel(d.trim())).join(' / ')}</div></td>
                 <td className={`${rule} text-center`} dir="ltr">{from}</td><td className={`${rule} text-center`} dir="ltr">{to}</td>
                 <td className={`${rule} text-center font-bold`}>{row.section}</td>
