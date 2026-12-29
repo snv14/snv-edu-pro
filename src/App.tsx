@@ -32,6 +32,7 @@ import { SidebarControls } from './components/SidebarControls';
 import { MemoSheet } from './components/MemoSheet';
 import { MemoContentEditor } from './components/MemoContentEditor';
 import { memoOverrideKey, readMemoOverrides, saveMemoOverrides } from './utils/memoOverrides';
+import { applyMemoTextEdit } from './utils/memoInlineEditing';
 import { YearSectionTabs, type YearSubTab } from './components/YearSectionTabs';
 import { PreviewModal } from './components/PreviewModal';
 import { LevelsHomePage } from './components/LevelsHomePage';
@@ -778,7 +779,7 @@ export const App: React.FC = () => {
                 </button>
                 <ActionMenu label="التصدير والإعدادات" compactLabel="تصدير" items={[
                   { id: 'btn-print-memo', label: 'تصدير PDF', title: 'تحميل ملف PDF حقيقي', onSelect: handlePrint, icon: <FileDown className="w-4 h-4" /> },
-                  { id: 'btn-export-word', label: 'تصدير Word', title: 'تصدير كملف Word', onSelect: handleExportWord, icon: <FileDown className="w-4 h-4" /> },
+                  { id: 'btn-export-word', label: 'تصدير Word قابل للتعديل', title: 'تصدير كملف Word قابل للتعديل', onSelect: handleExportWord, icon: <FileDown className="w-4 h-4" /> },
                   { id: 'btn-reset-defaults', label: 'استعادة الإعدادات الافتراضية', onSelect: handleResetDefaults, icon: <RotateCcw className="w-4 h-4" /> },
                 ]} />
               </>
@@ -1106,7 +1107,12 @@ export const App: React.FC = () => {
                     : 'تم تفعيل النموذج المفصل (أستاذ + متعلم)'
                 );
               }}
-              editable={false}
+              editable={true}
+              onChangeLesson={updateMemo}
+              onEditText={(path, value) => {
+                if (path === '$teacher') setConfig(prev => ({ ...prev, teacherName: value }));
+                else if (currentLesson) updateMemo(applyMemoTextEdit(currentLesson, path, value));
+              }}
             />
           </main>
           </div>

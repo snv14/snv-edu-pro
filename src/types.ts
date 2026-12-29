@@ -38,6 +38,9 @@ export type MemoStageKey = 'intro' | 'problem' | 'activities' | 'irsae' | 'asses
 export interface LessonMemo {
   memoLayout?: Partial<Record<MemoStageKey, { label?: string; duration?: string; hidden?: boolean }>>;
   memoNote?: string;
+  memoFontSize?: number;
+  studentProblem?: string;
+  studentHypotheses?: string;
   memoDate?: string;
   modarajKafaa?: string;
   ahdafMaarifiya?: string;
@@ -115,6 +118,7 @@ export interface LessonMemo {
 }
 
 export interface MemoConfig {
+  memoDate?: string;
   level: '1am' | '2am' | '3am' | '4am';
   memoFormat?: 'standard' | 'merged_teacher'; // 'standard': منفصل (أستاذ + متعلم) | 'merged_teacher': مدمج تحت نشاط الأستاذ (بدون خانة نشاط المتعلم)
   schoolName: string;
