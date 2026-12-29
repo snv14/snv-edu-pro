@@ -427,6 +427,13 @@ export const MemoSheet: React.FC<MemoSheetProps> = ({
         </tbody>
       </table>
 
+      <PdfDiagramList diagrams={lessonDiagrams.filter(d => (d.title || '').startsWith('غلاف المقطع'))}
+        onEdit={editable && onChangeLesson ? (n, d) => {
+          const cover = lessonDiagrams.filter(item => (item.title || '').startsWith('غلاف المقطع'))[n];
+          const index = lesson.diagrams?.indexOf(cover as any) ?? -1;
+          if (index >= 0) editDiagram({ kind: 'lesson' }, index, d);
+        } : undefined} />
+
       {/* جدول سير الحصة — مطابق طبق الأصل لنموذج مذكرة بيداغوجية.pdf */}
       <table className="w-full table-fixed border-collapse border border-t-0 border-black text-right bg-white">
         <colgroup>
@@ -597,8 +604,8 @@ export const MemoSheet: React.FC<MemoSheetProps> = ({
           )}
           </>}
           {!stage('irsae').hidden && <tr>
-            <td className={`${cell} font-bold text-center`} style={{ color: cDef }}>{stage('irsae').label}</td>
-            <td className={cell}>
+            <td className={`${cell} font-bold text-center`} style={{ color: cDef, backgroundColor: '#fff2a6', printColorAdjust: 'exact' }}>{stage('irsae').label}</td>
+            <td className={cell} style={{ backgroundColor: '#fff2a6', printColorAdjust: 'exact' }}>
               <div className="memo-edit" data-memo-path={"ustadhNashat.irsae"} contentEditable={editable && !!onEditText ? 'plaintext-only' : false} suppressContentEditableWarning>
                 {lesson.ustadhNashat?.irsae ?? 'إرساء الموارد المعرفية= تسجل بالتدريج من خلال تعليمات واضحة ومباشرة لأنها تقيس الاستنتاجات المتوصل إليها من الأنشطة (كتابة التعليمات)'}
               </div>
@@ -612,14 +619,14 @@ export const MemoSheet: React.FC<MemoSheetProps> = ({
               )}
             </td>
             {!isMergedFormat && (
-              <td className={cell}>
+              <td className={cell} style={{ backgroundColor: '#fff2a6', printColorAdjust: 'exact' }}>
                 <div className="memo-edit border border-black p-1.5" data-memo-path={"irsae"} contentEditable={editable && !!onEditText ? 'plaintext-only' : false} suppressContentEditableWarning>
                   {lesson.irsae}
                 </div>
                 <PdfTableList tables={lesson.irsaeTables} />
               </td>
             )}
-            <td className={`${cell} text-center align-middle font-bold`}>{stage('irsae').duration}</td>
+            <td className={`${cell} text-center align-middle font-bold`} style={{ backgroundColor: '#fff2a6', printColorAdjust: 'exact' }}>{stage('irsae').duration}</td>
           </tr>}
           {!stage('assessment').hidden && <tr>
             <td className={`${cell} font-bold text-center`} style={{ color: cNote }}>{stage('assessment').label}</td>
@@ -656,8 +663,9 @@ export const MemoSheet: React.FC<MemoSheetProps> = ({
         <span className="underline">{stage('note').label} =</span> <span className="memo-edit" data-memo-path="memoNote" contentEditable={editable && !!onEditText ? 'plaintext-only' : false} suppressContentEditableWarning>{lesson.memoNote ?? DEFAULT_MEMO_NOTE}</span>
       </p>}
 
-      <PdfDiagramList diagrams={lessonDiagrams} onEdit={editable && onChangeLesson ? (n, d) => {
-        const originalIndex = lesson.diagrams?.indexOf(lessonDiagrams[n] as any) ?? -1;
+      <PdfDiagramList diagrams={lessonDiagrams.filter(d => !(d.title || '').startsWith('غلاف المقطع'))} onEdit={editable && onChangeLesson ? (n, d) => {
+        const remaining = lessonDiagrams.filter(d => !(d.title || '').startsWith('غلاف المقطع'));
+        const originalIndex = lesson.diagrams?.indexOf(remaining[n] as any) ?? -1;
         editDiagram({ kind: 'lesson' }, originalIndex >= 0 ? originalIndex : n, d);
       } : undefined} />
       <PdfTableList tables={lesson.supplementaryTables} />
