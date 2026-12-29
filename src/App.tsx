@@ -30,6 +30,8 @@ import type { CorrectionMemoData } from './services/correctionMemoModel';
 import { LEVELS } from './data/memos/lessonsData';
 import { SidebarControls } from './components/SidebarControls';
 import { MemoSheet } from './components/MemoSheet';
+import { MemoContentEditor } from './components/MemoContentEditor';
+import { memoOverrideKey, readMemoOverrides, saveMemoOverrides } from './utils/memoOverrides';
 import { YearSectionTabs, type YearSubTab } from './components/YearSectionTabs';
 import { PreviewModal } from './components/PreviewModal';
 import { LevelsHomePage } from './components/LevelsHomePage';
@@ -239,7 +241,7 @@ export const App: React.FC = () => {
   }, [ta3alomList, selectedTa3alom]);
 
   // 5. Current Selected Lesson
-  const currentLesson = useMemo<LessonMemo | null>(() => {
+  const baseLesson = useMemo<LessonMemo | null>(() => {
     const found = lessonsForLevel.find(
       (l) =>
         l.maqta === selectedMaqta &&
@@ -248,6 +250,21 @@ export const App: React.FC = () => {
     );
     return found || lessonsForLevel[0] || null;
   }, [lessonsForLevel, selectedMaqta, selectedMawrid, selectedTa3alom]);
+
+  const [memoOverrides, setMemoOverrides] = useState(readMemoOverrides);
+  const overrideKey = baseLesson ? memoOverrideKey(baseLesson) : '';
+  const currentLesson = baseLesson ? memoOverrides[overrideKey] || baseLesson : null;
+  const updateMemo = (lesson: LessonMemo | null) => {
+    const next = { ...memoOverrides };
+    if (lesson) next[overrideKey] = lesson;
+    else delete next[overrideKey];
+    try {
+      saveMemoOverrides(next);
+      setMemoOverrides(next);
+    } catch {
+      showToast('تعذر حفظ التعديل. قد تكون مساحة التخزين ممتلئة.');
+    }
+  };
 
   // Derived current active midan based on the active lesson or level
   const activeMidan = useMemo(() => {
@@ -264,7 +281,7 @@ export const App: React.FC = () => {
     } else {
       setActiveActivities([]);
     }
-  }, [currentLesson]);
+  }, [baseLesson, currentLesson?.anshita.length]);
 
   const handleToggleActivity = (index: number) => {
     setActiveActivities((prev) => {
@@ -1073,6 +1090,8 @@ export const App: React.FC = () => {
               </div>
             </div>
 
+            {currentLesson && <MemoContentEditor key={overrideKey} lesson={currentLesson}
+              onChange={updateMemo} onReset={() => updateMemo(null)} />}
             <MemoSheet
               lesson={currentLesson}
               config={config}
@@ -1087,7 +1106,7 @@ export const App: React.FC = () => {
                     : 'تم تفعيل النموذج المفصل (أستاذ + متعلم)'
                 );
               }}
-              editable={true}
+              editable={false}
             />
           </main>
           </div>
