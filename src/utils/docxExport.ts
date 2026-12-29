@@ -122,12 +122,27 @@ const stripHash = (hex: string) => hex.replace(/^#/, '').toUpperCase();
 
 // Preserve the source aspect ratio and never silently substitute a transparent
 // pixel for a missing lesson illustration.
-async function diagramImage(source: string, svg: boolean, maxWidth: number): Promise<Paragraph> {
+export function normalizeDiagramSvg(source: string): string {
+  // Inline curriculum SVGs may lack the namespace and intrinsic dimensions
+  // required by an image decoder.
+  return source.replace(/<svg\b([^>]*)>/i, (full, attrs: string) => {
+    let next = attrs;
+    if (!/\bxmlns\s*=/.test(next)) next += ' xmlns="http://www.w3.org/2000/svg"';
+    if (/\bxlink:/.test(source) && !/\bxmlns:xlink\s*=/.test(next)) next += ' xmlns:xlink="http://www.w3.org/1999/xlink"';
+    const box = next.match(/\bviewBox\s*=\s*["']\s*([\d.+-]+)[ ,]+([\d.+-]+)[ ,]+([\d.]+)[ ,]+([\d.]+)\s*["']/i);
+    const width = box ? Number(box[3]) : 540;
+    const height = box ? Number(box[4]) : 280;
+    next = next.replace(/\s(?:width|height)\s*=\s*["'][^"']*["']/gi, '');
+    return `<svg${next} width="${width || 540}" height="${height || 280}">`;
+  });
+}
+
+async function diagramImage(source: string, svg: boolean, maxWidth: number): Promise<Paragraph | null> {
   let objectUrl: string | undefined;
   try {
     if (typeof document === 'undefined' || typeof Image === 'undefined') throw new Error('No image renderer');
     const url = svg
-      ? (objectUrl = URL.createObjectURL(new Blob([source], { type: 'image/svg+xml;charset=utf-8' })))
+      ? (objectUrl = URL.createObjectURL(new Blob([normalizeDiagramSvg(source)], { type: 'image/svg+xml;charset=utf-8' })))
       : source;
     const image = new Image();
     if (!url.startsWith('data:') && !url.startsWith('blob:')) image.crossOrigin = 'anonymous';
@@ -155,7 +170,7 @@ async function diagramImage(source: string, svg: boolean, maxWidth: number): Pro
     });
   } catch (error) {
     console.warn('Unable to export lesson illustration', error);
-    return createParagraph('تعذر إدراج الصورة في ملف Word', false, '666666', 18, AlignmentType.CENTER);
+    return null;
   } finally {
     if (objectUrl) URL.revokeObjectURL(objectUrl);
   }
@@ -170,8 +185,10 @@ async function renderDiagrams(diagrams: ExportDiagram[] | undefined, opts: DocxP
     const svg = d.svg || d.diagram_svg;
     const description = d.description || d.diagram_description;
     if (title) result.push(createParagraph(title, true, '000000', 20, AlignmentType.CENTER, opts));
-    if (d.imageUrl) result.push(await diagramImage(d.imageUrl, false, maxWidth));
-    else if (svg) result.push(await diagramImage(svg, true, maxWidth));
+    let image = d.imageUrl ? await diagramImage(d.imageUrl, false, maxWidth) : null;
+    if (!image && svg) image = await diagramImage(svg, true, maxWidth);
+    if (image) result.push(image);
+    else if (d.imageUrl || svg) result.push(createParagraph('تعذر إدراج الصورة في ملف Word', false, '666666', 18, AlignmentType.CENTER, opts));
     if (description) result.push(createParagraph(description, false, '333333', 20, AlignmentType.RIGHT, opts));
   }
   return result;
@@ -362,12 +379,12 @@ export const generateDocx = async (
     transformation: { width: 72, height: 72 }
   });
 
-  const diagramParagraphs = await renderDiagrams(
-    lesson.diagrams?.length ? lesson.diagrams : lesson.diagramSvg
-      ? [{ title: lesson.diagramTitle || 'المخطط', svg: lesson.diagramSvg, description: lesson.diagramDescription }]
-      : typeof lesson.diagram === 'object' && lesson.diagram ? [lesson.diagram] : [],
-    hwOpts,
-  );
+  const diagramKey = (diagram: ExportDiagram) => diagram.imageUrl || diagram.svg || diagram.diagram_svg || diagram.title || diagram.diagram_title;
+  const activityDiagramKeys = new Set((lesson.anshita || []).flatMap(a => a.diagrams || []).map(diagramKey).filter(Boolean));
+  const lessonDiagrams = lesson.diagrams?.length ? lesson.diagrams : lesson.diagramSvg
+    ? [{ title: lesson.diagramTitle || 'المخطط', svg: lesson.diagramSvg, description: lesson.diagramDescription }]
+    : typeof lesson.diagram === 'object' && lesson.diagram ? [lesson.diagram] : [];
+  const diagramParagraphs = await renderDiagrams(lessonDiagrams.filter(d => !activityDiagramKeys.has(diagramKey(d))), hwOpts);
   const activityMedia = new Map<Activity, Paragraph[]>();
   for (const activity of lesson.anshita || []) {
     activityMedia.set(activity, [
