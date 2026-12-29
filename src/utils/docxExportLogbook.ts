@@ -166,7 +166,7 @@ const buildLogbookCell = (
     columnSpan,
     rowSpan,
     shading: { fill, type: ShadingType.CLEAR, color: "auto" },
-    margins: { top: cellMarginY, bottom: cellMarginY, left: 65, right: 65 },
+    margins: { top: Math.min(cellMarginY, 40), bottom: Math.min(cellMarginY, 40), left: 65, right: 65 },
     verticalAlign: VerticalAlign.CENTER,
     width: widthPercent ? { size: widthPercent, type: WidthType.PERCENTAGE } : undefined,
     borders: borders || undefined,
@@ -390,7 +390,7 @@ export const generateLogbookDocx = async (
     allowFallback: exportOptions?.allowFallback,
     fontLoader: exportOptions?.fontLoader,
   });
-  const lineSpacing = getDocxLineSpacing(hwStyle, "logbook");
+  const lineSpacing = Math.max(220, Math.round(getDocxLineSpacing(hwStyle, "logbook") * 0.94));
   const defaultBodySize = scaleDocxFontSize(16, hwStyle, "logbook");
   const baseParaOpts: LogbookParaOpts = {
     hwStyle,
@@ -942,7 +942,7 @@ export const generateLogbookDocx = async (
     });
 
     // صفوف فارغة منقطة بقدر المساحة المتبقية الفعلية فقط لمنع انزلاق الصفحة إلى صفحة ثانية
-    const emptyCount = Math.max(0, pageObj.emptyFillerRows);
+    const emptyCount = Math.min(2, Math.max(0, pageObj.emptyFillerRows));
     for (let e = 0; e < emptyCount; e++) {
       tableRows.push(
         new TableRow({
@@ -1397,7 +1397,7 @@ export const generateTimetableDocx = async (
   }
 
   children.push(
-    new Paragraph({ text: "", spacing: { after: 500 } }),
+    new Paragraph({ text: "", spacing: { after: 180 } }),
     new Table({
       visuallyRightToLeft: true,
       width: { size: 100, type: WidthType.PERCENTAGE },
