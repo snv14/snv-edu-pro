@@ -232,6 +232,10 @@ export const MemoSheet: React.FC<MemoSheetProps> = ({
     : typeof lesson.diagram === 'object' && lesson.diagram ? [lesson.diagram] : [])
     .filter(d => !activityDiagramKeys.has(diagramIdentity(d)));
 
+  const isOpeningDiagram = (d: { title?: string; sourcePage?: number }) =>
+    (d.title || '').startsWith('غلاف المقطع') ||
+    (lesson.level === '2am' && [2, 3, 44, 67, 88, 102].includes(d.sourcePage ?? 0));
+
   const handlePlainTextPaste = (e: React.ClipboardEvent<HTMLElement>) => {
     const target = e.target as HTMLElement | null;
     if (!target || !target.isContentEditable) return;
@@ -427,9 +431,9 @@ export const MemoSheet: React.FC<MemoSheetProps> = ({
         </tbody>
       </table>
 
-      <PdfDiagramList diagrams={lessonDiagrams.filter(d => (d.title || '').startsWith('غلاف المقطع'))}
+      <PdfDiagramList diagrams={lessonDiagrams.filter(isOpeningDiagram)}
         onEdit={editable && onChangeLesson ? (n, d) => {
-          const cover = lessonDiagrams.filter(item => (item.title || '').startsWith('غلاف المقطع'))[n];
+          const cover = lessonDiagrams.filter(isOpeningDiagram)[n];
           const index = lesson.diagrams?.indexOf(cover as any) ?? -1;
           if (index >= 0) editDiagram({ kind: 'lesson' }, index, d);
         } : undefined} />
@@ -663,8 +667,8 @@ export const MemoSheet: React.FC<MemoSheetProps> = ({
         <span className="underline">{stage('note').label} =</span> <span className="memo-edit" data-memo-path="memoNote" contentEditable={editable && !!onEditText ? 'plaintext-only' : false} suppressContentEditableWarning>{lesson.memoNote ?? DEFAULT_MEMO_NOTE}</span>
       </p>}
 
-      <PdfDiagramList diagrams={lessonDiagrams.filter(d => !(d.title || '').startsWith('غلاف المقطع'))} onEdit={editable && onChangeLesson ? (n, d) => {
-        const remaining = lessonDiagrams.filter(d => !(d.title || '').startsWith('غلاف المقطع'));
+      <PdfDiagramList diagrams={lessonDiagrams.filter(d => !isOpeningDiagram(d))} onEdit={editable && onChangeLesson ? (n, d) => {
+        const remaining = lessonDiagrams.filter(d => !isOpeningDiagram(d));
         const originalIndex = lesson.diagrams?.indexOf(remaining[n] as any) ?? -1;
         editDiagram({ kind: 'lesson' }, originalIndex >= 0 ? originalIndex : n, d);
       } : undefined} />
