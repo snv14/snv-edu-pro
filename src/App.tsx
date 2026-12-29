@@ -31,7 +31,7 @@ import { LEVELS } from './data/memos/lessonsData';
 import { SidebarControls } from './components/SidebarControls';
 import { MemoSheet } from './components/MemoSheet';
 import { MemoContentEditor } from './components/MemoContentEditor';
-import { memoOverrideKey, readMemoOverrides, saveMemoOverrides } from './utils/memoOverrides';
+import { memoOverrideKey, readMemoOverrides, loadMemoOverrides, saveMemoOverride } from './utils/memoOverrides';
 import { applyMemoTextEdit } from './utils/memoInlineEditing';
 import { YearSectionTabs, type YearSubTab } from './components/YearSectionTabs';
 import { PreviewModal } from './components/PreviewModal';
@@ -253,18 +253,29 @@ export const App: React.FC = () => {
   }, [lessonsForLevel, selectedMaqta, selectedMawrid, selectedTa3alom]);
 
   const [memoOverrides, setMemoOverrides] = useState(readMemoOverrides);
+  const [memoStorageReady, setMemoStorageReady] = useState(false);
+  useEffect(() => {
+    let mounted = true;
+    loadMemoOverrides().then(value => {
+      if (mounted) { setMemoOverrides(value); setMemoStorageReady(true); }
+    }).catch(() => {
+      if (mounted) { setMemoOverrides(readMemoOverrides()); setMemoStorageReady(true); }
+    });
+    return () => { mounted = false; };
+  }, []);
   const overrideKey = baseLesson ? memoOverrideKey(baseLesson) : '';
-  const currentLesson = baseLesson ? memoOverrides[overrideKey] || baseLesson : null;
+  const currentLesson = baseLesson && memoStorageReady ? memoOverrides[overrideKey] || baseLesson : null;
   const updateMemo = (lesson: LessonMemo | null) => {
-    const next = { ...memoOverrides };
-    if (lesson) next[overrideKey] = lesson;
-    else delete next[overrideKey];
-    try {
-      saveMemoOverrides(next);
-      setMemoOverrides(next);
-    } catch {
-      showToast('تعذر حفظ التعديل. قد تكون مساحة التخزين ممتلئة.');
-    }
+    if (!overrideKey || !memoStorageReady) return;
+    setMemoOverrides(previous => {
+      const next = { ...previous };
+      if (lesson) next[overrideKey] = lesson;
+      else delete next[overrideKey];
+      return next;
+    });
+    void saveMemoOverride(overrideKey, lesson).catch(() => {
+      showToast('تعذر حفظ التعديل في المتصفح. تحقق من مساحة التخزين.');
+    });
   };
 
   // Derived current active midan based on the active lesson or level
@@ -386,7 +397,7 @@ export const App: React.FC = () => {
         config,
         activeActivities,
         config.memoFormat === 'merged_teacher',
-        { allowFallback }
+        { allowFallback, useVisibleTemplate: true }
       );
 
       const url = URL.createObjectURL(blob);
@@ -434,7 +445,7 @@ export const App: React.FC = () => {
         return;
       }
       console.error('Export error:', error);
-      showToast('❌ حدث خطأ في التصدير. حاول مرة أخرى');
+      showToast(error instanceof Error ? error.message : '❌ حدث خطأ في التصدير. حاول مرة أخرى');
     }
   };
 
@@ -1473,3 +1484,4 @@ export const App: React.FC = () => {
 };
 
 export default App;
+

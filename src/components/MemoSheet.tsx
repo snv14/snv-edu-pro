@@ -55,8 +55,8 @@ const PdfDiagramList = ({ diagrams, onEdit }: { diagrams?: any[]; onEdit?: (inde
   if (!diagrams || diagrams.length === 0) return null;
   const gridClass =
     diagrams.length > 1
-      ? 'mt-1.5 grid grid-cols-1 sm:grid-cols-2 gap-1.5'
-      : 'mt-1.5 space-y-1.5';
+      ? 'memo-diagram-block mt-1.5 grid grid-cols-1 sm:grid-cols-2 gap-1.5'
+      : 'memo-diagram-block mt-1.5 space-y-1.5';
   return (
     <div className={gridClass}>
       {diagrams.map((d, i) => {
@@ -64,7 +64,7 @@ const PdfDiagramList = ({ diagrams, onEdit }: { diagrams?: any[]; onEdit?: (inde
         const svg = d.svg || d.diagram_svg;
         const description = d.description || d.diagram_description;
         return (
-          <div key={i} className="border border-black p-1 bg-white break-inside-avoid flex flex-col justify-between">
+          <div key={i} className="memo-diagram-item border border-black p-1 bg-white break-inside-avoid flex flex-col justify-between">
             {title && (
               <div className="text-[10px] font-bold text-center mb-1 leading-tight">
                 {title}

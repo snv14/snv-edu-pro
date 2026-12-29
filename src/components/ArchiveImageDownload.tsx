@@ -12,7 +12,7 @@ export function ArchiveImageDownload({ url, title, page }: { url: string; title:
     finally { setBusy(false); }
   };
   return (
-    <span className="print:hidden inline-flex flex-col items-center gap-1">
+    <span className="no-print print:hidden inline-flex flex-col items-center gap-1" data-html2canvas-ignore="true">
       <button type="button" disabled={busy} onClick={() => void download()}
         className="rounded-lg bg-blue-700 px-3 py-1 text-xs font-bold text-white disabled:opacity-60">
         {busy ? 'جارٍ التنزيل' : 'تنزيل الصورة'}

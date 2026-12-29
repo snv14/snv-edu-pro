@@ -134,3 +134,12 @@ export function fitScale(contentHeight: number, availableHeight: number): number
   if (!(contentHeight > availableHeight) || availableHeight <= 0) return 1;
   return Math.max(0.2, Math.floor((availableHeight / contentHeight) * 1000) / 1000);
 }
+
+/** A page break cannot cut through a vertically merged table cell. */
+export function canSplitMemoRows(rowSpans: readonly (readonly number[])[], boundary: number): boolean {
+  if (boundary <= 0 || boundary >= rowSpans.length) return false;
+  for (let i = 0; i < boundary; i++) {
+    if (rowSpans[i].some(span => span === 0 || i + span > boundary)) return false;
+  }
+  return true;
+}
