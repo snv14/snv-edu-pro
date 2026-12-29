@@ -88,7 +88,11 @@ export function MemoContentEditor({ lesson, onChange, onReset }: { lesson: Lesso
   return <details dir="rtl" className="no-print mx-auto mb-4 max-w-[794px] rounded-xl border border-emerald-200 bg-white p-3 text-slate-800">
     <summary className="cursor-pointer font-bold text-emerald-800">تعديل المذكرة وإضافة العناصر أو حذفها</summary>
     <div className="mt-3 space-y-4">
-      <p className="text-xs">تُحفظ تعديلات هذه المذكرة في هذا المتصفح وتظهر في المعاينة والتصدير.</p>
+      <p className="text-xs">يمكنك الكتابة مباشرة في خلايا المذكرة. تُحفظ التعديلات في هذا المتصفح.</p>
+      <label className="block text-sm font-bold">حجم خط المذكرة · {lesson.memoFontSize ?? 10}
+        <input type="range" min="8" max="14" step="0.5" value={lesson.memoFontSize ?? 10}
+          onChange={e => patch({ memoFontSize: Number(e.target.value) })} />
+      </label>
       <details className="rounded border p-2"><summary className="cursor-pointer font-bold">بيانات المذكرة والمراحل</summary>
         {MEMO_STAGES.map(({ key, duration }) => {
           const stage = memoStage(lesson, key);
