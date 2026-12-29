@@ -65,6 +65,20 @@ const dedupeDiagrams = (diagrams: any[] = []) => {
 
 export const ARCHIVE_2AM_LESSONS: LessonMemo[] = RAW_ARCHIVE_2AM_LESSONS.map((lesson) => {
   const lessonId = getLessonKey(lesson);
+  // Opening and integration documents sit between the numbered memos in the source.
+  const sectionPages: Record<string, number[]> = {
+    '01': [1, 2, 3], '10': [29], '13': [40], '14': [43, 44],
+    '15': [53], '20': [66, 67], '27': [87, 88], '29': [101, 102],
+  };
+  const pages = sectionPages[String(lesson.memoNumber).padStart(2, '0')] || [];
+  const sectionDiagrams = ARCHIVE_2AM_MEDIA.filter(
+    m => !m.relatedLessonId && pages.includes(m.sourcePage)
+  ).map(m => ({
+    title: m.title,
+    imageUrl: m.imageUrl,
+    sourcePage: m.sourcePage,
+    description: m.description,
+  }));
   const enrichedActivities = lesson.anshita.map((act, idx) => {
     const actId = act.sourceActivityId || `${lessonId}_act_${idx + 1}`;
     const linkedMediaDiagrams = ARCHIVE_2AM_MEDIA.filter(
@@ -122,6 +136,7 @@ export const ARCHIVE_2AM_LESSONS: LessonMemo[] = RAW_ARCHIVE_2AM_LESSONS.map((le
   return {
     ...lesson,
     anshita: enrichedActivities,
+    diagrams: dedupeDiagrams([...(lesson.diagrams || []), ...sectionDiagrams]),
     taqwimTables: dedupeTables([...(lesson.taqwimTables || []), ...lessonEvalExtraTables]),
     taqwimDiagrams: dedupeDiagrams([...(lesson.taqwimDiagrams || []), ...lessonEvalDiagrams]),
   };
