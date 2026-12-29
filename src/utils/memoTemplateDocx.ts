@@ -105,6 +105,8 @@ export async function renderMemoTemplateChildren(paper: HTMLElement, font: DocxF
         if (!children.length || children[children.length - 1] instanceof Table) children.push(new Paragraph({ text: '' }));
         cells.push(new TableCell({ columnSpan: cell.colSpan, rowSpan: cell.rowSpan > 1 ? cell.rowSpan : undefined,
           width: { size: Math.round(cellWidth * TWIPS_PER_PX), type: WidthType.DXA },
+          ...(style.backgroundColor !== 'transparent' && !/^rgba\([^)]*,\s*0(?:\.0+)?\s*\)$/.test(style.backgroundColor)
+            ? { shading: { fill: hex(style.backgroundColor) } } : {}),
           verticalAlign: style.verticalAlign === 'middle' ? VerticalAlign.CENTER : VerticalAlign.TOP,
           margins: padding, borders: { top: border(style, 'Top'), bottom: border(style, 'Bottom'),
             left: border(style, 'Left'), right: border(style, 'Right') }, children }));
