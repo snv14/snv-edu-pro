@@ -34,7 +34,17 @@ export interface Activity {
   experiments?: ActivityExperiment[];
 }
 
+export type MemoStageKey = 'intro' | 'problem' | 'activities' | 'irsae' | 'assessment' | 'note';
 export interface LessonMemo {
+  memoLayout?: Partial<Record<MemoStageKey, { label?: string; duration?: string; hidden?: boolean }>>;
+  memoNote?: string;
+  memoDate?: string;
+  modarajKafaa?: string;
+  ahdafMaarifiya?: string;
+  ahdafManhajiya?: string;
+  ahdafQiyam?: string;
+  moashiratTaqwim?: string;
+  customSections?: { title: string; text: string; diagrams?: NonNullable<LessonMemo['diagrams']>; tables?: MemoTable[]; experiments?: ActivityExperiment[] }[];
   assessment?: AssessmentRecord;
   assessmentOriginalTaqwim?: string;
   assessmentOriginalTaqwimTables?: DB_Table[];
