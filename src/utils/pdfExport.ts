@@ -10,7 +10,7 @@ import {
 } from '../services/handwritingStyle';
 
 import { waitForImages } from './exportDom';
-import { fitScale, memoPageGeometry, paginate, type MemoPageGeometry } from './memoPageLayout';
+import { canSplitMemoRows, fitScale, memoPageGeometry, paginate, type MemoPageGeometry } from './memoPageLayout';
 import { buildTeacherStampSvg, stampColorForLevel } from './teacherStampSvg';
 
 const buildSafeFilename = (config: MemoConfig, title: string): string => {
@@ -112,6 +112,16 @@ const normalizeStageForPaging = (stage: HTMLElement): void => {
   stage.querySelectorAll<HTMLElement>('table, tr, .page-break-inside-avoid, .break-inside-avoid, [data-pdf-keep="true"]').forEach((el) => {
     el.style.breakInside = 'avoid';
     el.style.pageBreakInside = 'avoid';
+  });
+
+  // Keep Arabic glyphs clear of cell borders in the captured page.
+  stage.querySelectorAll<HTMLElement>('td, th').forEach((cell) => {
+    const style = getComputedStyle(cell);
+    cell.style.lineHeight = '1.4';
+    cell.style.paddingTop = `${Math.max(3, parseFloat(style.paddingTop) || 0)}px`;
+    cell.style.paddingBottom = `${Math.max(3, parseFloat(style.paddingBottom) || 0)}px`;
+    cell.style.overflow = 'visible';
+    cell.style.height = 'auto';
   });
 
   // تثبيت هندسة الرسومات عند تحويلها إلى صورة.
@@ -291,8 +301,14 @@ const planPages = (stage: HTMLElement, geometry: MemoPageGeometry): PlannedPage[
     while (count < rows.length - 1 && fits([...placed, cloneWithRows(item, table, rows.slice(0, count + 1), 0)])) {
       count += 1;
     }
-    // صف واحد أطول من صفحة فارغة: يأخذ صفحة وحده (ويُصغَّر عند الرسم).
-    if (count === 0 && placed.length === 0) count = 1;
+    // A rowspan must stay with all of its covered rows. Splitting it
+    // produces overlapping cells and misplaced text in the next fragment.
+    const spans = rows.map(row => Array.from(row.cells, cell => cell.rowSpan));
+    while (count > 0 && !canSplitMemoRows(spans, count)) count--;
+    if (count === 0 && placed.length === 0) {
+      count = rows.findIndex((_, i) => i > 0 && canSplitMemoRows(spans, i));
+      if (count < 0) count = 0;
+    }
     if (count === 0) return null;
     return [
       cloneWithRows(item, table, rows.slice(0, count), 0),
