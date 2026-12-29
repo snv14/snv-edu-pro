@@ -323,7 +323,7 @@ const renderTables = (tables?: { headers: string[], rows: string[][] }[], opts: 
 export type GenerateMemoDocxOptions = Pick<
   PrepareDocxFontsOptions,
   'allowFallback' | 'fontLoader' | 'settings'
->;
+> & { useVisibleTemplate?: boolean };
 
 export const generateDocx = async (
   lesson: LessonMemo,
@@ -378,6 +378,35 @@ export const generateDocx = async (
     data: teacherStampData,
     transformation: { width: 72, height: 72 }
   });
+
+  if (exportOptions?.useVisibleTemplate && typeof document !== 'undefined') {
+    const paper = document.getElementById('memo-paper');
+    if (!paper) throw new Error('قالب المذكرة غير متاح للتصدير.');
+    const { renderMemoTemplateChildren } = await import('./memoTemplateDocx');
+    const children = await renderMemoTemplateChildren(paper, wordFontAttrs);
+    if (!children.length) throw new Error('قالب المذكرة فارغ.');
+    const templateDoc = new Document({
+      fonts: embeddedFonts.fonts,
+      styles: { default: { document: {
+        run: { rightToLeft: true, font: wordFontAttrs, size: defaultBodySize, sizeComplexScript: defaultBodySize },
+        paragraph: { alignment: AlignmentType.RIGHT, spacing: { line: 260, lineRule: LineRuleType.AUTO } },
+      } } },
+      sections: [{
+        properties: { page: { size: { width: 11906, height: 16838 },
+          margin: { top: 454, bottom: 1531, left: 454, right: 454, footer: 283 } } },
+        footers: { default: new Footer({ children: [new Paragraph({
+          alignment: AlignmentType.CENTER,
+          children: [new ImageRun({ type: 'png', data: teacherStampData, transformation: { width: 60, height: 60 } }),
+            new TextRun({ text: '   الصفحة ', font: wordFontAttrs, rightToLeft: true, size: 18 }),
+            new TextRun({ children: [PageNumber.CURRENT], font: wordFontAttrs, size: 18 }),
+            new TextRun({ text: ' من ', font: wordFontAttrs, rightToLeft: true, size: 18 }),
+            new TextRun({ children: [PageNumber.TOTAL_PAGES], font: wordFontAttrs, size: 18 })],
+        })] }) },
+        children,
+      }],
+    });
+    return Packer.toBlob(templateDoc);
+  }
 
   const diagramKey = (diagram: ExportDiagram) => diagram.imageUrl || diagram.svg || diagram.diagram_svg || diagram.title || diagram.diagram_title;
   const activityDiagramKeys = new Set((lesson.anshita || []).flatMap(a => a.diagrams || []).map(diagramKey).filter(Boolean));
@@ -692,3 +721,4 @@ export const generateDocx = async (
 
   return Packer.toBlob(doc);
 };
+
