@@ -1,3 +1,4 @@
+import { compactAssessmentExport } from './compactExportLayout';
 import { Document, Packer, Paragraph, TextRun, AlignmentType, PageOrientation, Table, TableRow, TableCell, WidthType, BorderStyle, ShadingType, LineRuleType } from 'docx';
 import type { CorrectionMemoData } from '../services/correctionMemoModel';
 import { criterionTotal, exerciseTotal, formatPoints, hasSituationSection, integrationTotal, ITQAN_INDICATOR_TEXT, levelLabel, part1Total, toNumber } from '../services/correctionMemoModel';
@@ -55,7 +56,7 @@ export async function exportCorrectionMemoToDocx(args: {
   });
   const wordFont = embeddedFonts.wordFont;
   const fontAttrs = embeddedFonts.fontAttrs;
-  const lineSpacing = getDocxLineSpacing(hwStyle, 'memos');
+  const lineSpacing = Math.max(220, Math.round(getDocxLineSpacing(hwStyle, 'memos') * 0.94));
   const titleColor = hwActive ? stripHash(hwStyle.palette.titleBlue) : '000000';
   const sz = (n: number) => scaleDocxFontSize(n, hwStyle, 'memos');
 
@@ -104,6 +105,7 @@ export async function exportCorrectionMemoToPdf(element: HTMLElement, title: str
     onclone: (clonedDoc, clonedEl) => {
       sanitizeOklchForHtml2Canvas(clonedDoc);
       if (clonedEl instanceof HTMLElement) {
+        compactAssessmentExport(clonedEl);
         clonedEl.style.boxShadow = 'none';
         clonedEl.style.border = 'none';
         clonedEl.style.borderRadius = '0';
@@ -134,7 +136,7 @@ export function printCorrectionMemo(element: HTMLElement, title: string) {
   const printFont = getEffectiveExportFontFamily('pdf', hwStyle, 'memos');
   const win = window.open('', '_blank', 'noopener,noreferrer,width=900,height=1000');
   if (!win) return;
-  win.document.write(`<!doctype html><html dir="rtl"><head><title>${escapeHtmlText(title)}</title><style>@page{size:A4;margin:12mm}body{margin:0;background:#fff;font-family:${printFont};color:#172033;-webkit-print-color-adjust:exact;print-color-adjust:exact}.sheet{width:100%}</style></head><body><div class="sheet">${sanitizePrintHtml(element.innerHTML)}</div><script>window.onload=function(){window.print();}</script></body></html>`);
+  win.document.write(`<!doctype html><html dir="rtl"><head><title>${escapeHtmlText(title)}</title><style>@page{size:A4;margin:10mm}.sheet td,.sheet th{padding-top:2px!important;padding-bottom:2px!important}.sheet img{max-height:190px;max-width:100%;object-fit:contain}body{margin:0;background:#fff;font-family:${printFont};color:#172033;-webkit-print-color-adjust:exact;print-color-adjust:exact}.sheet{width:100%}</style></head><body><div class="sheet">${sanitizePrintHtml(element.innerHTML)}</div><script>window.onload=function(){window.print();}</script></body></html>`);
   win.document.close();
 }
 
@@ -273,7 +275,7 @@ export async function exportCorrectionMemoDataToDocx(
   });
   const wordFont = embeddedFonts.wordFont;
   const fontAttrs = embeddedFonts.fontAttrs;
-  const lineSpacing = getDocxLineSpacing(hwStyle, 'memos');
+  const lineSpacing = Math.max(220, Math.round(getDocxLineSpacing(hwStyle, 'memos') * 0.94));
   const ctx: CorrectionDocCtx = { hwStyle, hwActive, wordFont, fontAttrs, lineSpacing };
   const sz = (n: number) => scaleDocxFontSize(n, hwStyle, 'memos');
 
