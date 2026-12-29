@@ -4,12 +4,26 @@ import { LESSONS_2AM } from './lessons2am';
 import { LESSONS_3AM } from './lessons3am';
 import { LESSONS_4AM } from './lessons4am';
 import { hydrateCurriculumResources } from './hydrateMemoResources';
+import { MEMO_SUPPLEMENT_1AM } from './memoSupplement1am';
+
+/** يملأ الحقول الفارغة فقط (القيم والمواقف، مؤشرات التقويم، مدرج الكفاءة) دون المساس بما هو موجود. */
+const withMissingSupplements = (lessons: LessonMemo[]): LessonMemo[] => lessons.map(lesson => {
+  if (lesson.level !== '1am' || !lesson.memoNumber) return lesson;
+  const extra = MEMO_SUPPLEMENT_1AM[lesson.memoNumber];
+  if (!extra) return lesson;
+  const filled = { ...lesson } as LessonMemo & Record<string, unknown>;
+  (Object.keys(extra) as (keyof typeof extra)[]).forEach(key => {
+    const current = filled[key];
+    if (typeof current !== 'string' || !current.trim()) filled[key] = extra[key];
+  });
+  return filled;
+});
 
 export const CURRICULUM_DB_STORAGE_KEY = 'mizaniyati_curriculum_db_v2027_1am_archive27_v2';
 
-export const getOfficialCurriculumDatabase = (): LessonMemo[] => hydrateCurriculumResources([
+export const getOfficialCurriculumDatabase = (): LessonMemo[] => withMissingSupplements(hydrateCurriculumResources([
   ...LESSONS_1AM, ...LESSONS_2AM, ...LESSONS_3AM, ...LESSONS_4AM,
-]);
+]));
 
 export const loadCurriculumDatabase = (): LessonMemo[] => {
   if (typeof window === 'undefined') return getOfficialCurriculumDatabase();
@@ -22,7 +36,7 @@ export const loadCurriculumDatabase = (): LessonMemo[] => {
     if (oneAmUnits.length !== 27 || !oneAmUnits.some(u => u.sourceLearningUnitId === 'lu_1am_1_1_1')) {
       return resetCurriculumDatabase();
     }
-    return hydrateCurriculumResources(parsed as LessonMemo[]);
+    return withMissingSupplements(hydrateCurriculumResources(parsed as LessonMemo[]));
   } catch { return getOfficialCurriculumDatabase(); }
 };
 
