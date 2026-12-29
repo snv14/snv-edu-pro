@@ -115,6 +115,7 @@ interface DocxParaOpts {
   wordFont?: string;
   fontAttrs?: DocxFontAttrs;
   lineSpacing?: number;
+  memoFontScale?: number;
 }
 
 const stripHash = (hex: string) => hex.replace(/^#/, '').toUpperCase();
@@ -209,7 +210,8 @@ const createParagraph = (
   const hwActive = opts.hwActive ?? isHandwritingActiveFor('memos', hwStyle);
   const wordFont = opts.wordFont ?? 'Playpen Sans Arabic';
   const fontAttrs = opts.fontAttrs ?? buildDocxFontAttrs(wordFont);
-  const scaledSize = scaleDocxFontSize(size, hwStyle, 'memos');
+  const effectiveSize = Math.max(14, Math.round(size * (opts.memoFontScale ?? 1)));
+  const scaledSize = scaleDocxFontSize(effectiveSize, hwStyle, 'memos');
   const lineSpacing = opts.lineSpacing ?? getDocxLineSpacing(hwStyle, 'memos');
 
   if (opts.semantic && hwActive) {
@@ -218,7 +220,7 @@ const createParagraph = (
       bidirectional: true,
       spacing: { line: lineSpacing, lineRule: LineRuleType.AUTO },
       children: buildDocxTextRuns(safeText, hwStyle, {
-        size,
+        size: effectiveSize,
         bold,
         defaultRole: opts.defaultRole || 'bodyBlack',
         fallbackColorHex: color,
@@ -324,7 +326,8 @@ export const generateDocx = async (
   });
   const wordFont = embeddedFonts.wordFont;
   const wordFontAttrs = embeddedFonts.fontAttrs;
-  const lineSpacing = getDocxLineSpacing(hwStyle, 'memos');
+  const memoFontScale = Math.max(0.8, Math.min(1.4, (lesson.memoFontSize ?? 10) / 10));
+  const lineSpacing = Math.round(getDocxLineSpacing(hwStyle, 'memos') * 0.9 * memoFontScale);
   const defaultBodySize = scaleDocxFontSize(22, hwStyle, 'memos');
   const hwOpts: DocxParaOpts = {
     hwStyle,
@@ -332,6 +335,7 @@ export const generateDocx = async (
     wordFont,
     fontAttrs: wordFontAttrs,
     lineSpacing,
+    memoFontScale,
   };
   const blueHex = hwActive ? stripHash(hwStyle.palette.titleBlue) : theme.hex;
   const redHex = hwActive ? stripHash(hwStyle.palette.subRed) : theme.hex;
@@ -394,7 +398,7 @@ export const generateDocx = async (
       columnSpan: opts.columnSpan,
       rowSpan: opts.rowSpan,
       width: opts.widthPct ? { size: opts.widthPct, type: WidthType.PERCENTAGE } : undefined,
-      margins: { top: 80, bottom: 80, left: 100, right: 100 },
+      margins: { top: 40, bottom: 40, left: 60, right: 60 },
       verticalAlign: VerticalAlign.TOP,
       children,
     });
@@ -437,11 +441,11 @@ export const generateDocx = async (
         ]),
         pdfCell([
           createParagraph(`المشكل= ${lesson.moshkila ?? "يوجه التلميذ لطرح المشكل على كراس البحث"}`, false, "000000", 20, AlignmentType.RIGHT, hwOpts),
-          createParagraph("الفرضيات= نطلب من التلميذ صياغة الفرضيات على كراس البحث (محاولة تجنيد التصورات على المشكل المطروح)", false, "000000", 20, AlignmentType.RIGHT, hwOpts),
+          createParagraph(`الفرضيات= ${lesson.faradiyat ?? "نطلب من التلميذ صياغة الفرضيات على كراس البحث (محاولة تجنيد التصورات على المشكل المطروح)"}`, false, "000000", 20, AlignmentType.RIGHT, hwOpts),
         ]),
         pdfCell([
-          createParagraph("المشكل= يسجل المشكل المطلوب (من طرف التلميذ)", false, "000000", 20, AlignmentType.RIGHT, hwOpts),
-          createParagraph(`الفرضيات= ${lesson.faradiyat ?? "يصيغها التلميذ ويسجلها على السبورة بعضها لا تتعدى الأربعة"}`, false, "000000", 20, AlignmentType.RIGHT, hwOpts),
+          createParagraph(`المشكل= ${lesson.studentProblem ?? "يسجل المشكل المطلوب (من طرف التلميذ)"}`, false, "000000", 20, AlignmentType.RIGHT, hwOpts),
+          createParagraph(`الفرضيات= ${lesson.studentHypotheses ?? "يصيغها التلميذ ويسجلها على السبورة بعضها لا تتعدى الأربعة"}`, false, "000000", 20, AlignmentType.RIGHT, hwOpts),
         ]),
         pdfCell([createParagraph("", false, "000000", 20, AlignmentType.CENTER, hwOpts)]),
       ],
@@ -564,7 +568,7 @@ export const generateDocx = async (
               cantSplit: false,
               children: [
                 pdfCell([createParagraph(`الميدان: ${lesson.midan || ""}`, true, "000000", 20, AlignmentType.RIGHT, hwOpts)], { columnSpan: 2 }),
-                pdfCell([createParagraph(`الكفاءة الختامية: ${resolveKafaaKhitamiya(lesson, config.level)}`, false, "000000", 20, AlignmentType.RIGHT, hwOpts)], { columnSpan: 2 }),
+                pdfCell([createParagraph(`الكفاءة الختامية: ${(lesson.kafaaKhitamiya ?? resolveKafaaKhitamiya(lesson, config.level))}`, false, "000000", 20, AlignmentType.RIGHT, hwOpts)], { columnSpan: 2 }),
               ],
             }),
             new TableRow({
@@ -577,7 +581,7 @@ export const generateDocx = async (
             new TableRow({
               cantSplit: false,
               children: [
-                pdfCell([createParagraph(`وضعية تعلم مورد1: ${lesson.ta3alom || lesson.mawrid || ""}`, true, "000000", 20, AlignmentType.RIGHT, hwOpts)], { columnSpan: 2 }),
+                pdfCell([createParagraph(`وضعية تعلم مورد1: ${lesson.ta3alom ?? lesson.mawrid ?? ""}`, true, "000000", 20, AlignmentType.RIGHT, hwOpts)], { columnSpan: 2 }),
                 pdfCell([createParagraph(`مركبات الكفاءة: ${lesson.markaba || ""}`, false, "000000", 20, AlignmentType.RIGHT, hwOpts)], { columnSpan: 2 }),
               ],
             }),
@@ -588,8 +592,8 @@ export const generateDocx = async (
             new TableRow({
               cantSplit: false,
               children: [
-                pdfCell([createParagraph(`معرفية: ${(lesson as any).ahdafMaarifiya || lesson.marifa || ""}`, false, "000000", 20, AlignmentType.RIGHT, hwOpts)]),
-                pdfCell([createParagraph(`منهجية: ${(lesson as any).ahdafManhajiya || lesson.manhaji || ""}`, false, "000000", 20, AlignmentType.RIGHT, hwOpts)]),
+                pdfCell([createParagraph(`معرفية: ${lesson.ahdafMaarifiya ?? lesson.marifa ?? ""}`, false, "000000", 20, AlignmentType.RIGHT, hwOpts)]),
+                pdfCell([createParagraph(`منهجية: ${lesson.ahdafManhajiya ?? lesson.manhaji ?? ""}`, false, "000000", 20, AlignmentType.RIGHT, hwOpts)]),
                 pdfCell([createParagraph(`القيم و المواقف: ${(lesson as any).ahdafQiyam || ""}`, false, "000000", 20, AlignmentType.RIGHT, hwOpts)], { columnSpan: 2 }),
               ],
             }),
