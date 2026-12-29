@@ -1,4 +1,5 @@
-import React, { useState } from 'react';
+import React from 'react';
+import { updateMemoDiagram, type DiagramLocation, type MemoDiagram } from '../utils/memoInlineEditing';
 import { LessonMemo, MemoConfig } from '../types';
 import { TeacherOfficialStamp } from './TeacherOfficialStamp';
 import { useHandwritingStyle } from '../hooks/useHandwritingStyle';
@@ -50,7 +51,7 @@ const PdfTableList = ({ tables }: { tables?: any[] }) => {
   );
 };
 
-const PdfDiagramList = ({ diagrams }: { diagrams?: any[] }) => {
+const PdfDiagramList = ({ diagrams, onEdit }: { diagrams?: any[]; onEdit?: (index: number, replacement: MemoDiagram | null) => void }) => {
   if (!diagrams || diagrams.length === 0) return null;
   const gridClass =
     diagrams.length > 1
@@ -80,6 +81,26 @@ const PdfDiagramList = ({ diagrams }: { diagrams?: any[] }) => {
               <div className="w-full flex justify-center overflow-x-auto" dangerouslySetInnerHTML={{ __html: sanitizeSvg(svg) }} />
             )}
             {description && <div className="text-[9.5px] text-center mt-1 leading-snug">{description}</div>}
+            {onEdit && <div className="no-print mt-1 flex flex-wrap justify-center gap-2 text-xs" data-html2canvas-ignore="true">
+              <button type="button" className="rounded border px-2 py-1 text-red-700" onClick={() => onEdit(i, null)}>حذف الصورة</button>
+              <label className="cursor-pointer rounded border px-2 py-1">استبدال الصورة
+                <input type="file" accept="image/png,image/jpeg,image/webp,image/gif" className="hidden" onChange={e => {
+                  const file = e.target.files?.[0];
+                  if (!file) return;
+                  if (!['image/png','image/jpeg','image/webp','image/gif'].includes(file.type) || file.size > 2 * 1024 * 1024) {
+                    window.alert('اختر صورة بحجم لا يتجاوز 2 ميغابايت.'); return;
+                  }
+                  const reader = new FileReader();
+                  reader.onload = () => onEdit(i, { ...d, imageUrl: String(reader.result), svg: undefined });
+                  reader.onerror = () => window.alert('تعذرت قراءة الصورة.');
+                  reader.readAsDataURL(file);
+                }} />
+              </label>
+              <button type="button" className="rounded border px-2 py-1" onClick={() => {
+                const url = window.prompt('رابط الصورة البديلة');
+                if (url?.trim()) onEdit(i, { ...d, imageUrl: url.trim(), svg: undefined });
+              }}>تغيير الرابط</button>
+            </div>}
           </div>
         );
       })}
@@ -137,6 +158,8 @@ interface MemoSheetProps {
   onToggleActivity: (idx: number) => void;
   onFormatChange?: (format: 'standard' | 'merged_teacher') => void;
   editable?: boolean;
+  onEditText?: (path: string, value: string) => void;
+  onChangeLesson?: (lesson: LessonMemo) => void;
   onOpenAssessment?: () => void;
 }
 
@@ -145,9 +168,19 @@ export const MemoSheet: React.FC<MemoSheetProps> = ({
   config,
   activeActivities,
   editable = true,
+  onEditText,
+  onChangeLesson,
 }) => {
-  const [memoDate, setMemoDate] = useState<string>('');
-  const [memoNumberOverride, setMemoNumberOverride] = useState<string | null>(null);
+  const initialText = React.useRef(new WeakMap<HTMLElement, string>());
+  const readText = (el: HTMLElement) => el.innerText ?? el.textContent ?? '';
+  const onFocusEdit = (e: React.FocusEvent<HTMLDivElement>) => {
+    const el = e.target as HTMLElement;
+    if (el.dataset.memoPath) initialText.current.set(el, readText(el));
+  };
+  const onBlurEdit = (e: React.FocusEvent<HTMLDivElement>) => {
+    const el = e.target as HTMLElement, path = el.dataset.memoPath;
+    if (path && onEditText && initialText.current.get(el) !== readText(el)) onEditText(path, readText(el));
+  };
 
   // طباعة المتصفح (Ctrl+P أو الطباعة الاحتياطية): A4 بهوامش ثابتة + الختم ورقم الصفحة في هامش كل صفحة.
   React.useEffect(() => {
@@ -231,8 +264,12 @@ export const MemoSheet: React.FC<MemoSheetProps> = ({
 
   const isMergedFormat = config.memoFormat === 'merged_teacher';
   const stage = (key: Parameters<typeof memoStage>[1]) => memoStage(lesson, key);
-  const cell = 'border border-black px-2 py-1.5 align-top break-words overflow-hidden';
-  const visibleActivities = lesson.anshita.filter((_, idx) => activeActivities[idx] !== false);
+  const cell = 'border border-black px-1 py-0.5 align-top break-words';
+  const visibleActivityIndexes = lesson.anshita.map((_, idx) => idx).filter(idx => activeActivities[idx] !== false);
+  const visibleActivities = visibleActivityIndexes.map(idx => lesson.anshita[idx]);
+  const editDiagram = (location: DiagramLocation, index: number, replacement: MemoDiagram | null) => {
+    if (onChangeLesson) onChangeLesson(updateMemoDiagram(lesson, location, index, replacement));
+  };
   const firstActivity = visibleActivities[0];
   const restActivities = visibleActivities.slice(1);
 
@@ -240,12 +277,17 @@ export const MemoSheet: React.FC<MemoSheetProps> = ({
     <div
       id="memo-paper"
       onPaste={handlePlainTextPaste}
-      className={`print-document page-sheet page-sheet--memo ${hwActive ? 'hw-notebook-scope' : ''} bg-white mx-auto p-4 sm:p-6 w-full max-w-[794px] text-[11.5px] leading-[1.45] print:shadow-none print:border-none print:p-0 print:m-0 print:max-w-none print:w-full box-border`}
-      style={{ fontFamily: activeFontFamily, color: cBody }}
+      onFocus={onFocusEdit}
+      onBlur={onBlurEdit}
+      className={`print-document page-sheet page-sheet--memo ${hwActive ? 'hw-notebook-scope' : ''} bg-white mx-auto p-2 sm:p-3 w-full max-w-[794px] print:shadow-none print:border-none print:p-0 print:m-0 print:max-w-none print:w-full box-border`}
+      style={{ fontFamily: activeFontFamily, color: cBody, fontSize: `${lesson.memoFontSize ?? 10}px`, lineHeight: 1.25 }}
       dir="rtl"
     >
       <style>{`
-        .memo-edit { outline: none; white-space: pre-wrap; overflow-wrap: anywhere; word-break: break-word; min-height: 1.2em; }
+        .memo-edit { outline: none; white-space: pre-wrap; overflow-wrap: anywhere; word-break: break-word; min-height: 1em; min-width: 1em; }
+        #memo-paper table, #memo-paper .memo-edit { font-size: inherit; line-height: inherit; }
+        #memo-paper .memo-edit:empty::before { content: '\\00a0'; }
+        #memo-paper .memo-edit[contenteditable]:focus { outline: 1px dashed #9ca3af; }
         .memo-edit:focus { background-color: #f3f4f6; }
         @media print { .memo-edit:focus { background-color: transparent; } }
       `}</style>
@@ -256,7 +298,7 @@ export const MemoSheet: React.FC<MemoSheetProps> = ({
           <tr>
             <td className={`${cell} w-[28%]`}>
               <span className="font-bold" style={{ color: cTitle }}>الأستاذ: </span>
-              <span className="memo-edit inline-block min-w-[60px]" contentEditable={editable ? 'plaintext-only' : false} suppressContentEditableWarning>
+              <span className="memo-edit inline-block min-w-[1em]" data-memo-path={"$teacher"} contentEditable={editable && !!onEditText ? 'plaintext-only' : false} suppressContentEditableWarning>
                 {config.teacherName}
               </span>
             </td>
@@ -267,50 +309,48 @@ export const MemoSheet: React.FC<MemoSheetProps> = ({
             <td className={`${cell} w-[24%]`}>
               <span className="font-bold">التاريخ: </span>
               <span
-                className="memo-edit inline-block min-w-[50px]"
-                contentEditable={editable ? 'plaintext-only' : false}
+                className="memo-edit inline-block min-w-[1em]"
+                data-memo-path={"memoDate"} contentEditable={editable && !!onEditText ? 'plaintext-only' : false}
                 suppressContentEditableWarning
-                onBlur={(e) => setMemoDate(e.currentTarget.textContent || '')}
               >
-                {memoDate || (lesson.memoDate ?? (config as any).memoDate ?? '')}
+                {lesson.memoDate ?? config.memoDate ?? ''}
               </span>
             </td>
             <td className={`${cell} w-[22%]`}>
               <span className="font-bold">مذكرة رقم: </span>
               <span
-                className="memo-edit inline-block min-w-[30px]"
-                contentEditable={editable ? 'plaintext-only' : false}
+                className="memo-edit inline-block min-w-[1em]"
+                data-memo-path={"memoNumber"} contentEditable={editable && !!onEditText ? 'plaintext-only' : false}
                 suppressContentEditableWarning
-                onBlur={(e) => setMemoNumberOverride(e.currentTarget.textContent || '')}
               >
-                {memoNumberOverride !== null ? memoNumberOverride : (lesson.memoNumber ?? config.memoNumber ?? '')}
+                {lesson.memoNumber ?? config.memoNumber ?? ''}
               </span>
             </td>
           </tr>
           <tr>
             <td className={cell} colSpan={2}>
               <span className="font-bold" style={{ color: cTitle }}>الميدان: </span>
-              <span className="memo-edit inline-block min-w-[80px]" contentEditable={editable ? 'plaintext-only' : false} suppressContentEditableWarning>
+              <span className="memo-edit inline-block min-w-[1em]" data-memo-path={"midan"} contentEditable={editable && !!onEditText ? 'plaintext-only' : false} suppressContentEditableWarning>
                 {lesson.midan}
               </span>
             </td>
             <td className={cell} colSpan={2}>
               <span className="font-bold" style={{ color: cDef }}>الكفاءة الختامية: </span>
-              <span className="memo-edit inline-block min-w-[80px]" contentEditable={editable ? 'plaintext-only' : false} suppressContentEditableWarning>
-                {resolveKafaaKhitamiya(lesson, config.level)}
+              <span className="memo-edit inline-block min-w-[1em]" data-memo-path={"kafaaKhitamiya"} contentEditable={editable && !!onEditText ? 'plaintext-only' : false} suppressContentEditableWarning>
+                {lesson.kafaaKhitamiya ?? resolveKafaaKhitamiya(lesson, config.level)}
               </span>
             </td>
           </tr>
           <tr>
             <td className={cell} colSpan={2}>
               <span className="font-bold">المقطع التعلمي: </span>
-              <span className="memo-edit inline-block min-w-[80px]" contentEditable={editable ? 'plaintext-only' : false} suppressContentEditableWarning>
+              <span className="memo-edit inline-block min-w-[1em]" data-memo-path={"maqta"} contentEditable={editable && !!onEditText ? 'plaintext-only' : false} suppressContentEditableWarning>
                 {lesson.maqta}
               </span>
             </td>
             <td className={cell} colSpan={2}>
               <span className="font-bold">مدرج الكفاءة: </span>
-              <span className="memo-edit inline-block min-w-[80px]" contentEditable={editable ? 'plaintext-only' : false} suppressContentEditableWarning>
+              <span className="memo-edit inline-block min-w-[1em]" data-memo-path={"modarajKafaa"} contentEditable={editable && !!onEditText ? 'plaintext-only' : false} suppressContentEditableWarning>
                 {(lesson as any).modarajKafaa || ''}
               </span>
             </td>
@@ -318,13 +358,13 @@ export const MemoSheet: React.FC<MemoSheetProps> = ({
           <tr>
             <td className={cell} colSpan={2}>
               <span className="font-bold">وضعية تعلم مورد1: </span>
-              <span className="memo-edit inline-block min-w-[80px]" contentEditable={editable ? 'plaintext-only' : false} suppressContentEditableWarning>
-                {lesson.ta3alom || lesson.mawrid}
+              <span className="memo-edit inline-block min-w-[1em]" data-memo-path={"ta3alom"} contentEditable={editable && !!onEditText ? 'plaintext-only' : false} suppressContentEditableWarning>
+                {lesson.ta3alom ?? lesson.mawrid}
               </span>
             </td>
             <td className={cell} colSpan={2}>
               <span className="font-bold">مركبات الكفاءة: </span>
-              <span className="memo-edit inline-block min-w-[80px]" contentEditable={editable ? 'plaintext-only' : false} suppressContentEditableWarning>
+              <span className="memo-edit inline-block min-w-[1em]" data-memo-path={"markaba"} contentEditable={editable && !!onEditText ? 'plaintext-only' : false} suppressContentEditableWarning>
                 {lesson.markaba}
               </span>
             </td>
@@ -337,27 +377,27 @@ export const MemoSheet: React.FC<MemoSheetProps> = ({
           <tr>
             <td className={cell}>
               <span className="font-bold">معرفية: </span>
-              <div className="memo-edit" contentEditable={editable ? 'plaintext-only' : false} suppressContentEditableWarning>
-                {(lesson as any).ahdafMaarifiya || lesson.marifa || ''}
+              <div className="memo-edit" data-memo-path={"ahdafMaarifiya"} contentEditable={editable && !!onEditText ? 'plaintext-only' : false} suppressContentEditableWarning>
+                {lesson.ahdafMaarifiya ?? lesson.marifa ?? ''}
               </div>
             </td>
             <td className={cell}>
               <span className="font-bold">منهجية: </span>
-              <div className="memo-edit" contentEditable={editable ? 'plaintext-only' : false} suppressContentEditableWarning>
-                {(lesson as any).ahdafManhajiya || lesson.manhaji || ''}
+              <div className="memo-edit" data-memo-path={"ahdafManhajiya"} contentEditable={editable && !!onEditText ? 'plaintext-only' : false} suppressContentEditableWarning>
+                {lesson.ahdafManhajiya ?? lesson.manhaji ?? ''}
               </div>
             </td>
             <td className={cell} colSpan={2}>
               <span className="font-bold">القيم و المواقف: </span>
-              <div className="memo-edit" contentEditable={editable ? 'plaintext-only' : false} suppressContentEditableWarning>
-                {(lesson as any).ahdafQiyam || ''}
+              <div className="memo-edit" data-memo-path={"ahdafQiyam"} contentEditable={editable && !!onEditText ? 'plaintext-only' : false} suppressContentEditableWarning>
+                {lesson.ahdafQiyam ?? ''}
               </div>
             </td>
           </tr>
           <tr>
             <td className={cell} colSpan={4}>
               <span className="font-bold">معايير: </span>
-              <span className="memo-edit inline-block min-w-[120px]" contentEditable={editable ? 'plaintext-only' : false} suppressContentEditableWarning>
+              <span className="memo-edit inline-block min-w-[1em]" data-memo-path={"ma3ayirTaqwim"} contentEditable={editable && !!onEditText ? 'plaintext-only' : false} suppressContentEditableWarning>
                 {lesson.ma3ayirTaqwim || ''}
               </span>
             </td>
@@ -365,21 +405,21 @@ export const MemoSheet: React.FC<MemoSheetProps> = ({
           <tr>
             <td className={cell} colSpan={4}>
               <span className="font-bold">مؤشرات التقويم: </span>
-              <span className="memo-edit inline-block min-w-[120px]" contentEditable={editable ? 'plaintext-only' : false} suppressContentEditableWarning>
-                {(lesson as any).moashiratTaqwim || ''}
+              <span className="memo-edit inline-block min-w-[1em]" data-memo-path={"moashiratTaqwim"} contentEditable={editable && !!onEditText ? 'plaintext-only' : false} suppressContentEditableWarning>
+                {lesson.moashiratTaqwim ?? ''}
               </span>
             </td>
           </tr>
           <tr>
             <td className={cell} colSpan={2}>
               <span className="font-bold" style={{ color: cTerm }}>المصطلحات: </span>
-              <span className="memo-edit inline-block min-w-[80px]" contentEditable={editable ? 'plaintext-only' : false} suppressContentEditableWarning>
+              <span className="memo-edit inline-block min-w-[1em]" data-memo-path={"mostalahat"} contentEditable={editable && !!onEditText ? 'plaintext-only' : false} suppressContentEditableWarning>
                 {lesson.mostalahat}
               </span>
             </td>
             <td className={cell} colSpan={2}>
               <span className="font-bold" style={{ color: cNote }}>الوسائل التعليمية: </span>
-              <span className="memo-edit inline-block min-w-[80px]" contentEditable={editable ? 'plaintext-only' : false} suppressContentEditableWarning>
+              <span className="memo-edit inline-block min-w-[1em]" data-memo-path={"wasail"} contentEditable={editable && !!onEditText ? 'plaintext-only' : false} suppressContentEditableWarning>
                 {lesson.wasail}
               </span>
             </td>
@@ -407,14 +447,14 @@ export const MemoSheet: React.FC<MemoSheetProps> = ({
           {!stage('intro').hidden && <tr>
             <td className={`${cell} font-bold text-center`} style={{ color: cTitle }}>{stage('intro').label}</td>
             <td className={cell}>
-              <div className="memo-edit" contentEditable={editable ? 'plaintext-only' : false} suppressContentEditableWarning>
+              <div className="memo-edit" data-memo-path={"wadiya"} contentEditable={editable && !!onEditText ? 'plaintext-only' : false} suppressContentEditableWarning>
                 {lesson.wadiya}
               </div>
               {isMergedFormat && <PdfTableList tables={lesson.wadiyaTables} />}
             </td>
             {!isMergedFormat && (
               <td className={cell}>
-                <div className="memo-edit" contentEditable={editable ? 'plaintext-only' : false} suppressContentEditableWarning>
+                <div className="memo-edit" data-memo-path={"mutaalimNashat.inilitaq"} contentEditable={editable && !!onEditText ? 'plaintext-only' : false} suppressContentEditableWarning>
                   {lesson.mutaalimNashat?.inilitaq ?? 'يقرأها مرتين وتناقش مناقشة بسيطة للوصول الى المشكل'}
                 </div>
                 <PdfTableList tables={lesson.wadiyaTables} />
@@ -432,13 +472,13 @@ export const MemoSheet: React.FC<MemoSheetProps> = ({
             <td className={cell}>
               <div className="mb-2">
                 <span className="font-bold">المشكل= </span>
-                <span className="memo-edit inline-block" contentEditable={editable ? 'plaintext-only' : false} suppressContentEditableWarning>
+                <span className="memo-edit inline-block" data-memo-path={"moshkila"} contentEditable={editable && !!onEditText ? 'plaintext-only' : false} suppressContentEditableWarning>
                   {lesson.moshkila ?? 'يوجه التلميذ لطرح المشكل على كراس البحث'}
                 </span>
               </div>
               <div>
                 <span className="font-bold">الفرضيات= </span>
-                <span className="memo-edit inline-block" contentEditable={editable ? 'plaintext-only' : false} suppressContentEditableWarning>
+                <span className="memo-edit inline-block" data-memo-path={"faradiyat"} contentEditable={editable && !!onEditText ? 'plaintext-only' : false} suppressContentEditableWarning>
                   {isMergedFormat
                     ? (lesson.faradiyat ?? 'نطلب من التلميذ صياغة الفرضيات على كراس البحث (محاولة تجنيد التصورات على المشكل المطروح)')
                     : (lesson.faradiyat ?? 'نطلب من التلميذ صياغة الفرضيات على كراس البحث (محاولة تجنيد التصورات على المشكل المطروح)')}
@@ -449,14 +489,14 @@ export const MemoSheet: React.FC<MemoSheetProps> = ({
               <td className={cell}>
                 <div className="mb-2">
                   <span className="font-bold">المشكل= </span>
-                  <span className="memo-edit inline-block" contentEditable={editable ? 'plaintext-only' : false} suppressContentEditableWarning>
-                    يسجل المشكل المطلوب (من طرف التلميذ)
+                  <span className="memo-edit inline-block" data-memo-path={"studentProblem"} contentEditable={editable && !!onEditText ? 'plaintext-only' : false} suppressContentEditableWarning>
+                    {lesson.studentProblem ?? 'يسجل المشكل المطلوب (من طرف التلميذ)'}
                   </span>
                 </div>
                 <div>
                   <span className="font-bold">الفرضيات= </span>
-                  <span className="memo-edit inline-block" contentEditable={editable ? 'plaintext-only' : false} suppressContentEditableWarning>
-                    {lesson.faradiyat ?? 'يصيغها التلميذ ويسجلها على السبورة بعضها لا تتعدى الأربعة'}
+                  <span className="memo-edit inline-block" data-memo-path={"studentHypotheses"} contentEditable={editable && !!onEditText ? 'plaintext-only' : false} suppressContentEditableWarning>
+                    {lesson.studentHypotheses ?? 'يصيغها التلميذ ويسجلها على السبورة بعضها لا تتعدى الأربعة'}
                   </span>
                 </div>
               </td>
@@ -469,15 +509,15 @@ export const MemoSheet: React.FC<MemoSheetProps> = ({
               <div className="mt-2">{stage('activities').label}</div>
             </td>
             <td className={cell}>
-              <div className="memo-edit font-bold mb-1" contentEditable={editable ? 'plaintext-only' : false} suppressContentEditableWarning>
+              <div className="memo-edit font-bold mb-1" data-memo-path={`anshita.${visibleActivityIndexes[0]}.title`} contentEditable={editable && !!onEditText ? 'plaintext-only' : false} suppressContentEditableWarning>
                 {firstActivity?.title ?? 'النشاط الأول='}
               </div>
-              <div className="memo-edit" contentEditable={editable ? 'plaintext-only' : false} suppressContentEditableWarning>
+              <div className="memo-edit" data-memo-path={`anshita.${visibleActivityIndexes[0]}.asila`} contentEditable={editable && !!onEditText ? 'plaintext-only' : false} suppressContentEditableWarning>
                 {firstActivity?.asila ?? ''}
               </div>
               {isMergedFormat && (
                 <>
-                  <div className="memo-edit mt-1.5 pt-1.5 border-t border-black/30" contentEditable={editable ? 'plaintext-only' : false} suppressContentEditableWarning>
+                  <div className="memo-edit mt-1.5 pt-1.5 border-t border-black/30" data-memo-path={`anshita.${visibleActivityIndexes[0]}.ajwiba`} contentEditable={editable && !!onEditText ? 'plaintext-only' : false} suppressContentEditableWarning>
                     {firstActivity?.ajwiba ?? ''}
                   </div>
                   <PdfTableList tables={firstActivity?.tables} />
@@ -487,7 +527,7 @@ export const MemoSheet: React.FC<MemoSheetProps> = ({
             </td>
             {!isMergedFormat && (
               <td className={cell}>
-                <div className="memo-edit" contentEditable={editable ? 'plaintext-only' : false} suppressContentEditableWarning>
+                <div className="memo-edit" data-memo-path={`anshita.${visibleActivityIndexes[0]}.ajwiba`} contentEditable={editable && !!onEditText ? 'plaintext-only' : false} suppressContentEditableWarning>
                   {firstActivity?.ajwiba ?? ''}
                 </div>
                 <PdfTableList tables={firstActivity?.tables} />
@@ -495,13 +535,13 @@ export const MemoSheet: React.FC<MemoSheetProps> = ({
               </td>
             )}
             <td className={`${cell} text-center align-middle`}>
-              <span className="memo-edit inline-block" contentEditable={editable ? 'plaintext-only' : false} suppressContentEditableWarning>
+              <span className="memo-edit inline-block" data-memo-path={`anshita.${visibleActivityIndexes[0]}.zaman`} contentEditable={editable && !!onEditText ? 'plaintext-only' : false} suppressContentEditableWarning>
                 {firstActivity?.zaman || ''}
               </span>
             </td>
           </tr>
           {!!firstActivity?.diagrams?.length && <tr><td colSpan={isMergedFormat ? 3 : 4} className={cell}>
-            <PdfDiagramList diagrams={firstActivity.diagrams} />
+            <PdfDiagramList diagrams={firstActivity.diagrams} onEdit={editable && onChangeLesson ? (n, d) => editDiagram({ kind: 'activity', index: visibleActivityIndexes[0] }, n, d) : undefined} />
           </td></tr>}
           {restActivities.length > 0 ? (
             restActivities.map((act, i) => (
@@ -511,15 +551,15 @@ export const MemoSheet: React.FC<MemoSheetProps> = ({
                   {i === 0 ? 'النشاط الثاني=' : `النشاط ${i + 2}=`}
                 </td>
                 <td className={cell}>
-                  <div className="memo-edit font-bold mb-1" contentEditable={editable ? 'plaintext-only' : false} suppressContentEditableWarning>
+                  <div className="memo-edit font-bold mb-1" data-memo-path={`anshita.${visibleActivityIndexes[i + 1]}.title`} contentEditable={editable && !!onEditText ? 'plaintext-only' : false} suppressContentEditableWarning>
                     {act.title}
                   </div>
-                  <div className="memo-edit" contentEditable={editable ? 'plaintext-only' : false} suppressContentEditableWarning>
+                  <div className="memo-edit" data-memo-path={`anshita.${visibleActivityIndexes[i + 1]}.asila`} contentEditable={editable && !!onEditText ? 'plaintext-only' : false} suppressContentEditableWarning>
                     {act.asila}
                   </div>
                   {isMergedFormat && (
                     <>
-                      <div className="memo-edit mt-1.5 pt-1.5 border-t border-black/30" contentEditable={editable ? 'plaintext-only' : false} suppressContentEditableWarning>
+                      <div className="memo-edit mt-1.5 pt-1.5 border-t border-black/30" data-memo-path={`anshita.${visibleActivityIndexes[i + 1]}.ajwiba`} contentEditable={editable && !!onEditText ? 'plaintext-only' : false} suppressContentEditableWarning>
                         {act.ajwiba}
                       </div>
                       <PdfTableList tables={act.tables} />
@@ -529,7 +569,7 @@ export const MemoSheet: React.FC<MemoSheetProps> = ({
                 </td>
                 {!isMergedFormat && (
                   <td className={cell}>
-                    <div className="memo-edit" contentEditable={editable ? 'plaintext-only' : false} suppressContentEditableWarning>
+                    <div className="memo-edit" data-memo-path={`anshita.${visibleActivityIndexes[i + 1]}.ajwiba`} contentEditable={editable && !!onEditText ? 'plaintext-only' : false} suppressContentEditableWarning>
                       {act.ajwiba}
                     </div>
                     <PdfTableList tables={act.tables} />
@@ -537,13 +577,13 @@ export const MemoSheet: React.FC<MemoSheetProps> = ({
                   </td>
                 )}
                 <td className={`${cell} text-center align-middle`}>
-                  <span className="memo-edit inline-block" contentEditable={editable ? 'plaintext-only' : false} suppressContentEditableWarning>
+                  <span className="memo-edit inline-block" data-memo-path={`anshita.${visibleActivityIndexes[i + 1]}.zaman`} contentEditable={editable && !!onEditText ? 'plaintext-only' : false} suppressContentEditableWarning>
                     {act.zaman || ''}
                   </span>
                 </td>
               </tr>
               {!!act.diagrams?.length && <tr><td colSpan={isMergedFormat ? 3 : 4} className={cell}>
-                <PdfDiagramList diagrams={act.diagrams} />
+                <PdfDiagramList diagrams={act.diagrams} onEdit={editable && onChangeLesson ? (n, d) => editDiagram({ kind: 'activity', index: visibleActivityIndexes[i + 1] }, n, d) : undefined} />
               </td></tr>}
               </React.Fragment>
             ))
@@ -559,12 +599,12 @@ export const MemoSheet: React.FC<MemoSheetProps> = ({
           {!stage('irsae').hidden && <tr>
             <td className={`${cell} font-bold text-center`} style={{ color: cDef }}>{stage('irsae').label}</td>
             <td className={cell}>
-              <div className="memo-edit" contentEditable={editable ? 'plaintext-only' : false} suppressContentEditableWarning>
+              <div className="memo-edit" data-memo-path={"ustadhNashat.irsae"} contentEditable={editable && !!onEditText ? 'plaintext-only' : false} suppressContentEditableWarning>
                 {lesson.ustadhNashat?.irsae ?? 'إرساء الموارد المعرفية= تسجل بالتدريج من خلال تعليمات واضحة ومباشرة لأنها تقيس الاستنتاجات المتوصل إليها من الأنشطة (كتابة التعليمات)'}
               </div>
               {isMergedFormat && (
                 <>
-                  <div className="memo-edit border border-black p-1.5 mt-1.5" contentEditable={editable ? 'plaintext-only' : false} suppressContentEditableWarning>
+                  <div className="memo-edit border border-black p-1.5 mt-1.5" data-memo-path={"irsae"} contentEditable={editable && !!onEditText ? 'plaintext-only' : false} suppressContentEditableWarning>
                     {lesson.irsae}
                   </div>
                   <PdfTableList tables={lesson.irsaeTables} />
@@ -573,7 +613,7 @@ export const MemoSheet: React.FC<MemoSheetProps> = ({
             </td>
             {!isMergedFormat && (
               <td className={cell}>
-                <div className="memo-edit border border-black p-1.5" contentEditable={editable ? 'plaintext-only' : false} suppressContentEditableWarning>
+                <div className="memo-edit border border-black p-1.5" data-memo-path={"irsae"} contentEditable={editable && !!onEditText ? 'plaintext-only' : false} suppressContentEditableWarning>
                   {lesson.irsae}
                 </div>
                 <PdfTableList tables={lesson.irsaeTables} />
@@ -584,26 +624,26 @@ export const MemoSheet: React.FC<MemoSheetProps> = ({
           {!stage('assessment').hidden && <tr>
             <td className={`${cell} font-bold text-center`} style={{ color: cNote }}>{stage('assessment').label}</td>
             <td className={cell}>
-              <div className="memo-edit" contentEditable={editable ? 'plaintext-only' : false} suppressContentEditableWarning>
+              <div className="memo-edit" data-memo-path={"ustadhNashat.taqwim"} contentEditable={editable && !!onEditText ? 'plaintext-only' : false} suppressContentEditableWarning>
                 {lesson.ustadhNashat?.taqwim ?? 'التقويم= يكون بسيط يقيس أهم ما تعلمه التلميذ خلال هذه الوضعية التعلمية'}
               </div>
               {isMergedFormat && (
                 <>
-                  <div className="memo-edit mt-1.5" contentEditable={editable ? 'plaintext-only' : false} suppressContentEditableWarning>
+                  <div className="memo-edit mt-1.5" data-memo-path={"taqwim"} contentEditable={editable && !!onEditText ? 'plaintext-only' : false} suppressContentEditableWarning>
                     {lesson.taqwim ?? 'التقويم يحل على كراس البحث ويصحح قبل مغادرة القسم'}
                   </div>
                   <PdfTableList tables={lesson.taqwimTables} />
-                  <PdfDiagramList diagrams={lesson.taqwimDiagrams} />
+                  <PdfDiagramList diagrams={lesson.taqwimDiagrams} onEdit={editable && onChangeLesson ? (n, d) => editDiagram({ kind: 'assessment' }, n, d) : undefined} />
                 </>
               )}
             </td>
             {!isMergedFormat && (
               <td className={cell}>
-                <div className="memo-edit" contentEditable={editable ? 'plaintext-only' : false} suppressContentEditableWarning>
+                <div className="memo-edit" data-memo-path={"taqwim"} contentEditable={editable && !!onEditText ? 'plaintext-only' : false} suppressContentEditableWarning>
                   {lesson.taqwim ?? 'التقويم يحل على كراس البحث ويصحح قبل مغادرة القسم'}
                 </div>
                 <PdfTableList tables={lesson.taqwimTables} />
-                <PdfDiagramList diagrams={lesson.taqwimDiagrams} />
+                <PdfDiagramList diagrams={lesson.taqwimDiagrams} onEdit={editable && onChangeLesson ? (n, d) => editDiagram({ kind: 'assessment' }, n, d) : undefined} />
               </td>
             )}
             <td className={`${cell} text-center align-middle font-bold`}>{stage('assessment').duration}</td>
@@ -612,31 +652,34 @@ export const MemoSheet: React.FC<MemoSheetProps> = ({
       </table>
 
       {/* الملاحظة أسفل الجدول */}
-      {!stage('note').hidden && <p className="mt-3 text-[11.5px] leading-relaxed font-semibold">
-        <span className="underline">{stage('note').label} =</span> {lesson.memoNote ?? DEFAULT_MEMO_NOTE}
+      {!stage('note').hidden && <p className="mt-3 text-[length:inherit] leading-relaxed font-semibold">
+        <span className="underline">{stage('note').label} =</span> <span className="memo-edit" data-memo-path="memoNote" contentEditable={editable && !!onEditText ? 'plaintext-only' : false} suppressContentEditableWarning>{lesson.memoNote ?? DEFAULT_MEMO_NOTE}</span>
       </p>}
 
-      <PdfDiagramList diagrams={lessonDiagrams} />
+      <PdfDiagramList diagrams={lessonDiagrams} onEdit={editable && onChangeLesson ? (n, d) => {
+        const originalIndex = lesson.diagrams?.indexOf(lessonDiagrams[n] as any) ?? -1;
+        editDiagram({ kind: 'lesson' }, originalIndex >= 0 ? originalIndex : n, d);
+      } : undefined} />
       <PdfTableList tables={lesson.supplementaryTables} />
       {(lesson.customSections || []).map((section, i) => <section key={i} className="mt-3 border border-black p-2">
-        <h3 className="font-bold">{section.title}</h3>
-        <p className="whitespace-pre-wrap">{section.text}</p>
-        <PdfDiagramList diagrams={section.diagrams} />
+        <h3 className="memo-edit font-bold" data-memo-path={`customSections.${i}.title`} contentEditable={editable && !!onEditText ? 'plaintext-only' : false} suppressContentEditableWarning>{section.title}</h3>
+        <p className="memo-edit whitespace-pre-wrap" data-memo-path={`customSections.${i}.text`} contentEditable={editable && !!onEditText ? 'plaintext-only' : false} suppressContentEditableWarning>{section.text}</p>
+        <PdfDiagramList diagrams={section.diagrams} onEdit={editable && onChangeLesson ? (n, d) => editDiagram({ kind: 'section', index: i }, n, d) : undefined} />
         <PdfTableList tables={section.tables} />
         <PdfExperimentList experiments={section.experiments} />
       </section>)}
 
       {/* توقيع الأستاذ والمفتش (تُعبّأ آلياً من الإعدادات) */}
-      <div className="mt-4 pt-2 border-t border-black grid grid-cols-2 gap-6 text-[11.5px] break-inside-avoid">
+      <div className="mt-4 pt-2 border-t border-black grid grid-cols-2 gap-6 text-[length:inherit] break-inside-avoid">
         <div className="text-right">
           <div className="font-bold">الأستاذ(ة): <span className="font-normal">{config.teacherName || ''}</span></div>
           <div className="mt-1 font-semibold">التوقيع:</div>
-          <div className="h-12" />
+          <div className="h-6" />
         </div>
         <div className="text-left">
           <div className="font-bold">المفتش(ة): <span className="font-normal">{config.inspectorName || ''}</span></div>
           <div className="mt-1 font-semibold">التوقيع:</div>
-          <div className="h-12" />
+          <div className="h-6" />
         </div>
       </div>
 
