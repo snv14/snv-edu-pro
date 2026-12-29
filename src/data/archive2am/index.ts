@@ -18,6 +18,7 @@ import {
   MEMO_2AM_PAGE_RANGES,
 } from './lessonsEnriched2am';
 import { ARCHIVE_2AM_MEDIA } from './mediaLibrary2am';
+import { EVALUATION_INDICATORS_2AM, REFERENCE_TABLES_2AM, REFERENCE_MEDIA_2AM } from './referenceEnrichment2am';
 import {
   ARCHIVE_2AM_EXTRA_TABLES,
   ARCHIVE_2AM_PAGES,
@@ -108,11 +109,19 @@ export const ARCHIVE_2AM_LESSONS: LessonMemo[] = RAW_ARCHIVE_2AM_LESSONS.map((le
       sourcePage: e.trace?.sourcePage,
     }));
 
+    const referenceDiagrams = REFERENCE_MEDIA_2AM
+      .filter(m => m.memo === lesson.memoNumber && m.activity === idx)
+      .map(m => ({
+        title: m.title,
+        imageUrl: `/assets/2am_hocine/${m.file}.jpg`,
+        description: `مرجع مذكرات 2 متوسط - Hocine Pro، ص ${m.page}`,
+      }));
+
     return {
       ...act,
       sourceActivityId: actId,
       tables: dedupeTables([...(act.tables || []), ...linkedExtraTables]),
-      diagrams: dedupeDiagrams([...(act.diagrams || []), ...linkedMediaDiagrams]),
+      diagrams: dedupeDiagrams([...(act.diagrams || []), ...linkedMediaDiagrams, ...referenceDiagrams]),
       experiments: linkedExperiments.length > 0 ? linkedExperiments : act.experiments,
     };
   });
@@ -136,6 +145,8 @@ export const ARCHIVE_2AM_LESSONS: LessonMemo[] = RAW_ARCHIVE_2AM_LESSONS.map((le
   return {
     ...lesson,
     anshita: enrichedActivities,
+    ma3ayirTaqwim: lesson.ma3ayirTaqwim || (EVALUATION_INDICATORS_2AM[lesson.memoNumber || ''] || []).join('\n'),
+    irsaeTables: dedupeTables([...(lesson.irsaeTables || []), ...(REFERENCE_TABLES_2AM[lesson.memoNumber || ''] || [])]),
     diagrams: dedupeDiagrams([...(lesson.diagrams || []), ...sectionDiagrams]),
     taqwimTables: dedupeTables([...(lesson.taqwimTables || []), ...lessonEvalExtraTables]),
     taqwimDiagrams: dedupeDiagrams([...(lesson.taqwimDiagrams || []), ...lessonEvalDiagrams]),
