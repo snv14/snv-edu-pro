@@ -85,6 +85,7 @@ import type { JournalReview } from '../dailybook/model';
 import { annotateJournalRows, preserveApprovedJournalRows } from '../dailybook/journalWorkflow';
 import { readJournalStore } from '../dailybook/store';
 import { WeeklyJournalPanel } from './WeeklyJournalPanel';
+import { runLogbookPurgeOnce } from '../dailybook/logbookPurge';
 
 interface DailyLogbookProps {
   selectedLevel?: '1am' | '2am' | '3am' | '4am';
@@ -1293,6 +1294,7 @@ export const DailyLogbook: React.FC<DailyLogbookProps> = ({
 
   // Load saved state from localStorage (with recoverable backup of legacy logbook-only records)
   const loadFromStorage = () => {
+    try { runLogbookPurgeOnce(localStorage); } catch { /* التنظيف لا يمنع تحميل الدفتر */ }
     const OLD_KEYS_TO_REMOVE = [
       'daftar_table',
       'daftar_table_v1',
