@@ -3327,68 +3327,14 @@ export const DailyLogbook: React.FC<DailyLogbookProps> = ({
                 <span>معاينة وطباعة</span>
               </button>
 
-              <ActionMenu
-                label="تصدير وأدوات"
-                items={[
-                  { label: 'طباعة مباشرة', onSelect: handlePrintLogbook, icon: <Printer className="w-4 h-4" /> },
-                  { label: 'تصدير PDF', onSelect: handleExportPdf, icon: <Download className="w-4 h-4" /> },
-                  { label: 'تصدير Word', onSelect: handleExportWord, icon: <FileText className="w-4 h-4" /> },
-                  { label: 'عرض كتاب الدفتر', onSelect: () => setShowBooklet(true), icon: <BookOpen className="w-4 h-4" /> },
-                  { label: 'وثيقة استعمال الزمن (A4)', onSelect: () => setIsTimetableModalOpen(true), icon: <TableIcon className="w-4 h-4" /> },
-                  { label: 'مزامنة مع التدرج السنوي', onSelect: handleSyncAnnualPlan, icon: <RotateCcw className="w-4 h-4" /> },
-                  { label: 'عرض التدرجات المرتبطة', onSelect: () => setIsElementsModalOpen(true), icon: <GraduationCap className="w-4 h-4" /> },
-                  {
-                    label: 'إضافة حصة / تسجيل غياب',
-                    onSelect: () => {
-                      openNewManualLesson();
-                    },
-                    icon: <Plus className="w-4 h-4" />,
-                  },
-                  {
-                    label: 'دمج حصص الأفواج (ف1+ف2)',
-                    onSelect: () => {
-                      if (!rows.length) {
-                        showToast('قم بتوليد الدفتر أولاً.');
-                        return;
-                      }
-                      const beforeCount = rows.length;
-                      const merged = mergeConsecutiveGroupEntries(rows);
-                      setRows(merged);
-                      const diff = beforeCount - merged.length;
-                      showToast(diff > 0 ? `تم دمج ${diff} حصة للأفواج بنجاح ✅` : 'الحصص مدمجة بالفعل ✅');
-                    },
-                    icon: <Layers className="w-4 h-4" />,
-                  },
-                  {
-                    label: 'فصل حصص الأفواج',
-                    onSelect: () => {
-                      if (!rows.length) {
-                        showToast('قم بتوليد الدفتر أولاً.');
-                        return;
-                      }
-                      const beforeCount = rows.length;
-                      const split = splitMergedGroupEntries(rows);
-                      setRows(split);
-                      const diff = split.length - beforeCount;
-                      showToast(diff > 0 ? `تم فصل الحصص إلى ${split.length} سطر مستقل ✅` : 'الحصص مفصولة بالفعل ✅');
-                    },
-                    icon: <Layers className="w-4 h-4" />,
-                  },
-                  {
-                    label: 'إخفاء / مسح صفحات الحصص',
-                    onSelect: () => {
-                      if (!hasGeneratedPages && !rows.length) return;
-                      if (window.confirm('هل تريد مسح صفحات الحصص المولّدة والإبقاء على الصفحة الأولى والثانية فقط؟')) {
-                        saveUndoSnapshot('مسح صفحات الحصص');
-                        setRows([]);
-                        setHasGeneratedPages(false);
-                        showToast('تم إخفاء صفحات الحصص والإبقاء على الصفحة الأولى والثانية.');
-                      }
-                    },
-                    icon: <Eraser className="w-4 h-4" />,
-                  },
-                ]}
-              />
+              <button
+                type="button"
+                onClick={() => setIsTimetableModalOpen(true)}
+                className="inline-flex items-center gap-1.5 bg-white hover:bg-zinc-100 text-[#164b8b] px-3 py-1.5 rounded-full text-[11px] font-bold transition"
+              >
+                <TableIcon className="w-3.5 h-3.5" />
+                <span>استعمال الزمن</span>
+              </button>
             </div>
           </div>
 
@@ -3424,35 +3370,6 @@ export const DailyLogbook: React.FC<DailyLogbookProps> = ({
                   }}
                   className="bg-transparent font-mono font-extrabold text-[#164b8b] outline-none cursor-pointer"
                 />
-              </label>
-
-              <label className="inline-flex items-center gap-2 bg-[#f6f9fd] border border-[#dce6f2] rounded-xl px-3 py-1.5">
-                <Calendar className="w-3.5 h-3.5 text-[#1a5aa8]" />
-                <span className="font-bold text-slate-600">نطاق التوليد:</span>
-                <select
-                  value={period}
-                  onChange={(e) => setPeriod(e.target.value)}
-                  className="bg-transparent font-extrabold text-slate-900 outline-none cursor-pointer"
-                >
-                  <option value="أسبوع">أسبوع واحد</option>
-                  <option value="أسبوعين">أسبوعان</option>
-                  <option value="شهر">شهر</option>
-                  <option value="فصل">فصل دراسي</option>
-                  <option value="سنة">سنة دراسية</option>
-                </select>
-              </label>
-
-              <label className="inline-flex items-center gap-2 bg-[#f6f9fd] border border-[#dce6f2] rounded-xl px-3 py-1.5">
-                <ListFilter className="w-3.5 h-3.5 text-[#1a5aa8]" />
-                <span className="font-bold text-slate-600">ترتيب الحصص:</span>
-                <select
-                  value={sessionSortMode}
-                  onChange={(e) => setSessionSortMode(e.target.value as LogbookSessionSortMode)}
-                  className="bg-transparent font-extrabold text-slate-900 outline-none cursor-pointer"
-                >
-                  <option value="progression">حسب التدرجات السنوية</option>
-                  <option value="chronological">حسب الأيام والتوقيت</option>
-                </select>
               </label>
 
               <label className="inline-flex items-center gap-2 bg-[#f6f9fd] border border-[#dce6f2] rounded-xl px-3 py-1.5">
@@ -4156,42 +4073,6 @@ export const DailyLogbook: React.FC<DailyLogbookProps> = ({
                 <span className="hidden sm:inline">خط اليد والأقلام</span>
               </button>
 
-              <button
-                type="button"
-                onClick={handleExportWord}
-                className="inline-flex items-center gap-1.5 bg-gray-800 hover:bg-gray-700 text-white px-2.5 sm:px-3 py-1.5 rounded-full text-[11px] font-bold transition shadow-sm cursor-pointer"
-                title="تصدير كملف Word كامل وطبق الأصل"
-              >
-                <FileText className="w-3.5 h-3.5" />
-                <span className="hidden sm:inline">تصدير</span> Word
-              </button>
-              <button
-                type="button"
-                onClick={() => setShowBooklet(true)}
-                className="inline-flex items-center gap-1.5 bg-[#1f6fc9] hover:bg-[#1a5aa8] text-white px-2.5 sm:px-3 py-1.5 rounded-full text-[11px] font-bold transition shadow-sm cursor-pointer"
-                title="كتاب الدفتر: غلاف، معلومات واستعمال الزمن، إحصائيات، وأسبوع لكل صفحة أو صفحتين — بالختم بحجمه الطبيعي"
-              >
-                <BookOpen className="w-3.5 h-3.5" />
-                <span>كتاب الدفتر</span>
-              </button>
-              <button
-                type="button"
-                onClick={handlePrintLogbook}
-                className="inline-flex items-center gap-1.5 bg-white hover:bg-zinc-100 text-[#164b8b] px-2.5 sm:px-3 py-1.5 rounded-full text-[11px] font-bold transition shadow-sm cursor-pointer"
-                title="طباعة الدفتر مباشرة"
-              >
-                <Printer className="w-3.5 h-3.5" />
-                <span>طباعة</span>
-              </button>
-              <button
-                type="button"
-                onClick={handleExportPdf}
-                className="inline-flex items-center gap-1.5 bg-[#1f6fc9] hover:bg-[#1a5aa8] text-white px-2.5 sm:px-3 py-1.5 rounded-full text-[11px] font-bold transition shadow-sm cursor-pointer"
-                title="تصدير كملف PDF عالي الجودة"
-              >
-                <FileText className="w-3.5 h-3.5" />
-                <span>PDF</span>
-              </button>
 
               <div className="flex items-center bg-[#1f2937] border border-zinc-600 rounded-full p-0.5">
                 <button

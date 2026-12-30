@@ -558,7 +558,7 @@ test('manual edits in week 2 survive a reset regeneration starting at week 1', (
 // ---------------------------------------------------------------------------
 // 21. ظهور أزرار التوليد اليدوي السريع ونطاق التوليد ورابط تعبئة استعمال الزمن
 // ---------------------------------------------------------------------------
-test('DailyLogbook exposes direct manual entry, generation period selector, and timetable fill trigger', () => {
+test('DailyLogbook exposes direct manual entry and timetable fill trigger; generation scope selector is removed', () => {
   const html = renderToStaticMarkup(
     React.createElement(DailyLogbook, {
       config: {
@@ -573,7 +573,7 @@ test('DailyLogbook exposes direct manual entry, generation period selector, and 
     })
   );
   assert.ok(html.includes('إضافة حصة يدوياً'), 'direct manual lesson button must be visible');
-  assert.ok(html.includes('نطاق التوليد:'), 'generation period selector must be visible');
+  assert.ok(!html.includes('نطاق التوليد:'), 'generation period selector was removed by request');
   assert.ok(html.includes('تعبئة استعمال الزمن'), 'empty timetable quick-fill trigger must be visible');
 });
 
