@@ -58,6 +58,7 @@ const CorrectionMemoDrawer = lazy(() => import('./components/CorrectionMemoDrawe
 
 const AnnualDistribution = lazy(() => import('./components/AnnualDistribution').then(module => ({ default: module.AnnualDistribution })));
 const DailyLogbook = lazy(() => import('./components/DailyLogbook').then(module => ({ default: module.DailyLogbook })));
+const LogbookScreen = lazy(() => import('./components/LogbookScreen').then(module => ({ default: module.LogbookScreen })));
 const AccountSettings = lazy(() => import('./components/AccountSettings').then(module => ({ default: module.AccountSettings })));
 const SourceMemo1AMViewer = lazy(() => import('./components/SourceMemo1AMViewer').then(module => ({ default: module.SourceMemo1AMViewer })));
 const SourceMemo2AMViewer = lazy(() => import('./components/SourceMemo2AMViewer').then(module => ({ default: module.SourceMemo2AMViewer })));
@@ -1322,20 +1323,26 @@ export const App: React.FC = () => {
 
       {activeSection === 'logbook' && (
         <Suspense fallback={<SectionLoading />}>
-          <DailyLogbook
-            selectedLevel={selectedLevel}
-            setSelectedLevel={(lvl) => {
-              if (lvl) {
-                setConfig((prev) => ({ ...prev, level: lvl }));
-              }
-            }}
-            config={config}
-            setConfig={setConfig}
-            showToast={showToast}
-            initialOpenTimetable={logbookInitialTimetable}
-          />
+          <LogbookScreen />
         </Suspense>
       )}
+
+      {/* نافذة استعمال الزمن تبقى متاحة من أي تبويب دفتر */}
+      <Suspense fallback={null}>
+        <DailyLogbook
+          timetableOnly
+          selectedLevel={selectedLevel}
+          setSelectedLevel={(lvl) => {
+            if (lvl) {
+              setConfig((prev) => ({ ...prev, level: lvl }));
+            }
+          }}
+          config={config}
+          setConfig={setConfig}
+          showToast={showToast}
+          initialOpenTimetable={logbookInitialTimetable}
+        />
+      </Suspense>
 
       {activeSection === 'database' && (
         <Suspense fallback={<SectionLoading />}>
