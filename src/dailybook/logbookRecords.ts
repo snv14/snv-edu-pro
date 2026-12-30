@@ -127,13 +127,24 @@ export function createLogbookRecord(
     return { ok: false, message: `يوجد دفتر لقسم «${check.sectionKey}» في هذا الأسبوع.`, duplicateId: id };
   }
 
-  const sessions: LogbookSession[] = getWeekSlots(check.sectionKey, check.weekStart, grid).map(slot => ({
-    id: `${id}#${slot.id}`,
-    slotId: slot.id,
+  // حصة واحدة لكل (يوم + توقيت). الأفواج المتزامنة في الخانة نفسها تُدمج في حصة واحدة.
+  const byDayTime = new Map<string, { first: (typeof getWeekSlots extends (...a: any[]) => infer R ? R : never)[number]; names: string[] }>();
+  for (const slot of getWeekSlots(check.sectionKey, check.weekStart, grid)) {
+    const key = `${slot.date}|${slot.time}`;
+    const hit = byDayTime.get(key);
+    if (hit) {
+      if (!hit.names.includes(slot.section)) hit.names.push(slot.section);
+    } else {
+      byDayTime.set(key, { first: slot, names: [slot.section] });
+    }
+  }
+  const sessions: LogbookSession[] = [...byDayTime.values()].map(({ first, names }) => ({
+    id: `${id}#${first.id}`,
+    slotId: first.id,
     kind: 'lesson',
-    date: slot.date,
-    time: slot.time,
-    section: slot.section,
+    date: first.date,
+    time: first.time,
+    section: names.join(' + '),
     field: '',
     topic: '',
     content: '',

@@ -251,3 +251,34 @@ test('corrupt storage is ignored without crashing or losing other entries', () =
   s.setItem(LOGBOOK_RECORDS_KEY, JSON.stringify({ good: { sectionKey: '1م1', weekStart: '2026-12-27', sessions: [] }, bad: 5 }));
   assert.deepEqual(Object.keys(readLogbookRecords(s)), ['good']);
 });
+
+test('full week includes every group slot of the section, one session per slot, no content', () => {
+  const grid: TimetableGridRow[] = [
+    { id: 'a', time: '08:00 - 09:00', cells: { 'الأحد': '1م1 (فوج 1)', 'الإثنين': '', 'الثلاثاء': '', 'الأربعاء': '', 'الخميس': '' } },
+    { id: 'b', time: '09:00 - 10:00', cells: { 'الأحد': '', 'الإثنين': '1م1 (فوج 2)', 'الثلاثاء': '', 'الأربعاء': '', 'الخميس': '' } },
+    { id: 'c', time: '10:00 - 11:00', cells: { 'الأحد': '', 'الإثنين': '', 'الثلاثاء': '1م1', 'الأربعاء': '', 'الخميس': '' } },
+    { id: 'd', time: '11:00 - 12:00', cells: { 'الأحد': '', 'الإثنين': '', 'الثلاثاء': '', 'الأربعاء': '2م1', 'الخميس': '' } },
+    { id: 'e', time: '13:30 - 14:30', cells: { 'الأحد': '1م1', 'الإثنين': '', 'الثلاثاء': '', 'الأربعاء': '', 'الخميس': '' } },
+  ];
+  const s = memoryStorage();
+  const r = createLogbookRecord(s, grid, '1م1', WEEK1_DATE, NOW);
+  assert.equal(r.ok, true);
+  if (!r.ok) return;
+  assert.equal(r.value.sessions.length, 4, 'one session per 1م1 slot, groups included, 2م1 excluded');
+  assert.deepEqual(r.value.sessions.map(x => x.section), ['1م1 (فوج 1)', '1م1', '1م1 (فوج 2)', '1م1']); // ترتيب زمني: الأحد 08:00، الأحد 13:30، الاثنين، الثلاثاء
+  assert.ok(r.value.sessions.every(x => x.content === '' && x.kind === 'lesson' && x.field === '' && x.topic === ''));
+  assert.equal(new Set(r.value.sessions.map(x => `${x.date}|${x.time}`)).size, 4, 'no two sessions at the same day and time');
+});
+
+test('groups sharing the same day and time collapse into one session', () => {
+  const grid: TimetableGridRow[] = [
+    { id: 'a', time: '08:00 - 09:00', cells: { 'الأحد': '1م1 (فوج 1)', 'الإثنين': '', 'الثلاثاء': '', 'الأربعاء': '', 'الخميس': '' } },
+    { id: 'b', time: '08:00 - 09:00', cells: { 'الأحد': '1م1 (فوج 2)', 'الإثنين': '', 'الثلاثاء': '', 'الأربعاء': '', 'الخميس': '' } },
+  ];
+  const s = memoryStorage();
+  const r = createLogbookRecord(s, grid, '1م1', WEEK1_DATE, NOW);
+  assert.equal(r.ok, true);
+  if (!r.ok) return;
+  assert.equal(r.value.sessions.length, 1);
+  assert.equal(r.value.sessions[0].section, '1م1 (فوج 1) + 1م1 (فوج 2)');
+});
