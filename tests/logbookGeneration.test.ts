@@ -8,15 +8,6 @@ import {
   type LogEntry,
   type TimetableGridRow,
 } from '../src/components/DailyLogbook';
-import {
-  generateAnnualLogbookWeek,
-  readAnnualPlan,
-  orderLogbookRowsByProgression,
-} from '../src/utils/annualLogbook';
-import {
-  buildPedagogicalStepsForLevel,
-  generateLogbookEntries,
-} from '../src/utils/dailyLogbookGenerator';
 import { paginateLogbookEntries } from '../src/utils/logbookA4Pagination';
 import { collectPreservedRows, mergeAnnualSynchronizedRows } from '../src/utils/logbookPreservation';
 import {
@@ -38,38 +29,6 @@ const grid: TimetableGridRow[] = [
 
 // ---------------------------------------------------------------------------
 // 1. التوليد الآلي: دفتر كامل من التدرج السنوي + استعمال الزمن
-// ---------------------------------------------------------------------------
-test('automatic generation produces a complete notebook from annual plan and timetable', () => {
-  const plan = readAnnualPlan(schoolYear);
-  const { rows } = generateAnnualLogbookWeek({
-    startDate: '2026-10-11',
-    gridRows: grid,
-    holidays: [],
-    plan,
-    schoolYear,
-  });
-  assert.ok(rows.length > 0, 'generated rows must exist');
-  // Each class gets its two annual sessions with content (extra slots stay empty with warnings)
-  for (const section of ['1م1', '2م1']) {
-    const contentRows = rows.filter((r) => r.section === section && r.content.trim());
-    assert.equal(contentRows.length, 2, `${section} must have 2 content sessions`);
-    assert.deepEqual(contentRows.map((r) => r.sourceAnnualSession), [1, 2]);
-    // Extra timetable slots remain empty rather than borrowing content
-    const emptyRows = rows.filter((r) => r.section === section && !r.content.trim());
-    assert.ok(emptyRows.length >= 0);
-  }
-  // Chronological order within each section (progression mode groups by level first)
-  for (const section of ['1م1', '2م1']) {
-    const sectionDates = rows.filter((r) => r.section === section).map((r) => r.dateStr);
-    assert.deepEqual(sectionDates, [...sectionDates].sort(), `${section} dates must be ascending`);
-  }
-  // No duplicates
-  const keys = rows.map((r) => `${r.dateStr}|${r.time}|${r.section}`);
-  assert.equal(new Set(keys).size, keys.length, 'no duplicate rows');
-});
-
-// ---------------------------------------------------------------------------
-// 2. التوليد اليدوي: حصة يدوية بالبنية الكاملة
 // ---------------------------------------------------------------------------
 test('manual lesson preserves the full structure (field/section/resource/problem/activities/evaluation/homework)', () => {
   const manual: LogEntry = {
@@ -106,23 +65,6 @@ test('manual lesson preserves the full structure (field/section/resource/problem
 
 // ---------------------------------------------------------------------------
 // 3. مورد يتطلب أكثر من حصة: لا انتقال لمورد جديد قبل اكتمال السابق
-// ---------------------------------------------------------------------------
-test('a resource requiring multiple sessions does not advance before completion', () => {
-  // prog-1am-01 has 2 activities; expand to 4 sessions
-  const expanded = buildPedagogicalStepsForLevel('1م', 1, undefined, { 'prog-1am-01': 4 });
-  const unit1 = expanded.filter((s) => s.progressionUnitId === 'prog-1am-01');
-  assert.equal(unit1.length, 4, 'unit must expand to 4 sessions');
-  // All 4 sessions of unit 1 come before any session of unit 2
-  const firstUnit2Index = expanded.findIndex((s) => s.progressionUnitId === 'prog-1am-02');
-  const lastUnit1Index = expanded.map((s) => s.progressionUnitId).lastIndexOf('prog-1am-01');
-  assert.ok(lastUnit1Index < firstUnit2Index, 'all unit-1 sessions precede unit-2 sessions');
-  // Session numbering is sequential within the unit
-  assert.deepEqual(unit1.map((s) => s.sessionNumberInUnit), [1, 2, 3, 4]);
-  assert.ok(unit1.every((s) => s.totalSessionsInUnit === 4));
-});
-
-// ---------------------------------------------------------------------------
-// 4. إضافة نشاط واحد ثم عدة أنشطة (عدد غير ثابت)
 // ---------------------------------------------------------------------------
 test('activities support one or many entries without a fixed count', () => {
   const one: LogEntry = {
@@ -232,89 +174,6 @@ test('correction session holds selectable elements and an evaluation result', ()
 // ---------------------------------------------------------------------------
 // 10. تعديل حصة مولدة وإعادة التوليد: لا استبدال للتعديلات اليدوية
 // ---------------------------------------------------------------------------
-test('editing a generated lesson survives regeneration and sync', () => {
-  const plan = readAnnualPlan(schoolYear);
-  const { rows } = generateAnnualLogbookWeek({
-    startDate: '2026-10-11', gridRows: grid, holidays: [], plan, schoolYear,
-  });
-  const target = rows.find((r) => r.section === '1م1')!;
-  // Teacher edits the generated lesson manually
-  const edited: LogEntry = { ...target, content: 'تعديل يدوي داخل الدفتر', manualEdited: true, manualContent: 'تعديل يدوي داخل الدفتر' };
-  // Regeneration produces fresh rows; the manual edit must win
-  const fresh = generateAnnualLogbookWeek({
-    startDate: '2026-10-11', gridRows: grid, holidays: [], plan, schoolYear,
-  }).rows;
-  const merged = mergeAnnualSynchronizedRows([...rows.filter((r) => r.id !== target.id), edited], fresh);
-  assert.equal(merged.find((r) => r.id === target.id)?.content, 'تعديل يدوي داخل الدفتر');
-  // The edited row is collected as preserved work
-  assert.equal(collectPreservedRows([], [edited]).length, 1);
-  // Unedited generated rows are NOT preserved (they follow the annual plan)
-  assert.equal(collectPreservedRows([], [target]).length, 0);
-});
-
-// ---------------------------------------------------------------------------
-// 11. عدم فقدان البيانات عند إعادة التوليد
-// ---------------------------------------------------------------------------
-test('regeneration never loses manual data or unmatched history', () => {
-  const plan = readAnnualPlan(schoolYear);
-  const { rows } = generateAnnualLogbookWeek({
-    startDate: '2026-10-11', gridRows: grid, holidays: [], plan, schoolYear,
-  });
-  // Manual row on a slot that has no generated counterpart (different time)
-  const manual: LogEntry = {
-    id: 'manual-keep', dayName: 'الأحد', dateStr: '2026-10-11', time: '10:00 - 11:00',
-    section: '1م1', level: '1م', content: 'حصة يدوية', manualContent: 'حصة يدوية', note: '', manualEdited: true,
-  };
-  const current = [...rows, manual];
-  const fresh = generateAnnualLogbookWeek({
-    startDate: '2026-10-11', gridRows: grid, holidays: [], plan, schoolYear,
-  }).rows;
-  const merged = mergeAnnualSynchronizedRows(current, fresh);
-  // Manual row survives (unmatched history is retained)
-  assert.ok(merged.some((r) => r.id === 'manual-keep'), 'manual row must survive sync');
-  // All generated rows are present (no loss)
-  for (const freshRow of fresh) {
-    assert.ok(merged.some((r) => r.id === freshRow.id), `generated row ${freshRow.id} must survive`);
-  }
-  // A manual row on the SAME slot as a generated row intentionally overrides it
-  const override: LogEntry = {
-    ...manual, id: 'manual-override', time: '08:00 - 09:00', content: 'غياب الأستاذ',
-  };
-  const mergedOverride = mergeAnnualSynchronizedRows([...rows, override], fresh);
-  assert.ok(mergedOverride.some((r) => r.id === 'manual-override'), 'manual override must win on the same slot');
-});
-
-// ---------------------------------------------------------------------------
-// 12. صحة الترقيم والصفحات: التوزيع حسب المحتوى لا حسب الأسبوع
-// ---------------------------------------------------------------------------
-test('pagination distributes pages by content height, not one page per week', () => {
-  const plan = readAnnualPlan(schoolYear);
-  const { rows } = generateAnnualLogbookWeek({
-    startDate: '2026-10-11', gridRows: grid, holidays: [], plan, schoolYear,
-  });
-  const buildContent = (row: LogEntry) => row.content || '';
-  const findPrev = (all: LogEntry[], idx: number, row: LogEntry) =>
-    all.slice(0, idx).reverse().find((r) => r.level === row.level && r.section === row.section);
-  const pages = paginateLogbookEntries({
-    rows: orderLogbookRowsByProgression(rows, 'progression'),
-    orientation: 'portrait',
-    template: 'standard',
-    buildContent,
-    findPreviousComparable: findPrev,
-    getWeekKey: (d: string) => d.slice(0, 10),
-  });
-  assert.ok(pages.length >= 1, 'at least one page');
-  // Every row appears exactly once across all pages
-  const paginatedIds = pages.flatMap((p) => p.rows.map((r) => r.id));
-  assert.equal(new Set(paginatedIds).size, paginatedIds.length, 'no row duplicated across pages');
-  assert.equal(paginatedIds.length, rows.length, 'no row lost across pages');
-  // Page numbering is sequential
-  pages.forEach((p, i) => assert.equal(p.pageIndex, i));
-});
-
-// ---------------------------------------------------------------------------
-// 13. الطباعة والتصدير: الصفحة الافتتاحية + استعمال الزمن + الحصص
-// ---------------------------------------------------------------------------
 test('DailyLogbook renders opening page, timetable page, and generation controls', () => {
   const html = renderToStaticMarkup(
     React.createElement(DailyLogbook, {
@@ -368,50 +227,6 @@ test('phrase library exposes ready-made pedagogical phrases', () => {
 // ---------------------------------------------------------------------------
 // 15. التوليد الآلي عبر التدرج البيداغوجي (المسار البديل) يحترم الترتيب
 // ---------------------------------------------------------------------------
-test('progression-based generation respects resource order and session duration', () => {
-  const rows = generateLogbookEntries({
-    startDate: '2026-10-04',
-    gridRows: grid,
-    period: 'شهر',
-    sessionsPerActivity: 2,
-  });
-  assert.ok(rows.length > 0, 'progression generation must produce rows');
-  // For each class, progressionOrder is non-decreasing (no resource is skipped or repeated out of order)
-  for (const section of ['1م1', '2م1']) {
-    const sectionRows = rows.filter((r) => r.section === section);
-    let prev = 0;
-    for (const row of sectionRows) {
-      const order = row.progressionOrder || 0;
-      assert.ok(order >= prev, `${section} progression order must be non-decreasing`);
-      prev = order;
-    }
-  }
-  // No duplicate (date, time, section) slots
-  const keys = rows.map((r) => `${r.dateStr}|${r.time}|${r.section}`);
-  assert.equal(new Set(keys).size, keys.length, 'no duplicate slots');
-});
-
-// ---------------------------------------------------------------------------
-// 16. وظائف المنصة الأخرى ما زالت تعمل (التدرج السنوي + التوزيع)
-// ---------------------------------------------------------------------------
-test('annual distribution and progression data remain intact', () => {
-  const plan = readAnnualPlan(schoolYear);
-  for (const level of ['1am', '2am', '3am', '4am'] as const) {
-    assert.ok(plan.rows[level].length > 0, `${level} annual rows must exist`);
-  }
-  // Progression steps exist for every level
-  for (const level of ['1م', '2م', '3م', '4م'] as const) {
-    const steps = buildPedagogicalStepsForLevel(level, 1);
-    assert.ok(steps.length > 0, `${level} progression steps must exist`);
-    assert.ok(steps.every((s) => s.midan && s.maqta && s.mawrid), `${level} steps must carry hierarchy`);
-  }
-  // AUTO_FILLED timetable still works as a template
-  assert.ok(AUTO_FILLED_TIMETABLE_ROWS.length > 0);
-});
-
-// ---------------------------------------------------------------------------
-// 17. تعديل عبارة خاصة في مكتبة العبارات دون تكرار أو فقدان البقية
-// ---------------------------------------------------------------------------
 test('updateCustomPhrase edits phrases in place and prevents duplicate collisions', () => {
   const prevStorage = (globalThis as any).localStorage;
   const store = new Map<string, string>();
@@ -446,118 +261,6 @@ test('updateCustomPhrase edits phrases in place and prevents duplicate collision
 // ---------------------------------------------------------------------------
 // 18. أحداث الفرض والاختبار من التقويم أثناء التوليد الآلي
 // ---------------------------------------------------------------------------
-test('generateAnnualLogbookWeek emits official special rows for test and exam calendar events', () => {
-  const plan = readAnnualPlan(schoolYear);
-  const { rows } = generateAnnualLogbookWeek({
-    startDate: '2026-10-11',
-    gridRows: grid,
-    holidays: [
-      { id: 'ev-test', startDate: '2026-10-11', endDate: '2026-10-11', label: 'الفرض الأول', type: 'test' },
-      { id: 'ev-exam', startDate: '2026-10-12', endDate: '2026-10-12', label: 'الاختبار الفصلي', type: 'exam' },
-    ],
-    plan,
-    schoolYear,
-  });
-
-  const sundayTestRows = rows.filter((r) => r.dateStr === '2026-10-11');
-  assert.equal(sundayTestRows.length, 2);
-  for (const r of sundayTestRows) {
-    assert.equal(r.content, 'لم ينجز بسبب إجراء فرض.');
-    assert.equal(r.lessonType, 'assessment');
-    assert.equal(r.completionStatus, 'postponed');
-    assert.equal(r.midan, undefined);
-    assert.equal(r.maqta, undefined);
-    assert.equal(r.mawrid, undefined);
-    assert.equal(r.ta3alom, undefined);
-    assert.ok(r.note.includes('الفرض الأول'));
-  }
-
-  const mondayExamRows = rows.filter((r) => r.dateStr === '2026-10-12');
-  assert.equal(mondayExamRows.length, 2);
-  for (const r of mondayExamRows) {
-    assert.equal(r.content, 'لم ينجز بسبب إجراء اختبار.');
-    assert.equal(r.lessonType, 'assessment');
-    assert.equal(r.completionStatus, 'postponed');
-    assert.equal(r.midan, undefined);
-    assert.equal(r.maqta, undefined);
-    assert.equal(r.mawrid, undefined);
-    assert.equal(r.ta3alom, undefined);
-    assert.ok(r.note.includes('الاختبار الفصلي'));
-  }
-
-  // Remaining teaching days in the week still receive their two annual curriculum sessions
-  for (const section of ['1م1', '2م1']) {
-    const curriculum = rows.filter((r) => r.section === section && r.completionStatus === 'scheduled' && r.content.trim());
-    assert.equal(curriculum.length, 2, `${section} keeps both curriculum sessions on non-exam days`);
-  }
-});
-
-// ---------------------------------------------------------------------------
-// 19. التوليد الآلي متعدد الأسابيع (أسبوعين) دون تكرار
-// ---------------------------------------------------------------------------
-test('generateAnnualLogbookWeek supports multi-week period generation without duplicate slots', () => {
-  const plan = readAnnualPlan(schoolYear);
-  const { rows } = generateAnnualLogbookWeek({
-    startDate: '2026-10-11',
-    gridRows: grid,
-    holidays: [],
-    plan,
-    schoolYear,
-    period: 'أسبوعين',
-  });
-  const week1 = rows.filter((r) => r.dateStr >= '2026-10-11' && r.dateStr < '2026-10-18');
-  const week2 = rows.filter((r) => r.dateStr >= '2026-10-18' && r.dateStr < '2026-10-25');
-  assert.ok(week1.length > 0, 'week 1 rows must exist');
-  assert.ok(week2.length > 0, 'week 2 rows must exist');
-  const keys = rows.map((r) => `${r.dateStr}|${r.time}|${r.section}`);
-  assert.equal(new Set(keys).size, keys.length, 'no duplicate (date, time, section) slots across two weeks');
-});
-
-// ---------------------------------------------------------------------------
-// 20. حفظ التعديلات اليدوية في الأسبوع الثاني عند إعادة التوليد من الأسبوع الأول
-// ---------------------------------------------------------------------------
-test('manual edits in week 2 survive a reset regeneration starting at week 1', () => {
-  const plan = readAnnualPlan(schoolYear);
-  const twoWeekRows = generateAnnualLogbookWeek({
-    startDate: '2026-10-11',
-    gridRows: grid,
-    holidays: [],
-    plan,
-    schoolYear,
-    period: 'أسبوعين',
-  }).rows;
-  const week2Target = twoWeekRows.find((r) => r.dateStr >= '2026-10-18' && r.section === '1م1')!;
-  assert.ok(week2Target, 'expected a week 2 row for 1م1');
-  const editedWeek2: LogEntry = {
-    ...week2Target,
-    content: 'تعديل يدوي في الأسبوع الثاني',
-    manualContent: 'تعديل يدوي في الأسبوع الثاني',
-    manualEdited: true,
-  };
-  const current = twoWeekRows.map((r) => (r.id === week2Target.id ? editedWeek2 : r));
-  const preservedAfterStart = collectPreservedRows([], current).filter((r) => r.dateStr >= '2026-10-11');
-  assert.ok(preservedAfterStart.some((r) => r.id === week2Target.id && r.content === 'تعديل يدوي في الأسبوع الثاني'));
-  const merged = mergeAnnualSynchronizedRows(
-    preservedAfterStart,
-    generateAnnualLogbookWeek({
-      startDate: '2026-10-11',
-      gridRows: grid,
-      holidays: [],
-      plan,
-      schoolYear,
-      period: 'أسبوعين',
-    }).rows
-  );
-  assert.equal(
-    merged.find((r) => r.id === week2Target.id)?.content,
-    'تعديل يدوي في الأسبوع الثاني',
-    'week 2 manual edit must survive regeneration from week 1'
-  );
-});
-
-// ---------------------------------------------------------------------------
-// 21. ظهور أزرار التوليد اليدوي السريع ونطاق التوليد ورابط تعبئة استعمال الزمن
-// ---------------------------------------------------------------------------
 test('DailyLogbook exposes direct manual entry and timetable fill trigger; generation scope selector is removed', () => {
   const html = renderToStaticMarkup(
     React.createElement(DailyLogbook, {
@@ -576,4 +279,3 @@ test('DailyLogbook exposes direct manual entry and timetable fill trigger; gener
   assert.ok(!html.includes('نطاق التوليد:'), 'generation period selector was removed by request');
   assert.ok(html.includes('تعبئة استعمال الزمن'), 'empty timetable quick-fill trigger must be visible');
 });
-

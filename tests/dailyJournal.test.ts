@@ -6,7 +6,6 @@ import { approveJournalWeek, annotateJournalRows, createJournalRevision, journal
 import { DEFAULT_JOURNAL_SETTINGS } from '../src/dailybook/model';
 import { journalHolidays, mergeJournalReferences } from '../src/dailybook/store';
 import { getWeekSlots } from '../src/dailybook/schedule';
-import { generateAnnualLogbookWeek, readAnnualPlan } from '../src/utils/annualLogbook';
 import type { LogEntry, TimetableGridRow } from '../src/components/DailyLogbook';
 
 const row = (id = 'a'): LogEntry => ({ id, dayName: 'الأحد', dateStr: '2026-10-11', time: '08:00 - 09:00',
@@ -31,16 +30,6 @@ test('Word tables import dates, percentages and holiday/exam weeks', () => {
     ['ميدان', 'مقطع', 'مورد', 'مشكلة', 'نشاط', 'تقويم']]], '2am', 'علوم');
   assert.equal(program.records[0].problem, 'مشكلة');
   assert.equal(mergeJournalReferences({ program: [], weeks: [] }, { weeks: parsed.records }).weeks.length, 2);
-});
-
-test('third slot repeats second when enabled and timetable slots are chronological', () => {
-  const grid: TimetableGridRow[] = [{ id: '1', time: '08:00 - 09:00', cells: { الأحد: '1م1', الإثنين: '1م1', الثلاثاء: '1م1' } }];
-  assert.deepEqual(getWeekSlots('1م1', '2026-10-11', grid).map(s => s.date), ['2026-10-11', '2026-10-12', '2026-10-13']);
-  const result = generateAnnualLogbookWeek({ startDate: '2026-10-11', gridRows: grid, holidays: [],
-    plan: readAnnualPlan('2026-2027'), schoolYear: '2026-2027', repeatLast: true });
-  assert.equal(result.rows.length, 3);
-  assert.equal(result.rows[2].content, result.rows[1].content);
-  assert.equal(result.rows[2].sourceAnnualSession, 2);
 });
 
 test('review order, immutable approvals and linked revisions', () => {

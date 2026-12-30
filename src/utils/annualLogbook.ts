@@ -7,7 +7,6 @@ import {
 import { ANNUAL_STORAGE_KEY, getDefaultCalendarSettings, recalculateDistributionRows, alignToSunday, type SchoolCalendarSettings } from './annualDistributionDateUtils';
 import { annualDistributionVersion } from './annualDistributionMigration';
 import { detectLevelFromSection, extractGroupInfo, formatDateToIsoString, getLogbookPeriodEnd, isValidTimetablePeriod } from './dailyLogbookGenerator';
-import { LOGBOOK_PROGRESSIONS, type PedagogicalUnitRecord } from '../data/logbook';
 import { readJournalStore } from '../dailybook/store';
 
 export type AnnualLevel = '1am' | '2am' | '3am' | '4am';
@@ -57,7 +56,7 @@ export function readAnnualPlan(schoolYear: string, raw?: string | null): AnnualP
 /** صف عطلة لحصة من استعمال الزمن يقع في يوم عطلة. */
 function holidayLogEntry(date: string, day: string, time: string, section: string, level: string, label: string): LogEntry {
   return {
-    id: `annual-holiday-${date}-${section}-${timeRank(time)}`,
+    id: `holiday-${date}-${section}-${timeRank(time)}`,
     dayName: day,
     dateStr: date,
     time: time.replace(/\s*[-–—→←]\s*/g, ' ➔ '),
@@ -221,41 +220,8 @@ export function orderLogbookRowsByProgression<T extends LogEntry>(
 }
 
 /** تحديد أحد أول أسبوع فعلي في التدرج السنوي للمستويات المسندة في استعمال الزمن. */
-export function resolveProgressionAlignedStartDate(params: {
-  schoolYear: string;
-  gridRows: TimetableGridRow[];
-  plan?: AnnualPlan;
-}): string {
-  const { schoolYear, gridRows } = params;
-  const plan = params.plan || readAnnualPlan(schoolYear);
-  const assigned = new Set<AnnualLevel>();
-  for (const grid of gridRows) {
-    for (const day of days) {
-      const sec = grid.cells?.[day]?.trim();
-      if (!sec) continue;
-      const lvl = detectLevelFromSection(sec);
-      if (lvl) assigned.add(`${lvl[0]}am` as AnnualLevel);
-    }
-  }
-  const targetLevels = assigned.size > 0 ? [...assigned] : ANNUAL_LEVELS;
-  const firstWeeks: string[] = [];
-  for (const level of targetLevels) {
-    const levelRows = plan.rows[level] || [];
-    for (let i = 0; i < levelRows.length; i++) {
-      const row = levelRows[i];
-      if (row.sourceYear && row.sourceYear !== schoolYear) continue;
-      if (row.isHoliday || row.lessonType === 'holiday') continue;
-      const wk = annualRowWeek(row, i, plan.settingsByLevel[level] || plan.settings);
-      if (wk) {
-        firstWeeks.push(wk);
-        break;
-      }
-    }
-  }
-  if (firstWeeks.length > 0) {
-    firstWeeks.sort();
-    return firstWeeks[0];
-  }
+/** Default first day of the logbook: the first Sunday on or after 20 September of the school year. */
+export function defaultLogbookStartDate(schoolYear: string): string {
   const match = String(schoolYear || '').match(/(20\d{2})/);
   const year = match ? Number(match[1]) : 2026;
   const sepDate = new Date(year, 8, 20, 12, 0, 0);
@@ -263,69 +229,18 @@ export function resolveProgressionAlignedStartDate(params: {
   return formatDateToIsoString(sepDate);
 }
 
-const normalizedLogbookText = (value: unknown) => String(value || '').replace(/\s+/g, ' ').trim();
-
 /**
- * Resolve a source unit only when the match is unambiguous. Annual distribution
- * text and pedagogical-progression text use different numbering conventions in
- * places, so a fuzzy or partial match is deliberately not accepted.
+ * Build the logbook weeks from the timetable only. Every timetable section of a
+ * school day becomes a row with its own timing. Holidays and calendar tests/exams
+ * come from the calendar; lesson content is never filled from the annual progression.
  */
-function resolveAnnualProgressionUnit(
-  level: AnnualLevel,
-  annual: OfficialAnnualDistributionRow,
-  content: string,
-): PedagogicalUnitRecord | undefined {
-  const units = LOGBOOK_PROGRESSIONS[level] || [];
-  if (annual.sourceLearningUnitId) {
-    return units.find((unit) => unit.id === annual.sourceLearningUnitId);
-  }
-  const activity = normalizedLogbookText(content);
-  const activityMatches = activity ? units.filter((unit) =>
-    unit.activities.some((title) => normalizedLogbookText(title) === activity)
-  ) : [];
-  if (activityMatches.length === 1) return activityMatches[0];
-  if (activityMatches.length > 1) return undefined;
-
-  const learningUnit = normalizedLogbookText(annual.learningUnit);
-  const resource = normalizedLogbookText(annual.mawrid);
-  const section = normalizedLogbookText(annual.maqta);
-  const hierarchyMatches = units.filter((unit) =>
-    (!learningUnit || normalizedLogbookText(unit.ta3alom) === learningUnit) &&
-    (!resource || normalizedLogbookText(unit.mawrid) === resource) &&
-    (!section || normalizedLogbookText(unit.maqta) === section)
-  );
-  return hierarchyMatches.length === 1 ? hierarchyMatches[0] : undefined;
-}
-
-/** Match timetable jobs to the two sessions of their actual annual-plan school week. */
-export function generateAnnualLogbookWeek(params: {
-  startDate: string; gridRows: TimetableGridRow[]; holidays: HolidayEntry[]; plan: AnnualPlan; schoolYear: string; period?: string; repeatLast?: boolean;
+export function generateTimetableLogbookWeek(params: {
+  startDate: string; gridRows: TimetableGridRow[]; holidays: HolidayEntry[]; period?: string;
 }): { rows: LogEntry[]; warnings: string[] } {
-  const { startDate, gridRows, holidays, plan, schoolYear, period = 'أسبوع' } = params;
+  const { startDate, gridRows, holidays, period = 'أسبوع' } = params;
   const end = getLogbookPeriodEnd(startDate, period);
   if (!startDate || !end) return { rows: [], warnings: ['تاريخ البداية غير صالح.'] };
   const rows: LogEntry[] = [], warnings = new Set<string>();
-  const journal = readJournalStore();
-  const byWeek = {} as Record<AnnualLevel, Map<string, OfficialAnnualDistributionRow[]>>;
-  for (const level of ANNUAL_LEVELS) {
-    byWeek[level] = new Map();
-    plan.rows[level].forEach((row, i) => {
-      if (row.sourceYear && row.sourceYear !== schoolYear) return;
-      const key = annualRowWeek(row, i, plan.settingsByLevel[level] || plan.settings);
-      if (!key) return;
-      const group = byWeek[level].get(key) || [];
-      group.push(row);
-      byWeek[level].set(key, group);
-    });
-    for (const [key, group] of byWeek[level].entries()) {
-      if (group.length > 1) {
-        const teaching = group.filter(r => !r.isHoliday && r.lessonType !== 'holiday');
-        if (teaching.length > 0 && teaching.length < group.length) {
-          byWeek[level].set(key, teaching);
-        }
-      }
-    }
-  }
   let week = sundayOf(startDate);
   while (week < end) {
     const slots: Slot[] = [];
@@ -355,11 +270,8 @@ export function generateAnnualLogbookWeek(params: {
         if (!level) { warnings.add(`تعذر تحديد مستوى القسم ${section}.`); continue; }
         const info = extractGroupInfo(section);
         const slot: Slot = { date, day: days[day], time: grid.time, section, base: info.baseSection, level, group: info.groupNumber, isGroup: info.isGroup };
-        if (examEvent) {
-          specialSlots.push({ ...slot, examEvent });
-        } else {
-          slots.push(slot);
-        }
+        if (examEvent) specialSlots.push({ ...slot, examEvent });
+        else slots.push(slot);
       }
     }
     for (const s of specialSlots) {
@@ -368,7 +280,7 @@ export function generateAnnualLogbookWeek(params: {
       const content = isTest ? 'لم ينجز بسبب إجراء فرض.' : 'لم ينجز بسبب إجراء اختبار.';
       const note = [isTest ? 'إجراء فرض' : 'إجراء اختبار', s.examEvent.label?.trim()].filter(Boolean).join(' — ');
       rows.push({
-        id: `annual-special-${s.date}-${s.base}-${timeRank(s.time)}-${s.group}`,
+        id: `calendar-${s.date}-${s.base}-${timeRank(s.time)}-${s.group}`,
         dayName: s.day,
         dateStr: s.date,
         time: s.time.replace(/\s*[-–—→←]\s*/g, ' ➔ '),
@@ -379,7 +291,6 @@ export function generateAnnualLogbookWeek(params: {
         lessonType: 'assessment',
         completionStatus: 'postponed',
         activitiesList: [],
-        sourceAnnualRowId: `special-${s.examEvent.id || s.examEvent.startDate}`,
       });
     }
     slots.sort((a, b) => a.date.localeCompare(b.date) || timeRank(a.time) - timeRank(b.time));
@@ -404,67 +315,23 @@ export function generateAnnualLogbookWeek(params: {
       const ordinal = sectionCounts[first.base] = (sectionCounts[first.base] || 0) + 1;
       const visible = job.filter(slot => slot.date >= startDate && slot.date < end);
       if (!visible.length) continue;
-      const level = `${first.level[0]}am` as AnnualLevel;
-      const candidates = byWeek[level].get(week) || [];
-      if (candidates.length !== 1) {
-        warnings.add(`${first.level}: ${candidates.length ? 'توجد أسابيع متعارضة' : 'لا يوجد أسبوع مطابق في التدرج السنوي'} (${week}).`);
-      }
-      const annual = (candidates.length === 1 ? candidates[0] : {}) as OfficialAnnualDistributionRow;
-      const isHolidayWeek = Boolean(annual.isHoliday || annual.lessonType === 'holiday');
-      const sourceSession = ordinal === 1 ? 1 : ordinal === 2 || params.repeatLast ? 2 : 0;
-      const rawContent = sourceSession === 1 ? annual.session1 : sourceSession === 2 ? annual.session2 : '';
-      const content = isHolidayWeek
-        ? (annual.holidayLabel || annual.mawrid || 'عطلة').trim()
-        : annual.isExam && !/اختبار|إختبار|امتحان/.test(rawContent || '')
-        ? ['اختبار', rawContent?.trim()].filter(Boolean).join(' — ') : rawContent?.trim() || '';
-      if (candidates.length === 1 && !isHolidayWeek && !content?.trim()) warnings.add(`${first.base}: لا توجد حصة ${ordinal} مقابلة في تدرج الأسبوع ${week}؛ تركت فارغة.`);
       const sameDay = visible.every(s => s.date === visible[0].date);
       const group = first.isGroup;
       const numbers = visible.map(s => s.group).sort((a, b) => a - b);
       const section = group ? `${first.base} (${numbers.map(n => `فوج ${n}`).join(' + ')})` : first.base;
-      const rowId = annual.id || `${level}-week-${annual.week || week}`;
-      const assessment = Boolean(annual.isExam || /اختبار|إختبار|فرض|تصحيح/.test(content || ''));
-      const progressionUnit = resolveAnnualProgressionUnit(level, annual, content);
-      const programs = journal.references.program.filter(p => p.level === level && p.subject === journal.settings.subject
-        && p.resource.trim() === (annual.mawrid || '').trim() && (!annual.maqta || p.segment.trim() === annual.maqta.trim()));
-      const program = programs.length === 1 ? programs[0] : undefined;
       rows.push({
-        id: `annual-${visible[0].date}-${first.base}-${timeRank(first.time)}-${ordinal}`,
+        id: `timetable-${visible[0].date}-${first.base}-${timeRank(first.time)}-${ordinal}`,
         dayName: sameDay ? visible[0].day : visible.map(s => s.day).join(' / '),
         dateStr: sameDay ? visible[0].date : visible.map(s => `${s.date} (ف${s.group})`).join(' / '),
         time: visible.map(s => `${s.time.replace(/\s*[-–—→←]\s*/g, ' ➔ ')}${group ? ` (ف${s.group})` : ''}`).join(' / '),
-        section, level: first.level, content: content || '',
-        midan: annual.midan, maqta: annual.maqta, mawrid: annual.mawrid,
-        ta3alom: annual.learningUnit || program?.sousResource, taqwim: annual.taqwim || program?.evaluation,
-        moshkila: program?.problem,
-        sourceSequenceId: annual.sourceSequenceId,
-        sourceResourceId: annual.sourceResourceId,
-        sourceLearningUnitId: annual.sourceLearningUnitId || progressionUnit?.id,
-        progressionUnitId: progressionUnit?.id,
-        sourceFile: progressionUnit?.sourceFile,
-        officialDurationSessions: progressionUnit?.officialDurationSessions,
-        sourceActivityId: ordinal === 1 ? annual.sourceActivityId : annual.sourceActivityId2,
-        sourceActivityId2: annual.sourceActivityId2,
-        activitiesList: content && !isHolidayWeek ? [content] : [],
-        note: isHolidayWeek ? 'عطلة — لا توجد حصة' : content ? (group ? 'عمل بالأفواج' : 'حصة جماعية') : 'لا توجد حصة مقابلة في التدرج السنوي؛ تُستكمل يدوياً.',
-        lessonType: isHolidayWeek ? 'holiday' : assessment ? 'assessment' : annual.isIntroductory ? 'introductory' : annual.isRemediation ? 'remediation' : 'curriculum',
-        sourceAnnualRowId: rowId, sourceAnnualSession: sourceSession ? sourceSession as 1 | 2 : undefined,
-        progressionOrder: typeof annual.week === 'number' ? annual.week : undefined,
-        weekNumber: typeof annual.week === 'number' ? annual.week : undefined,
+        section, level: first.level as LogEntry['level'], content: '',
+        note: group ? 'عمل بالأفواج' : 'حصة جماعية',
+        lessonType: 'curriculum',
+        activitiesList: [],
         completionStatus: 'scheduled',
       });
     }
-    for (const [section, count] of Object.entries(sectionCounts)) {
-      if (count !== 1) continue;
-      const first = jobs.find(job => job[0].base === section)?.[0];
-      if (!first || !jobs.some(job => job[0].base === section && job.some(slot => slot.date >= startDate && slot.date < end))) continue;
-      const level = `${first.level[0]}am` as AnnualLevel;
-      const candidates = byWeek[level].get(week) || [];
-      if (candidates.length === 1 && !candidates[0].isHoliday && candidates[0].session2?.trim()) {
-        warnings.add(`${section}: توجد حصة ثانية في التدرج للأسبوع ${week} لكن لا توجد خانة ثانية في استعمال الزمن.`);
-      }
-    }
     week = plusDays(week, 7);
   }
-  return { rows: orderLogbookRowsByProgression(rows, 'progression'), warnings: [...warnings] };
+  return { rows: orderLogbookRowsByProgression(rows, 'chronological'), warnings: [...warnings] };
 }
