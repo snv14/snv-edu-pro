@@ -6,6 +6,10 @@ import { mergeJournalReferences, readJournalStore, saveJournalStore, type Journa
 import { parseProgramTables, parseProgressionTables, readWordTables } from '../dailybook/wordImport';
 import { annualRowWeek, readAnnualPlan } from '../utils/annualLogbook';
 import { detectLevelFromSection } from '../utils/dailyLogbookGenerator';
+import {
+  browserStorage, createOrOpenWeeklyRecord, findWeeklyRecord, linkedEntryIds, listTimetableSections,
+  normalizeSectionKey, readWeeklyRecords, refreshWeeklyRecordLinks, type WeeklyJournalRecord,
+} from '../dailybook/weeklyJournalStore';
 
 interface Props {
   rows: LogEntry[];
@@ -35,6 +39,10 @@ export function WeeklyJournalPanel({ rows, setRows, startDate, teacher, gridRows
   const [revision, setRevision] = useState<{ id: string; content: string } | null>(null);
   const [reviewer, setReviewer] = useState('');
   const [reviewRole, setReviewRole] = useState<ReviewerRole>('manager');
+  const [journalSection, setJournalSection] = useState('');
+  const [weeklyRecords, setWeeklyRecords] = useState<WeeklyJournalRecord[]>(() => readWeeklyRecords(browserStorage()));
+  const [journalNotice, setJournalNotice] = useState<{ tone: 'ok' | 'warn' | 'error'; text: string } | null>(null);
+  const sectionOptions = useMemo(() => listTimetableSections(gridRows), [gridRows]);
   useEffect(() => { if (startDate) { setDate(weekStart(startDate)); setMonth(startDate.slice(0, 7)); } }, [startDate]);
   useEffect(() => { if (!settings.approvalOrder.includes(reviewRole)) setReviewRole(settings.approvalOrder[0]); }, [settings.approvalOrder, reviewRole]);
   const week = weekStart(date), end = addJournalDays(week, 7);
@@ -42,6 +50,11 @@ export function WeeklyJournalPanel({ rows, setRows, startDate, teacher, gridRows
     .sort((a, b) => a.dateStr.localeCompare(b.dateStr) || a.time.localeCompare(b.time)), [rows, week, end]);
   const report = useMemo(() => monthlyJournalReport(rows, month), [rows, month]);
   const pending = selected.some(r => r.journal?.status === 'submitted');
+  const visibleSelected = useMemo(() => journalSection
+    ? selected.filter(r => normalizeSectionKey(r.section) === journalSection) : selected, [selected, journalSection]);
+  const currentRecord = journalSection ? findWeeklyRecord(weeklyRecords, journalSection, week) : undefined;
+  const linkedCount = journalSection ? linkedEntryIds(rows, journalSection, week).length : 0;
+  useEffect(() => { setJournalNotice(null); }, [journalSection, week]);
   const today = new Date();
   const todayIso = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
   const currentWeek = weekStart(todayIso);
@@ -53,6 +66,24 @@ export function WeeklyJournalPanel({ rows, setRows, startDate, teacher, gridRows
     return (['1am', '2am', '3am', '4am'] as const).some(l => assigned.has(l) && plan.rows[l].some((r, i) =>
       !r.isHoliday && r.lessonType !== 'holiday' && annualRowWeek(r, i, plan.settingsByLevel[l]) === currentWeek));
   }, [todayIso, currentWeek, rows, gridRows, schoolYear, store]);
+  const createJournal = () => {
+    const storage = browserStorage();
+    if (!storage) { setJournalNotice({ tone: 'error', text: 'التخزين المحلي غير متاح في هذا المتصفح.' }); return; }
+    const result = createOrOpenWeeklyRecord(storage, { section: journalSection, date }, gridRows, rows, new Date().toISOString());
+    if ('message' in result) { setJournalNotice({ tone: 'error', text: result.message }); return; }
+    setWeeklyRecords(readWeeklyRecords(storage));
+    setJournalNotice(result.status === 'exists'
+      ? { tone: 'warn', text: `يوجد دفتر لهذا القسم في هذا الأسبوع (بداية ${result.record.weekStart}). استعمل «فتح الدفتر الموجود» بدل إنشاء نسخة جديدة.` }
+      : { tone: 'ok', text: `تم إنشاء دفتر الأسبوع لـ ${journalSection} وربطه بـ ${result.record.entryIds.length} حصة.` });
+  };
+  const openExistingJournal = () => {
+    const storage = browserStorage();
+    if (!storage || !currentRecord) return;
+    const refreshed = refreshWeeklyRecordLinks(storage, currentRecord, rows, new Date().toISOString());
+    setWeeklyRecords(readWeeklyRecords(storage));
+    setDate(refreshed.weekStart);
+    setJournalNotice({ tone: 'ok', text: `تم فتح دفتر ${refreshed.sectionKey} للأسبوع ${refreshed.weekStart}.` });
+  };
   const updateSettings = (patch: Partial<JournalSettings>) => setSettings(s => ({ ...s, ...patch }));
   const run = (action: () => void) => { try { action(); } catch (e) { showToast(e instanceof Error ? e.message : 'تعذر تنفيذ العملية.'); } };
   const persist = (next: JournalStore) => { saveJournalStore(next); setStore(next); };
@@ -104,6 +135,21 @@ export function WeeklyJournalPanel({ rows, setRows, startDate, teacher, gridRows
           setRows(old => submitJournalWeek(old, week, teacher)); showToast('تم تقديم الأسبوع للتأشير.');
         })}>تقديم للمراجعة</button>
       </div>
+      <div className="space-y-2 rounded border border-emerald-100 p-3">
+        <div className="font-bold text-emerald-800">دفتر الأسبوع للقسم</div>
+        <div className="flex flex-wrap items-center gap-2">
+          <select aria-label="القسم" className={inputClass} value={journalSection} onChange={e => setJournalSection(e.target.value)}>
+            <option value="">كل الأقسام</option>
+            {sectionOptions.map(s => <option key={s} value={s}>{s}</option>)}
+          </select>
+          <button className={buttonClass} disabled={!journalSection} onClick={createJournal}>إنشاء دفتر الأسبوع</button>
+          {currentRecord && <button className="rounded border border-emerald-600 px-3 py-2 text-sm font-bold text-emerald-800" onClick={openExistingJournal}>فتح الدفتر الموجود</button>}
+        </div>
+        {journalSection && <p className="text-sm">{currentRecord
+          ? `دفتر مسجل منذ ${currentRecord.createdAt.slice(0, 10)} · الحصص المرتبطة: ${linkedCount}`
+          : `لا يوجد دفتر لهذا القسم في هذا الأسبوع · الحصص الحالية: ${linkedCount}`}</p>}
+        {journalNotice && <p className={`rounded p-2 text-sm ${journalNotice.tone === 'error' ? 'bg-red-50 text-red-800' : journalNotice.tone === 'warn' ? 'bg-amber-50 text-amber-800' : 'bg-emerald-50 text-emerald-800'}`}>{journalNotice.text}</p>}
+      </div>
       <div className="flex flex-wrap gap-2">
         {[...new Set(rows.filter(r => r.journal?.status === 'submitted').map(r => weekStart(r.dateStr.slice(0, 10))))].map(w =>
           <button key={w} className="rounded border border-amber-300 bg-amber-50 px-2 py-1 text-sm" onClick={() => setDate(w)}>بانتظار التأشير · {w}</button>)}
@@ -117,7 +163,7 @@ export function WeeklyJournalPanel({ rows, setRows, startDate, teacher, gridRows
       {alerts.map(a => <p key={a} className="rounded bg-amber-50 p-2">{a}</p>)}
       <div className="overflow-x-auto"><table className="w-full text-right text-sm">
         <thead><tr>{['التاريخ والقسم', 'المحتوى', 'طبيعة الحصة', 'الحالة'].map(h => <th key={h} className="border p-2">{h}</th>)}</tr></thead>
-        <tbody>{selected.map(r => <tr key={r.id}>
+        <tbody>{visibleSelected.map(r => <tr key={r.id}>
           <td className="border p-2">{r.dateStr} · {r.section}</td>
           <td className="border p-2"><textarea className={inputClass} value={r.content} readOnly={!!r.journal && r.journal.status !== 'draft'}
             onChange={e => changeRow(r.id, { content: e.target.value, manualContent: e.target.value })} /></td>
