@@ -95,8 +95,6 @@ interface DailyLogbookProps {
   setConfig?: React.Dispatch<React.SetStateAction<MemoConfig>>;
   showToast: (msg: string) => void;
   initialOpenTimetable?: boolean;
-  /** وضع استعمال الزمن فقط: يعرض نافذة الجدول دون شاشة الدفتر القديمة. */
-  timetableOnly?: boolean;
 }
 
 export interface CurriculumResourceItem {
@@ -831,7 +829,6 @@ export const DailyLogbook: React.FC<DailyLogbookProps> = ({
   setConfig,
   showToast,
   initialOpenTimetable = false,
-  timetableOnly = false,
 }) => {
   // بيانات PDF القديمة تبقى متاحة للدفاتر المحفوظة؛ التوليد الجديد يستخدم التدرج السنوي.
   const CURRICULUM_DATABASE = useMemo(() => buildCurriculumDatabase(), []);
@@ -2741,42 +2738,6 @@ export const DailyLogbook: React.FC<DailyLogbookProps> = ({
   const hwActive = isHandwritingActiveFor('logbook', hwStyle);
   const logbookFontFamily = getEffectiveExportFontFamily('pdf', hwStyle, 'logbook');
 
-  useEffect(() => {
-    const openTimetable = () => setIsTimetableModalOpen(true);
-    window.addEventListener('logbook:open-timetable', openTimetable);
-    return () => window.removeEventListener('logbook:open-timetable', openTimetable);
-  }, []);
-
-  const timetableModalNode = isTimetableModalOpen ? (
-        <TimetableEditorModal
-          assignedLevels={assignedLevels}
-          assignedSectionsList={assignedSectionsList}
-          gridRows={gridRows}
-          handleExportTimetablePdf={handleExportTimetablePdf}
-          handleExportTimetableWord={handleExportTimetableWord}
-          handlePrintTimetable={handlePrintTimetable}
-          handleSaveTimetable={handleSaveTimetable}
-          isPeriodsEditable={isPeriodsEditable}
-          config={config}
-          WEEK_DAYS={WEEK_DAYS}
-          levelColors={levelColors}
-          detectLevelFromSection={detectLevelFromSection}
-          isTimetableModalOpen={isTimetableModalOpen}
-          levelStats={levelStats}
-          school={school}
-          setIsPeriodsEditable={setIsPeriodsEditable}
-          setIsSetupPanelOpen={setIsSetupPanelOpen}
-          setIsTimetableModalOpen={setIsTimetableModalOpen}
-          teacher={teacher}
-          totalFilledTimetableSlots={totalFilledTimetableSlots}
-          wilaya={wilaya}
-        />
-  ) : null;
-
-  if (timetableOnly) {
-    return <>{timetableModalNode}</>;
-  }
-
   return (
     <div
       dir="rtl"
@@ -4191,7 +4152,31 @@ export const DailyLogbook: React.FC<DailyLogbookProps> = ({
       )}
 
       {/* Timetable Standalone Official Modal (المكوّن في TimetableEditorModal) */}
-      {timetableModalNode}
+      {isTimetableModalOpen && (
+        <TimetableEditorModal
+          assignedLevels={assignedLevels}
+          assignedSectionsList={assignedSectionsList}
+          gridRows={gridRows}
+          handleExportTimetablePdf={handleExportTimetablePdf}
+          handleExportTimetableWord={handleExportTimetableWord}
+          handlePrintTimetable={handlePrintTimetable}
+          handleSaveTimetable={handleSaveTimetable}
+          isPeriodsEditable={isPeriodsEditable}
+          config={config}
+          WEEK_DAYS={WEEK_DAYS}
+          levelColors={levelColors}
+          detectLevelFromSection={detectLevelFromSection}
+          isTimetableModalOpen={isTimetableModalOpen}
+          levelStats={levelStats}
+          school={school}
+          setIsPeriodsEditable={setIsPeriodsEditable}
+          setIsSetupPanelOpen={setIsSetupPanelOpen}
+          setIsTimetableModalOpen={setIsTimetableModalOpen}
+          teacher={teacher}
+          totalFilledTimetableSlots={totalFilledTimetableSlots}
+          wilaya={wilaya}
+        />
+      )}
       {/* Page Footer */}
       <footer className="no-print text-center text-[10px] text-zinc-500 py-6 border-t border-zinc-200 bg-white">
         الدفتر اليومي - استعمال زمن جدولي • A4 • توزيع ذكي حسب المحتوى • علوم الطبيعة والحياة للطور المتوسط • 🇩🇿 •{' '}
