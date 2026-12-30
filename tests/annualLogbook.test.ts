@@ -63,13 +63,16 @@ test('missing and conflicting weeks never borrow content; extra slots remain emp
   assert.equal(result.rows.length, 3);
   assert.equal(result.rows[2].content, '');
   assert.ok(result.warnings.some(w => w.includes('حصة 3')));
+  // الأسبوع الناقص: تبقى الحصة في الدفتر بتوقيتها، دون محتوى مستعار
   const missing = generate('2026-11-01', plan, extra);
-  assert.equal(missing.rows.length, 0);
+  assert.equal(missing.rows.length, 3);
+  assert.ok(missing.rows.every(r => r.content === '' && r.section === '1م1'));
   assert.ok(missing.warnings.some(w => w.includes('لا يوجد أسبوع مطابق')));
   const dup = plan.rows['1am'].find(r => r.dates.startsWith('2026-10-11'))!;
   plan.rows['1am'].push({ ...dup, id: 'duplicate' });
   const conflict = generate('2026-10-11', plan, extra);
-  assert.equal(conflict.rows.length, 0);
+  assert.equal(conflict.rows.length, 3);
+  assert.ok(conflict.rows.every(r => r.content === ''));
   assert.ok(conflict.warnings.some(w => w.includes('متعارضة')));
 });
 
@@ -77,11 +80,18 @@ test('reference schedule is not projected to another school year and holidays su
   const plan = readAnnualPlan(schoolYear);
   const timetable: TimetableGridRow[] = [{ id: 'x', time: '08:00 - 09:00', cells: { الأحد: '1م1', الإثنين: '1م1' } }];
   const wrongYear = generateAnnualLogbookWeek({ startDate: '2026-10-11', gridRows: timetable, holidays: [], plan, schoolYear: '2027-2028' });
-  assert.equal(wrongYear.rows.length, 0);
+  assert.equal(wrongYear.rows.length, 2, 'every timetable section stays in the week');
+  assert.ok(wrongYear.rows.every(r => r.content === ''), 'no content is projected from another year');
   assert.ok(wrongYear.warnings.length);
+  // يوم العطلة: تبقى حصته كصف عطلة، ويبقى يوم الاثنين حصة عادية
   const holiday = generateAnnualLogbookWeek({ startDate: '2026-10-11', gridRows: timetable, holidays: [{ startDate: '2026-10-11', label: 'عطلة', type: 'holiday' }], plan, schoolYear });
-  assert.equal(holiday.rows.length, 1);
-  assert.equal(holiday.rows[0].sourceAnnualSession, 1);
+  assert.equal(holiday.rows.length, 2);
+  const onHoliday = holiday.rows.find(r => r.dateStr === '2026-10-11')!;
+  assert.equal(onHoliday.lessonType, 'holiday');
+  assert.equal(onHoliday.content, 'عطلة');
+  const onMonday = holiday.rows.find(r => r.dateStr === '2026-10-12')!;
+  assert.equal(onMonday.lessonType, 'curriculum');
+  assert.equal(onMonday.sourceAnnualSession, 1);
   assert.ok(holiday.warnings.some(w => w.includes('حصة ثانية')));
 });
 
@@ -183,3 +193,32 @@ test('DailyLogbook renders Page 1 and Page 2 initially, hides session pages unti
   assert.ok(html.includes('توليد الدفتر'), 'Primary generate button must be visible');
 });
 
+
+test('generated week lists every timetable section with its own timing, including holiday weeks and weeks without a plan row', () => {
+  const plan = readAnnualPlan(schoolYear);
+  const timetable: TimetableGridRow[] = [
+    { id: 'a', time: '08:00 - 09:00', cells: { الأحد: '1م1', الإثنين: '2م1', الثلاثاء: '3م1', الأربعاء: '4م1' } },
+    { id: 'b', time: '10:00 - 11:00', cells: { الإثنين: '1م2', الأربعاء: '1م1 (فوج 2)' } },
+  ];
+  const sectionTimes = (rows: { section: string; time: string }[]) =>
+    rows.map(r => `${r.section}@${r.time.replace(/\s*➔\s*/g, '-')}`).sort();
+  const expected = [
+    '1م1 (فوج 2)@10:00-11:00 (ف2)', '1م1@08:00-09:00', '1م2@10:00-11:00',
+    '2م1@08:00-09:00', '3م1@08:00-09:00', '4م1@08:00-09:00',
+  ].sort();
+
+  // أسبوع دراسي عادي
+  const normal = generateAnnualLogbookWeek({ startDate: '2027-01-03', gridRows: timetable, holidays: [], plan, schoolYear });
+  assert.deepEqual(sectionTimes(normal.rows), expected);
+
+  // أسبوع عطلة الشتاء في تدرج 1م و2م: تبقى أقسامهما كصفوف عطلة، وتبقى أقسام 3م و4م
+  const winter = generateAnnualLogbookWeek({ startDate: '2026-12-27', gridRows: timetable, holidays: [], plan, schoolYear });
+  assert.deepEqual(sectionTimes(winter.rows), expected);
+  assert.ok(winter.rows.filter(r => r.level === '1م' || r.level === '2م').every(r => r.lessonType === 'holiday'));
+  assert.ok(winter.rows.filter(r => r.level === '3م' || r.level === '4م').every(r => r.lessonType !== 'holiday'));
+
+  // أسبوع لا يوجد له صف في تدرج 3م و4م: تبقى الأقسام بتوقيتها دون محتوى
+  const noPlan = generateAnnualLogbookWeek({ startDate: '2026-12-20', gridRows: timetable, holidays: [], plan, schoolYear });
+  assert.deepEqual(sectionTimes(noPlan.rows), expected);
+  assert.ok(noPlan.rows.filter(r => r.level === '3م' || r.level === '4م').every(r => r.content === ''));
+});

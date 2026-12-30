@@ -54,6 +54,23 @@ export function readAnnualPlan(schoolYear: string, raw?: string | null): AnnualP
   return { rows, settings, settingsByLevel };
 }
 
+/** صف عطلة لحصة من استعمال الزمن يقع في يوم عطلة. */
+function holidayLogEntry(date: string, day: string, time: string, section: string, level: string, label: string): LogEntry {
+  return {
+    id: `annual-holiday-${date}-${section}-${timeRank(time)}`,
+    dayName: day,
+    dateStr: date,
+    time: time.replace(/\s*[-–—→←]\s*/g, ' ➔ '),
+    section,
+    level: level as LogEntry['level'],
+    content: label,
+    note: 'عطلة — لا توجد حصة',
+    lessonType: 'holiday',
+    activitiesList: [],
+    completionStatus: 'postponed',
+  };
+}
+
 function plusDays(iso: string, count: number): string {
   const d = new Date(`${iso}T12:00:00`);
   d.setDate(d.getDate() + count);
@@ -316,7 +333,20 @@ export function generateAnnualLogbookWeek(params: {
     for (let day = 0; day < 5; day++) {
       const date = plusDays(week, day);
       const dayEvents = holidays.filter(h => date >= h.startDate && date <= (h.endDate || h.startDate));
-      if (dayEvents.some(h => !h.type || h.type === 'holiday')) continue;
+      const holidayEvent = dayEvents.find(h => !h.type || h.type === 'holiday');
+      if (holidayEvent) {
+        // يوم عطلة: تبقى كل أقسام ذلك اليوم في الدفتر بتوقيتها، كصفوف عطلة.
+        if (date >= startDate && date < end) {
+          for (const grid of gridRows) {
+            const section = grid.cells?.[days[day]]?.trim();
+            if (!section || !isValidTimetablePeriod(grid.time)) continue;
+            const level = detectLevelFromSection(section);
+            if (!level) continue;
+            rows.push(holidayLogEntry(date, days[day], grid.time, section, level, holidayEvent.label?.trim() || 'عطلة'));
+          }
+        }
+        continue;
+      }
       const examEvent = dayEvents.find(h => h.type === 'test' || h.type === 'exam' || h.type === 'official_exam');
       for (const grid of gridRows) {
         const section = grid.cells?.[days[day]]?.trim();
@@ -378,15 +408,16 @@ export function generateAnnualLogbookWeek(params: {
       const candidates = byWeek[level].get(week) || [];
       if (candidates.length !== 1) {
         warnings.add(`${first.level}: ${candidates.length ? 'توجد أسابيع متعارضة' : 'لا يوجد أسبوع مطابق في التدرج السنوي'} (${week}).`);
-        continue;
       }
-      const annual = candidates[0];
-      if (annual.isHoliday || annual.lessonType === 'holiday') continue;
+      const annual = (candidates.length === 1 ? candidates[0] : {}) as OfficialAnnualDistributionRow;
+      const isHolidayWeek = Boolean(annual.isHoliday || annual.lessonType === 'holiday');
       const sourceSession = ordinal === 1 ? 1 : ordinal === 2 || params.repeatLast ? 2 : 0;
       const rawContent = sourceSession === 1 ? annual.session1 : sourceSession === 2 ? annual.session2 : '';
-      const content = annual.isExam && !/اختبار|إختبار|امتحان/.test(rawContent || '')
+      const content = isHolidayWeek
+        ? (annual.holidayLabel || annual.mawrid || 'عطلة').trim()
+        : annual.isExam && !/اختبار|إختبار|امتحان/.test(rawContent || '')
         ? ['اختبار', rawContent?.trim()].filter(Boolean).join(' — ') : rawContent?.trim() || '';
-      if (!content?.trim()) warnings.add(`${first.base}: لا توجد حصة ${ordinal} مقابلة في تدرج الأسبوع ${week}؛ تركت فارغة.`);
+      if (candidates.length === 1 && !isHolidayWeek && !content?.trim()) warnings.add(`${first.base}: لا توجد حصة ${ordinal} مقابلة في تدرج الأسبوع ${week}؛ تركت فارغة.`);
       const sameDay = visible.every(s => s.date === visible[0].date);
       const group = first.isGroup;
       const numbers = visible.map(s => s.group).sort((a, b) => a - b);
@@ -414,9 +445,9 @@ export function generateAnnualLogbookWeek(params: {
         officialDurationSessions: progressionUnit?.officialDurationSessions,
         sourceActivityId: ordinal === 1 ? annual.sourceActivityId : annual.sourceActivityId2,
         sourceActivityId2: annual.sourceActivityId2,
-        activitiesList: content ? [content] : [],
-        note: content ? (group ? 'عمل بالأفواج' : 'حصة جماعية') : 'لا توجد حصة مقابلة في التدرج السنوي؛ تُستكمل يدوياً.',
-        lessonType: assessment ? 'assessment' : annual.isIntroductory ? 'introductory' : annual.isRemediation ? 'remediation' : 'curriculum',
+        activitiesList: content && !isHolidayWeek ? [content] : [],
+        note: isHolidayWeek ? 'عطلة — لا توجد حصة' : content ? (group ? 'عمل بالأفواج' : 'حصة جماعية') : 'لا توجد حصة مقابلة في التدرج السنوي؛ تُستكمل يدوياً.',
+        lessonType: isHolidayWeek ? 'holiday' : assessment ? 'assessment' : annual.isIntroductory ? 'introductory' : annual.isRemediation ? 'remediation' : 'curriculum',
         sourceAnnualRowId: rowId, sourceAnnualSession: sourceSession ? sourceSession as 1 | 2 : undefined,
         progressionOrder: typeof annual.week === 'number' ? annual.week : undefined,
         weekNumber: typeof annual.week === 'number' ? annual.week : undefined,
