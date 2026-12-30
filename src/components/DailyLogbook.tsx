@@ -44,11 +44,9 @@ import {
 import { collectPreservedRows, preservedRowsInPeriod, logbookRowKey, mergeAnnualSynchronizedRows, isPreservedLogbookRow } from '../utils/logbookPreservation';
 import { getGeneratedThrough } from '../utils/logbookWeekly';
 import {
-  generateAnnualLogbookWeek,
-  readAnnualPlan,
-  ANNUAL_LEVELS,
+  generateTimetableLogbookWeek,
   orderLogbookRowsByProgression,
-  resolveProgressionAlignedStartDate,
+  defaultLogbookStartDate,
   type LogbookSessionSortMode,
 } from '../utils/annualLogbook';
 import { DailyLogSheetTemplate, ScienceHeaderLeft, ScienceHeaderRight, CornerLeaves } from './DailyLogSheetTemplate';
@@ -944,10 +942,7 @@ export const DailyLogbook: React.FC<DailyLogbookProps> = ({
         }
       }
     } catch {}
-    return resolveProgressionAlignedStartDate({
-      schoolYear: config.schoolYear || '2026-2027',
-      gridRows,
-    });
+    return defaultLogbookStartDate(config.schoolYear || '2026-2027');
   });
 
   const [sequenceStartDate, setSequenceStartDate] = useState<string>(() => {
@@ -1276,8 +1271,6 @@ export const DailyLogbook: React.FC<DailyLogbookProps> = ({
     showToast(existingRow ? 'تم حفظ التعديل البنيوي للحصة في الدفتر.' : manualLessonStatus === 'normal' ? 'تمت إضافة الحصة إلى الدفتر وحفظها تلقائياً.' : 'تم تسجيل التغيير/الغياب. إذا وُجدت حصة مطابقة تم تحديثها بدلاً من تكرارها.');
   };
 
-  const [isElementsModalOpen, setIsElementsModalOpen] = useState<boolean>(false);
-  const [modalFilterLevel, setModalFilterLevel] = useState<string>('assigned');
   const [isPreviewModalOpen, setIsPreviewModalOpen] = useState<boolean>(false);
   const [showBooklet, setShowBooklet] = useState<boolean>(false);
   const [previewMode, setPreviewMode] = useState<"all" | "single">("all");
@@ -1377,10 +1370,7 @@ export const DailyLogbook: React.FC<DailyLogbookProps> = ({
         }
 
         const wasExplicitlyGenerated = Boolean(parsed.explicitlyGeneratedByUser_v2 === true);
-        const alignedDefaultStart = resolveProgressionAlignedStartDate({
-          schoolYear: config.schoolYear || '2026-2027',
-          gridRows: effectiveGrid,
-        });
+        const alignedDefaultStart = defaultLogbookStartDate(config.schoolYear || '2026-2027');
         const restoredStartDate =
           wasExplicitlyGenerated &&
           typeof parsed.startDate === 'string' &&
@@ -1418,12 +1408,10 @@ export const DailyLogbook: React.FC<DailyLogbookProps> = ({
             setRows(orderLogbookRowsByProgression(filtered, parsed.sessionSortMode === 'chronological' ? 'chronological' : 'progression'));
             setHasGeneratedPages(filtered.length > 0);
           } else {
-            const generatedRows = generateAnnualLogbookWeek({
+            const generatedRows = generateTimetableLogbookWeek({
               startDate: restoredStartDate,
               gridRows: effectiveGrid,
               holidays: parsed.holidays || holidays,
-              plan: readAnnualPlan(config.schoolYear || '2026-2027'),
-              schoolYear: config.schoolYear || '2026-2027',
             }).rows;
             const fresh = mergeGeneratedWithPreservedRows(generatedRows, parsed.rows, restoredStartDate);
             setRows(fresh);
@@ -3124,7 +3112,7 @@ export const DailyLogbook: React.FC<DailyLogbookProps> = ({
               </div>
               <p className="text-xs text-slate-500 font-medium">
                 {hasGeneratedPages && visiblePaginatedA4Pages.length > 0
-                  ? `تم التوليد حسب التدرجات السنوية: ${orderedRows.length} حصة موزعة على ${visiblePaginatedA4Pages.length} صفحة حصص (+ الصفحة الافتتاحية وصفحة استعمال الزمن)`
+                  ? `تم التوليد حسب استعمال الزمن: ${orderedRows.length} حصة موزعة على ${visiblePaginatedA4Pages.length} صفحة حصص (+ الصفحة الافتتاحية وصفحة استعمال الزمن)`
                   : 'الصفحة الافتتاحية وصفحة استعمال الزمن جاهزتان.'}
               </p>
             </div>
@@ -3261,7 +3249,7 @@ export const DailyLogbook: React.FC<DailyLogbookProps> = ({
 
           {annualWarnings.length > 0 && hasGeneratedPages && (
             <div role="status" className="text-[11px] bg-amber-50 border border-amber-200 text-amber-900 rounded-xl p-3 space-y-1">
-              <b>تنبيهات الربط بالتدرج السنوي:</b>
+              <b>تنبيهات توليد الحصص:</b>
               {annualWarnings.slice(0, 8).map((warning) => (
                 <div key={warning}>{warning}</div>
               ))}
@@ -3613,7 +3601,7 @@ export const DailyLogbook: React.FC<DailyLogbookProps> = ({
               <summary className="cursor-pointer px-4 py-3 flex flex-wrap items-center justify-between gap-2 bg-gradient-to-l from-emerald-50 to-white text-[12.5px] font-extrabold text-[#164b8b] select-none">
                 <span className="flex items-center gap-2">
                   <Layers className="w-4 h-4 text-emerald-700" />
-                  <span>متابعة تنفيذ التدرج السنوي وإدارة الحصص ({orderedRows.length} حصة)</span>
+                  <span>متابعة تنفيذ الحصص وإدارتها ({orderedRows.length} حصة)</span>
                 </span>
                 <span className="flex items-center gap-2 text-[10.5px] font-bold">
                   <span className="bg-emerald-100 text-emerald-900 px-2 py-0.5 rounded-full">
@@ -3630,7 +3618,7 @@ export const DailyLogbook: React.FC<DailyLogbookProps> = ({
               <div className="p-3 border-t border-emerald-100 max-h-[340px] overflow-auto space-y-2">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex-1 min-w-[220px] text-[11px] text-zinc-600 bg-zinc-50 border border-zinc-200 rounded-lg px-3 py-1.5">
-                    تُسند حصص التدرج السنوي إلى أسبوعها الدراسي. يمكن تأشير الحصة مؤجلة؛ لا تُرحّل تلقائياً إلى أسبوع آخر. عدّل التدرج أو أضف حصة يدوية عند الحاجة.
+                    تُولَّد الحصص من استعمال الزمن، ويُملأ محتوى كل حصة يدوياً. يمكن تأشير الحصة مؤجلة؛ لا تُرحّل تلقائياً إلى أسبوع آخر. أضف حصة يدوية عند الحاجة.
                   </div>
                   <button
                     type="button"
@@ -3815,35 +3803,6 @@ export const DailyLogbook: React.FC<DailyLogbookProps> = ({
         </main>
       </div>
 
-      {/* Curriculum Database Elements Modal */}
-      {isElementsModalOpen && (
-        <div className="fixed inset-0 z-[100] flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-label="التدرج السنوي المرتبط بالدفتر">
-          <div className="absolute inset-0 bg-black/50" onClick={() => setIsElementsModalOpen(false)} />
-          <div className="relative bg-white rounded-2xl shadow-xl w-full max-w-4xl max-h-[85vh] flex flex-col overflow-hidden">
-            <div className="p-4 border-b flex items-center justify-between gap-3">
-              <h3 className="font-black text-emerald-900">التدرج السنوي المرتبط بالدفتر</h3>
-              <button type="button" aria-label="إغلاق" onClick={() => setIsElementsModalOpen(false)} className="p-2 rounded-lg hover:bg-zinc-100"><X className="w-4 h-4" /></button>
-            </div>
-            <div className="p-4 overflow-auto space-y-4 text-[11px]">
-              <p className="bg-emerald-50 p-3 rounded-lg text-emerald-900">تُقرأ تعديلات التدرج السنوي المحفوظة لكل مستوى عند التوليد أو عند الضغط على «مزامنة الحصص مع التدرج السنوي». التعديلات اليدوية في الدفتر لا تُستبدل. الحصص مرتبطة بالأسبوع، لا بالتسلسل المتواصل.</p>
-              {ANNUAL_LEVELS.filter(level => modalFilterLevel === 'all' || assignedLevels.some(assigned => assigned === `${level[0]}م`)).map(level => {
-                const plan = readAnnualPlan(config.schoolYear || '2026-2027');
-                return <details key={level} className="border border-zinc-200 rounded-lg">
-                  <summary className="p-3 font-black text-emerald-900 cursor-pointer">السنة {level[0]} متوسط — {plan.rows[level].length} أسبوعاً</summary>
-                  <div className="max-h-60 overflow-auto divide-y divide-zinc-100">
-                    {plan.rows[level].map((row, index) => <div key={row.id || index} className="p-2 space-y-1">
-                      <b>الأسبوع {row.week || index + 1} · {row.dates}</b>
-                      <div>{row.mawrid}</div><div>الحصة 1: {row.session1 || '—'}</div><div>الحصة 2: {row.session2 || '—'}</div>
-                    </div>)}
-                  </div>
-                </details>;
-              })}
-              <button type="button" onClick={() => setModalFilterLevel(modalFilterLevel === 'all' ? 'assigned' : 'all')} className="text-emerald-800 underline font-bold">{modalFilterLevel === 'all' ? 'المستويات المسندة فقط' : 'عرض كل المستويات'}</button>
-            </div>
-          </div>
-        </div>
-      )}
-
       {/* منتقي الدرس المتسلسل للحصة المحددة فقط */}
       {pickerRow && (
         <div className="no-print mx-auto my-3 max-w-6xl rounded-xl border border-sky-200 bg-sky-50/70 p-3 shadow-2xs" dir="rtl">
@@ -3892,7 +3851,7 @@ export const DailyLogbook: React.FC<DailyLogbookProps> = ({
                   )}
                 </div>
                 <div className="text-zinc-400 text-[10px] mt-1 hidden md:block">
-                  A4 ({orientation === 'landscape' ? 'أفقي' : 'عمودي'}) • {hasGeneratedPages ? 'شاملة صفحات الحصص المرتبة حسب التدرجات' : 'الصفحة الأولى والثانية فقط'} • المستويات المسندة: {assignedLevels.join('، ') || '—'}
+                  A4 ({orientation === 'landscape' ? 'أفقي' : 'عمودي'}) • {hasGeneratedPages ? 'شاملة صفحات الحصص المرتبة حسب استعمال الزمن' : 'الصفحة الأولى والثانية فقط'} • المستويات المسندة: {assignedLevels.join('، ') || '—'}
                 </div>
               </div>
             </div>
