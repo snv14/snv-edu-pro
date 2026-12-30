@@ -1670,53 +1670,6 @@ export const DailyLogbook: React.FC<DailyLogbookProps> = ({
 
 
 
-  // Generate selected calendar period window. Existing weeks are never replaced when appending.
-  const generateAndApplyLogbook = (
-    targetStartDate: string,
-    targetPeriod: string = period,
-    targetSessionsPerActivity: number = sessionsPerActivity,
-    targetGrid: TimetableGridRow[] = gridRows,
-    targetSequenceStart: string = sequenceStartDate || targetStartDate,
-    targetUnitSessionsMap: Record<string, number> = unitSessionsMap,
-    reset = false,
-  ): LogEntry[] => {
-    if (!targetStartDate) return [];
-    const isGridEmpty = targetGrid.every((r) => Object.values(r.cells || {}).every((cell: any) => !cell || !String(cell).trim()));
-    if (isGridEmpty) {
-      setAnnualWarnings(['أدخل الأقسام في جدول استعمال الزمن قبل التوليد.']);
-      return [];
-    }
-    const effectiveGrid = targetGrid;
-    const effectivePeriod = targetPeriod || 'أسبوع';
-    const end = getLogbookPeriodEnd(targetStartDate, effectivePeriod);
-    const existing = reset ? [] : rows;
-    const result = generateAnnualLogbookWeek({
-      startDate: targetStartDate,
-      gridRows: effectiveGrid,
-      holidays,
-      plan: readAnnualPlan(config.schoolYear || '2026-2027'),
-      schoolYear: config.schoolYear || '2026-2027',
-      period: effectivePeriod,
-      repeatLast: readJournalStore().settings.repeatLast,
-    });
-    const fresh = annotateJournalRows(result.rows);
-    setAnnualWarnings(result.warnings);
-    const archive = collectPreservedRows(archivedRows, rows);
-    setArchivedRows(archive);
-    const retained = existing.filter(row => {
-      const dates: string[] = row.dateStr.match(/\d{4}-\d{2}-\d{2}/g) || [];
-      if (result.warnings.length && !fresh.some(item => logbookRowKey(item) === logbookRowKey(row))) return true;
-      return dates.length > 0 && dates.every(date => date < targetStartDate || date >= end);
-    });
-    const manual = reset
-      ? archive.filter((row) => isLogbookRowOnOrAfter(row.dateStr || '', targetStartDate))
-      : preservedRowsInPeriod(archive, targetStartDate, effectivePeriod);
-    const combined = mergeGeneratedWithPreservedRows([...retained, ...fresh], manual, reset ? targetStartDate : startDate);
-    setRows(combined);
-    setGeneratedThrough(reset ? end : (end > generatedThrough ? end : generatedThrough));
-    return fresh;
-  };
-
   // إعادة تنظيم الحصص اللاحقة عند تمديد درس أو تأجيل حصة
   const handleReorganizeRow = (
     anchorRowId: string,
@@ -1724,88 +1677,6 @@ export const DailyLogbook: React.FC<DailyLogbookProps> = ({
   ) => {
     handleUpdateLogbookRow(anchorRowId, { completionStatus: options.newStatus || 'scheduled' });
     showToast(options.newStatus === 'postponed' ? 'تم تأشير الحصة مؤجلة؛ لا تُرحّل تلقائياً لأن توزيعها مرتبط بأسبوع التدرج السنوي.' : 'تم تحديث حالة الحصة');
-  };
-
-  // توليد نافذة أسبوعية أو فترة محددة من التدرج السنوي لكل مستوى (عند الضغط الصريح على زر التوليد فقط)
-  const handleGenerateSmartLogbook = () => {
-    if (!startDate) {
-      displayUserAlert('يرجى تحديد تاريخ بداية الدفتر أولاً.');
-      return;
-    }
-    const editedCount = rows.filter(isPreservedLogbookRow).length;
-    if (
-      hasGeneratedPages &&
-      editedCount > 0 &&
-      !window.confirm(`يوجد ${editedCount} حصة معدلة يدوياً أو خاصة. ستتم إعادة توليد الحصص الآلية فقط مع الاحتفاظ بتعديلاتك اليدوية (يمكنك التراجع بعد ذلك). هل تريد المتابعة؟`)
-    ) {
-      return;
-    }
-    saveUndoSnapshot(hasGeneratedPages ? 'إعادة توليد الدفتر' : 'توليد الدفتر');
-    let effectiveStart = startDate;
-    let fresh = generateAndApplyLogbook(effectiveStart, period, sessionsPerActivity, gridRows, effectiveStart, unitSessionsMap, true);
-    if (fresh.length === 0) {
-      const alignedFirstWeek = resolveProgressionAlignedStartDate({
-        schoolYear: config.schoolYear || '2026-2027',
-        gridRows,
-      });
-      // إذا كان تاريخ الدخول المختار قبل أول أسبوع فعلي في تدرج المستويات المسندة (مثلاً 1م يبدأ 2026-09-27)، نضبط البداية لأول أسبوع فعلي في التدرج.
-      if (alignedFirstWeek && effectiveStart < alignedFirstWeek) {
-        effectiveStart = alignedFirstWeek;
-        setStartDate(alignedFirstWeek);
-        setSequenceStartDate(alignedFirstWeek);
-        fresh = generateAndApplyLogbook(alignedFirstWeek, period, sessionsPerActivity, gridRows, alignedFirstWeek, unitSessionsMap, true);
-      }
-    }
-    if (fresh.length > 0) {
-      setHasGeneratedPages(true);
-      showToast(`تم توليد الدفتر حسب التدرجات انطلاقاً من ${effectiveStart} (${fresh.length} حصة) بنجاح 🇩🇿`);
-      setTimeout(() => {
-        document.getElementById('pages-start')?.scrollIntoView({ behavior: 'smooth' });
-      }, 100);
-    } else {
-      showToast('لا توجد حصص في هذه الفترة. تحقق من استعمال الزمن أو العطل، أو اختر أسبوعاً آخر.');
-    }
-  };
-
-  const handleGenerateNextWeek = () => {
-    if (!startDate || !generatedThrough) return;
-    if (gridRows.every(r => Object.values(r.cells || {}).every(cell => !String(cell || '').trim()))) {
-      setAnnualWarnings(['أدخل الأقسام في جدول استعمال الزمن قبل التوليد.']);
-      return;
-    }
-    const next = generatedThrough;
-    const fresh = generateAndApplyLogbook(next, period, sessionsPerActivity, gridRows, sequenceStartDate || startDate);
-    setHasGeneratedPages(true);
-    showToast(fresh.length
-      ? `تمت إضافة الأسبوع من ${next} (${fresh.length} حصة) مرتبة حسب التدرج مع الحفاظ على الأسابيع السابقة.`
-      : `لا توجد حصص في الأسبوع من ${next}؛ تم حفظ الأسبوع ويمكن متابعة الأسبوع التالي.`);
-  };
-
-  // Explicitly refresh generated slots without discarding manual edits or unmatched old data.
-  const handleSyncAnnualPlan = () => {
-    if (!startDate || !generatedThrough) return;
-    if (!hasGeneratedPages) {
-      showToast('قم بتوليد الدفتر أولاً ثم استخدم المزامنة عند تعديل التدرج السنوي.');
-      return;
-    }
-    if (!window.confirm('تحديث الحصص المولّدة من التدرج السنوي؟ ستبقى التعديلات اليدوية والحصص غير المطابقة كما هي.')) return;
-    saveUndoSnapshot('مزامنة مع التدرج السنوي');
-    const plan = readAnnualPlan(config.schoolYear || '2026-2027');
-    const updated: LogEntry[] = [];
-    const warnings = new Set<string>();
-    let cursor = startDate;
-    for (let i = 0; cursor < generatedThrough && i < 104; i++) {
-      const result = generateAnnualLogbookWeek({ startDate: cursor, gridRows, holidays, plan, schoolYear: config.schoolYear || '2026-2027' });
-      updated.push(...result.rows);
-      result.warnings.forEach(warning => warnings.add(warning));
-      cursor = getLogbookPeriodEnd(cursor, 'أسبوع');
-    }
-    if (cursor < generatedThrough) warnings.add('تم تحديث أول 104 أسابيع فقط؛ تحقق من نطاق الدفتر المحفوظ.');
-    const archive = collectPreservedRows(archivedRows, rows);
-    setArchivedRows(archive);
-    setRows(orderLogbookRowsByProgression(mergeAnnualSynchronizedRows(rows, updated), sessionSortMode));
-    setAnnualWarnings([...warnings]);
-    showToast(`تمت مزامنة ${updated.length} خانة مطابقة مع التدرج السنوي، مع الاحتفاظ بالتعديلات اليدوية.`);
   };
 
   // لا نولّد صفحات الحصص تلقائياً عند التصدير؛ قبل التوليد تُصدَّر الصفحة الأولى والثانية فقط.
@@ -3254,22 +3125,12 @@ export const DailyLogbook: React.FC<DailyLogbookProps> = ({
               <p className="text-xs text-slate-500 font-medium">
                 {hasGeneratedPages && visiblePaginatedA4Pages.length > 0
                   ? `تم التوليد حسب التدرجات السنوية: ${orderedRows.length} حصة موزعة على ${visiblePaginatedA4Pages.length} صفحة حصص (+ الصفحة الافتتاحية وصفحة استعمال الزمن)`
-                  : 'الصفحة الافتتاحية وصفحة استعمال الزمن جاهزتان — اضغط «توليد الدفتر» لإظهار صفحات الحصص مرتبة حسب التدرجات.'}
+                  : 'الصفحة الافتتاحية وصفحة استعمال الزمن جاهزتان.'}
               </p>
             </div>
 
             {/* Left: Primary Actions */}
             <div className="flex flex-wrap items-center gap-2 shrink-0">
-              <button
-                type="button"
-                id="btn-generate-logbook"
-                onClick={handleGenerateSmartLogbook}
-                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-[#164b8b] via-[#1a5aa8] to-emerald-700 hover:from-[#0d2747] hover:to-emerald-800 text-white text-xs sm:text-[13px] font-black shadow-sm transition cursor-pointer"
-              >
-                <Sparkles className="w-4 h-4 text-emerald-200" />
-                <span>{hasGeneratedPages ? 'إعادة توليد الدفتر' : 'توليد الدفتر'}</span>
-              </button>
-
               <button
                 type="button"
                 onClick={openNewManualLesson}
@@ -3289,18 +3150,6 @@ export const DailyLogbook: React.FC<DailyLogbookProps> = ({
                 >
                   <RotateCcw className="w-3.5 h-3.5" />
                   <span>تراجع</span>
-                </button>
-              )}
-
-              {hasGeneratedPages && (
-                <button
-                  type="button"
-                  onClick={handleGenerateNextWeek}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-[#164b8b] border border-emerald-300 text-xs font-extrabold transition cursor-pointer"
-                  title={`إضافة الأسبوع الموالي انطلاقاً من ${generatedThrough}`}
-                >
-                  <Plus className="w-4 h-4" />
-                  <span>الأسبوع التالي ({generatedThrough})</span>
                 </button>
               )}
 
@@ -3365,7 +3214,7 @@ export const DailyLogbook: React.FC<DailyLogbookProps> = ({
                     if (hasGeneratedPages) {
                       setRows([]);
                       setHasGeneratedPages(false);
-                      showToast('تم تحديث تاريخ البداية — اضغط «توليد الدفتر» لإظهار صفحات الحصص.');
+                      showToast('تم تحديث تاريخ البداية.');
                     }
                   }}
                   className="bg-transparent font-mono font-extrabold text-[#164b8b] outline-none cursor-pointer"
@@ -3758,12 +3607,7 @@ export const DailyLogbook: React.FC<DailyLogbookProps> = ({
         {/* Main Printable Area (Full-Width Centered Desk) */}
         <main id="pages-start" className={`page-desk page-desk--logbook rounded-2xl p-2 md:p-6 lg:p-8 ${isPreviewModalOpen ? 'print:hidden' : ''}`}>
           <WeeklyJournalPanel rows={rows} setRows={setRows} startDate={startDate} teacher={teacher} gridRows={gridRows}
-            schoolYear={config.schoolYear || '2026-2027'} subject={subject} showToast={showToast}
-            onGenerate={(date) => {
-              const fresh = generateAndApplyLogbook(date, 'أسبوع');
-              if (fresh.length) setHasGeneratedPages(true);
-              return fresh.length > 0;
-            }} />
+            schoolYear={config.schoolYear || '2026-2027'} subject={subject} showToast={showToast} />
           {hasGeneratedPages && orderedRows.length > 0 && (
             <details className="no-print mb-5 rounded-xl border border-emerald-200 bg-white shadow-2xs overflow-hidden">
               <summary className="cursor-pointer px-4 py-3 flex flex-wrap items-center justify-between gap-2 bg-gradient-to-l from-emerald-50 to-white text-[12.5px] font-extrabold text-[#164b8b] select-none">
@@ -3949,20 +3793,12 @@ export const DailyLogbook: React.FC<DailyLogbookProps> = ({
               {!hasGeneratedPages && (
                 <div className="no-print w-full rounded-2xl border border-dashed border-[#b8c5d4] bg-white/95 p-6 text-center space-y-3 shadow-xs">
                   <div className="text-sm font-black text-[#152344]">
-                    صفحات الحصص اليومية مخفية بانتظار التوليد
+                    صفحات الحصص اليومية غير متوفرة في هذه النسخة
                   </div>
                   <p className="text-xs text-slate-600 max-w-xl mx-auto leading-6">
-                    تظهر الصفحة الافتتاحية وصفحة استعمال الزمن أعلاه بشكل دائم. عند الضغط على زر <b>«توليد الدفتر»</b> تُولَّد صفحات الحصص مرتبة وفق التدرجات السنوية للمستويات المسندة ({assignedLevels.join('، ') || '—'}).
+                    تظهر الصفحة الافتتاحية وصفحة استعمال الزمن أعلاه بشكل دائم.
                   </p>
                   <div className="pt-1 flex items-center justify-center gap-2">
-                    <button
-                      type="button"
-                      onClick={handleGenerateSmartLogbook}
-                      className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-to-r from-[#164b8b] via-[#1a5aa8] to-emerald-700 hover:from-[#0d2747] hover:to-emerald-800 text-white text-xs font-black shadow-sm transition cursor-pointer"
-                    >
-                      <Sparkles className="w-4 h-4 text-emerald-200" />
-                      <span>توليد صفحات الدفتر الآن</span>
-                    </button>
                     <button
                       type="button"
                       onClick={() => setIsSetupPanelOpen(true)}

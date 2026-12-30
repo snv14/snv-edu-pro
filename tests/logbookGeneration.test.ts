@@ -338,7 +338,7 @@ test('DailyLogbook renders opening page, timetable page, and generation controls
   assert.ok(html.includes('صفحة استعمال الزمن'), 'timetable page label must be visible');
   assert.ok(html.includes('جدول استعمال الزمن الأسبوعي'), 'timetable table must be visible');
   // Generation controls (automatic + manual)
-  assert.ok(html.includes('توليد الدفتر'), 'automatic generation button must be visible');
+  assert.equal(html.includes('توليد الدفتر'), false, 'progression generation button was removed by request');
   assert.ok(html.includes('إضافة حصة'), 'manual lesson entry must be visible');
   // Signatures and stamp are preserved on pages
   assert.ok(html.includes('توقيع الأستاذ(ة)'), 'teacher signature must be visible');

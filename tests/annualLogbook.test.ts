@@ -190,7 +190,7 @@ test('DailyLogbook renders Page 1 and Page 2 initially, hides session pages unti
   // 3. Logbook session sheets (DailyLogSheetTemplate / TealLogSheetTemplate) MUST NOT be rendered before generation
   assert.equal(html.includes('المحتوى المفاهيمي والأنشطة'), false, 'Session table header must stay hidden before generation');
   assert.equal(html.includes('page-sheet--logbook-session'), false, 'Session sheets must not render before generation');
-  assert.ok(html.includes('توليد الدفتر'), 'Primary generate button must be visible');
+  assert.equal(html.includes('توليد الدفتر'), false, 'progression generate button was removed by request');
 });
 
 

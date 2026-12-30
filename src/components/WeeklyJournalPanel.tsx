@@ -20,7 +20,6 @@ interface Props {
   schoolYear: string;
   subject: string;
   showToast: (message: string) => void;
-  onGenerate: (date: string) => boolean;
 }
 const inputClass = 'rounded border border-slate-300 bg-white px-2 py-1 text-sm text-slate-900';
 const buttonClass = 'rounded bg-emerald-700 px-3 py-2 text-sm font-bold text-white disabled:opacity-40';
@@ -28,7 +27,7 @@ const levels: JournalLevel[] = ['1am', '2am', '3am', '4am'];
 const levelNames: Record<JournalLevel, string> = { '1am': 'الأولى', '2am': 'الثانية', '3am': 'الثالثة', '4am': 'الرابعة' };
 const statusNames = { draft: 'مسودة', submitted: 'قيد التأشير', approved: 'معتمد' };
 
-export function WeeklyJournalPanel({ rows, setRows, startDate, teacher, gridRows, schoolYear, subject, showToast, onGenerate }: Props) {
+export function WeeklyJournalPanel({ rows, setRows, startDate, teacher, gridRows, schoolYear, subject, showToast }: Props) {
   const [store, setStore] = useState<JournalStore>(readJournalStore);
   const [settings, setSettings] = useState<JournalSettings>(() => readJournalStore().settings);
   const [date, setDate] = useState(() => weekStart(startDate || new Date().toISOString().slice(0, 10)));
@@ -58,14 +57,6 @@ export function WeeklyJournalPanel({ rows, setRows, startDate, teacher, gridRows
   const today = new Date();
   const todayIso = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
   const currentWeek = weekStart(todayIso);
-  const needsGeneration = useMemo(() => {
-    if (today.getDay() !== 4 || rows.some(r => weekStart(r.dateStr.slice(0, 10)) === currentWeek)) return false;
-    const assigned = new Set(gridRows.flatMap(g => Object.values(g.cells || {}).map(s => detectLevelFromSection(String(s || ''))))
-      .filter(Boolean).map(l => `${l![0]}am`));
-    const plan = readAnnualPlan(schoolYear);
-    return (['1am', '2am', '3am', '4am'] as const).some(l => assigned.has(l) && plan.rows[l].some((r, i) =>
-      !r.isHoliday && r.lessonType !== 'holiday' && annualRowWeek(r, i, plan.settingsByLevel[l]) === currentWeek));
-  }, [todayIso, currentWeek, rows, gridRows, schoolYear, store]);
   const createJournal = () => {
     const storage = browserStorage();
     if (!storage) { setJournalNotice({ tone: 'error', text: 'التخزين المحلي غير متاح في هذا المتصفح.' }); return; }
@@ -123,13 +114,11 @@ export function WeeklyJournalPanel({ rows, setRows, startDate, teacher, gridRows
   const previewRows = preview?.data.program || preview?.data.weeks || [];
   return <details dir="rtl" className="no-print mb-5 rounded-xl border border-emerald-200 bg-white p-4 text-slate-800">
     <summary className="cursor-pointer font-bold text-emerald-800">الدفتر اليومي الآلي · الأسبوع والمراجعة
-      {needsGeneration && <span className="mr-2 text-amber-700"> · تذكير بتوليد الأسبوع</span>}
       {rows.some(r => r.journal?.status === 'submitted') && <span className="mr-2 text-amber-700"> · أسابيع تنتظر التأشير</span>}
     </summary>
     <div className="mt-4 space-y-4">
       <div className="flex flex-wrap items-center gap-3">
         <label>تاريخ الأسبوع <input className={inputClass} type="date" value={date} onChange={e => setDate(e.target.value)} /></label>
-        <button className={buttonClass} disabled={!week} onClick={() => run(() => showToast(onGenerate(week) ? 'تم توليد الأسبوع للمراجعة.' : 'لم تُولد حصص. راجع استعمال الزمن وتحذيرات التدرج.'))}>توليد الأسبوع</button>
         <button className={buttonClass} disabled={!selected.length || pending} onClick={() => run(() => {
           submitJournalWeek(rows, week, teacher);
           setRows(old => submitJournalWeek(old, week, teacher)); showToast('تم تقديم الأسبوع للتأشير.');
@@ -155,8 +144,6 @@ export function WeeklyJournalPanel({ rows, setRows, startDate, teacher, gridRows
           <button key={w} className="rounded border border-amber-300 bg-amber-50 px-2 py-1 text-sm" onClick={() => setDate(w)}>بانتظار التأشير · {w}</button>)}
       </div>
       {selected.some(r => r.journal?.status === 'submitted') && <p className="rounded bg-amber-50 p-2">تنبيه للمؤشرين · الأسبوع ينتظر التأشير حسب ترتيب المراجعة المحدد.</p>}
-      {needsGeneration && <p className="rounded bg-amber-50 p-2">اقتربت نهاية أسبوع دراسي ولم يُولد دفتره بعد.
-        <button className="mr-2 underline" onClick={() => setDate(currentWeek)}>عرض الأسبوع</button></p>}
       {activeRefs.filter(w => w.kind !== 'teaching').map(w => <p key={w.id} className="rounded bg-slate-100 p-2">
         السنة {levelNames[w.level]} · {w.kind === 'holiday' ? 'عطلة' : 'اختبارات'} · {w.label || w.from}
       </p>)}
