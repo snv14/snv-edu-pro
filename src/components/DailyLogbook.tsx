@@ -1267,7 +1267,24 @@ export const DailyLogbook: React.FC<DailyLogbookProps> = ({
       });
     }
     setHasGeneratedPages(true);
-    closeManualLessonModal();
+    if (existingRow) {
+      closeManualLessonModal();
+    } else {
+      // الحصة الجديدة حُفظت لقسمها؛ تبقى اللوحة مفتوحة لاختيار القسم التالي.
+      setManualLessonSection('');
+      setManualLessonContent('');
+      setManualLessonNote('');
+      setManualLessonMidan('');
+      setManualLessonMaqta('');
+      setManualLessonMawrid('');
+      setManualLessonTa3alom('');
+      setManualLessonMoshkila('');
+      setManualLessonActivities(['']);
+      setManualLessonEvaluation([]);
+      setManualLessonHomework('');
+      setManualLessonCorrectionElements([]);
+      setManualLessonEvaluationResult('');
+    }
     showToast(existingRow ? 'تم حفظ التعديل البنيوي للحصة في الدفتر.' : manualLessonStatus === 'normal' ? 'تمت إضافة الحصة إلى الدفتر وحفظها تلقائياً.' : 'تم تسجيل التغيير/الغياب. إذا وُجدت حصة مطابقة تم تحديثها بدلاً من تكرارها.');
   };
 
@@ -2604,8 +2621,8 @@ export const DailyLogbook: React.FC<DailyLogbookProps> = ({
       style={{ fontFamily: logbookFontFamily }}
     >
       {isAddLessonModalOpen && (
-        <div className="fixed inset-0 z-[140] flex items-center justify-center bg-black/50 backdrop-blur-sm p-4" role="dialog" aria-modal="true" aria-label={editingRowId ? "تعديل حصة" : "إضافة حصة أو تسجيل حالة"}>
-          <div className="w-full max-w-2xl rounded-2xl bg-white shadow-2xl border border-zinc-200 overflow-hidden max-h-[92vh] flex flex-col">
+        <div className="fixed inset-y-0 right-0 z-[140] flex" role="dialog" aria-modal="false" aria-label={editingRowId ? "تعديل حصة" : "إضافة حصة أو تسجيل حالة"}>
+          <div className="w-[min(100vw,380px)] h-full bg-white shadow-2xl border-s border-zinc-200 overflow-hidden flex flex-col">
             <div className="flex items-center justify-between gap-3 bg-[#164b8b] text-white px-5 py-4 shrink-0">
               <div>
                 <h3 className="font-extrabold text-[16px]">{editingRowId ? 'تعديل محتوى الحصة وحقولها' : 'إضافة حصة يدوياً أو تسجيل حالة'}</h3>
@@ -2613,7 +2630,7 @@ export const DailyLogbook: React.FC<DailyLogbookProps> = ({
               </div>
               <button type="button" onClick={closeManualLessonModal} className="rounded-lg p-2 hover:bg-white/10" aria-label="إغلاق"><X className="w-5 h-5" /></button>
             </div>
-            <div className="p-5 grid grid-cols-1 sm:grid-cols-2 gap-4 overflow-y-auto">
+            <div className="p-5 grid grid-cols-1 gap-4 overflow-y-auto">
               <div>
                 <label className="block text-[11px] font-bold text-zinc-700 mb-1">التاريخ</label>
                 <input type="date" value={manualLessonDate} onChange={(e) => setManualLessonDate(e.target.value)} className="w-full rounded-lg border border-zinc-300 px-3 py-2 text-[12px]" />
@@ -2636,18 +2653,16 @@ export const DailyLogbook: React.FC<DailyLogbookProps> = ({
               </div>
               <div>
                 <label className="block text-[11px] font-bold text-zinc-700 mb-1">القسم</label>
-                <input
-                  list="logbook-assigned-sections"
+                <select
                   value={manualLessonSection}
                   onChange={(e) => setManualLessonSection(e.target.value)}
-                  placeholder="مثال: 2م1"
                   className="w-full rounded-lg border border-zinc-300 px-3 py-2 text-[12px]"
-                />
-                <datalist id="logbook-assigned-sections">
+                >
+                  <option value="">{assignedSectionsList.length ? '— اختر القسم من استعمال الزمن —' : '— لا توجد أقسام في استعمال الزمن —'}</option>
                   {assignedSectionsList.map((sec) => (
-                    <option key={sec} value={sec} />
+                    <option key={sec} value={sec}>{sec}</option>
                   ))}
-                </datalist>
+                </select>
               </div>
               <div className="sm:col-span-2">
                 <label className="block text-[11px] font-bold text-zinc-700 mb-1">نوع الإضافة / الحالة</label>
@@ -3122,11 +3137,12 @@ export const DailyLogbook: React.FC<DailyLogbookProps> = ({
               <button
                 type="button"
                 onClick={openNewManualLesson}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-white hover:bg-slate-50 text-[#164b8b] border border-[#cfe0f5] text-xs font-extrabold transition cursor-pointer"
+                className="inline-flex flex-col items-center justify-center gap-2 w-10 min-h-[120px] py-3 rounded-xl bg-[#164b8b] hover:bg-[#0d2747] text-white shadow-sm transition cursor-pointer"
                 title="إضافة حصة يدوياً أو تسجيل غياب أو فرض أو اختبار أو تصحيح"
+                aria-label="إضافة حصة يدوياً"
               >
                 <Plus className="w-4 h-4" />
-                <span>إضافة حصة يدوياً</span>
+                <span className="[writing-mode:vertical-rl] text-xs font-extrabold">إضافة حصة</span>
               </button>
 
               {undoSnapshot && (
