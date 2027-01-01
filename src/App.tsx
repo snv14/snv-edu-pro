@@ -36,7 +36,6 @@ import { applyMemoTextEdit } from './utils/memoInlineEditing';
 import { YearSectionTabs, type YearSubTab } from './components/YearSectionTabs';
 import { PreviewModal } from './components/PreviewModal';
 import { LevelsHomePage } from './components/LevelsHomePage';
-import { SmartCorrectorSection } from './components/SmartCorrectorSection';
 import { PlatformNavigationDrawer } from './components/PlatformNavigationDrawer';
 import { AssistantAvatar } from './components/AssistantAvatar';
 import { ActionMenu, PageTemplateSwitcher } from './components/ActionMenu';
@@ -55,6 +54,7 @@ import heroScienceLabImg from './assets/images/hero_science_lab.jpg';
 const AIAssistantChat = lazy(() => import('./components/AIAssistantChat').then(module => ({ default: module.AIAssistantDrawer })));
 const AssessmentWorkspace = lazy(() => import('./assessment/AssessmentWorkspace').then(module => ({ default: module.AssessmentWorkspace })));
 const AssessmentHub = lazy(() => import('./components/AssessmentHub').then(module => ({ default: module.AssessmentHub })));
+const CorrectionMemoDrawer = lazy(() => import('./components/CorrectionMemoDrawer').then(module => ({ default: module.CorrectionMemoDrawer })));
 
 const AnnualDistribution = lazy(() => import('./components/AnnualDistribution').then(module => ({ default: module.AnnualDistribution })));
 const DailyLogbook = lazy(() => import('./components/DailyLogbook').then(module => ({ default: module.DailyLogbook })));
@@ -100,7 +100,7 @@ export const App: React.FC = () => {
   // Drawers and Modals
   const [isNavDrawerOpen, setIsNavDrawerOpen] = useState<boolean>(false);
   const [assessmentLesson, setAssessmentLesson] = useState<LessonMemo | null>(null);
-  // قسم «المصحح»: memo = القارئ الذكي (الافتراضي)، workspace = تقويم الدرس، hub = الاختبارات والنتائج.
+  // قسم «مذكرة التصحيح»: memo = قالب التصحيح (الافتراضي)، workspace = تقويم الدرس، hub = الاختبارات والنتائج.
   const [assessmentView, setAssessmentView] = useState<'memo' | 'workspace' | 'hub'>('memo');
   // مسودة مذكرة تصحيح تُنقل من محادثة «رفيق علوم الطبيعة والحياة» إلى القالب المعتمد دون إعادة إدخال.
   const [pendingCorrectionMemo, setPendingCorrectionMemo] = useState<CorrectionMemoData | null>(null);
@@ -707,7 +707,7 @@ export const App: React.FC = () => {
                 ) : activeSection === 'assessment' ? (
                   <div className="flex items-center gap-2 bg-[#eef4fb] px-2.5 sm:px-3 py-1.5 rounded-xl border border-[#cfe0f5] text-[#1a5aa8] font-extrabold text-xs sm:text-[13px] whitespace-nowrap truncate">
                     <BookOpenCheck className="w-4 h-4 text-emerald-700 shrink-0" />
-                    <span className="truncate">{assessmentView === 'hub' ? 'الاختبارات والنتائج' : assessmentView === 'workspace' ? 'تقويم الدرس' : 'المصحح'}</span>
+                    <span className="truncate">{assessmentView === 'hub' ? 'الاختبارات والنتائج' : assessmentView === 'workspace' ? 'تقويم الدرس' : 'مذكرة التصحيح'}</span>
                   </div>
                 ) : activeSection === 'assistant' ? (
                   <div className="flex items-center gap-2 bg-[#eef4fb] px-2.5 sm:px-3 py-1 rounded-xl border border-[#cfe0f5] text-[#1a5aa8] font-extrabold text-xs sm:text-[13px] whitespace-nowrap truncate">
@@ -1358,7 +1358,17 @@ export const App: React.FC = () => {
       )}
 
       {activeSection === 'assessment' && assessmentView === 'memo' && (
-        <SmartCorrectorSection initialData={pendingCorrectionMemo} />
+        <Suspense fallback={<SectionLoading />}>
+          <CorrectionMemoDrawer
+            isOpen
+            variant="page"
+            currentLesson={assessmentLesson}
+            curriculumLessons={curriculumLessons}
+            config={config}
+            initialData={pendingCorrectionMemo}
+            onClose={() => setActiveSection(assessmentLesson?.level || 'home')}
+          />
+        </Suspense>
       )}
       {activeSection === 'assessment' && assessmentView === 'workspace' && (
         <Suspense fallback={<SectionLoading />}><AssessmentWorkspace owner={user?.uid} authLoading={authLoading}
@@ -1404,7 +1414,7 @@ export const App: React.FC = () => {
             contextKey={assistantContextKey}
             ownerUid={user?.uid || 'local'}
             onSendToCorrectionMemo={draftMemo => {
-              // نقل مسودة المساعد إلى المصحح ثم فتح القسم مباشرة.
+              // نقل مسودة المساعد إلى قالب مذكرة التصحيح المعتمد ثم فتح القسم مباشرة.
               setPendingCorrectionMemo(draftMemo);
               setAssistantContext(null);
               setAssistantContextKey('');
